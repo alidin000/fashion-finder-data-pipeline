@@ -12,7 +12,7 @@ import { clickEvent, errorEvent, MetricEvent, searchEvent, SearchType } from "..
 import { Box, boxFromPoints, containedRect, CROP_PRESETS, fitSide, imagePoint, keyBox, overlayRect, pixelBox, Point, Rect, sameGeometry } from "../lib/crop";
 import { Alternative, categoryName, MatchType, matchLabel, parsePhotoQuery, PhotoQuery, priceFreshness, understandingLabel, variantLabel } from "../lib/photo";
 import { lookReading, LookReading, parseInterpretation } from "../lib/look";
-import { countText, nextPage } from "../lib/paging";
+import { countText } from "../lib/paging";
 import { parseSearchInput } from "../lib/query";
 import { parseRecheck, RecheckNote, recheckNote, staleOfferIds, withRechecked } from "../lib/recheck";
 import { resultsHeading } from "../lib/results";
@@ -231,7 +231,6 @@ export default function Home() {
   const [searchKind, setSearchKind] = useState<SearchType>("text");
   const [jumpRequest, setJumpRequest] = useState(0);
   // Pages loaded by themselves since the search or the last press of the button (lib/paging.ts).
-  const [autoLoaded, setAutoLoaded] = useState(0);
   // Sits just after the last card; nearing it loads the next page.
   const moreTrigger = useRef<HTMLDivElement | null>(null);
   const [cropMode, setCropMode] = useState(false);
@@ -479,7 +478,6 @@ export default function Home() {
         setShown(null);
       }
       setNextCursor(null);
-      setAutoLoaded(0);
     }
     const request = new URLSearchParams(params);
     if (cursor) request.set("cursor", cursor);
@@ -672,14 +670,21 @@ export default function Home() {
     if (lastTextParams.current && nextCursor) void runSearch("search", lastTextParams.current, nextCursor);
   }
 
-  // The next page loads by itself while the trigger is within 1000px of the screen's bottom edge,
-  // about two phone cards, so it is usually in before the shopper reaches the end.
+  // More results arrive by themselves while the trigger is within 1000px of the screen's bottom
+  // edge, about two phone cards, so they are usually in before the shopper reaches the end: the
+  // next page of offers, or the rest of a photo search's matches. There is no button to press.
   // The observer is renewed after every page: renewing reports the current position again, so a
   // trigger still in range loads the page after. A failed page stops it until the shopper retries.
   const loadNextByItself = useEffectEvent(() => {
-    if (shown !== null || status !== "ready" || busy || nextPage(Boolean(nextCursor), autoLoaded) !== "auto") return;
-    setAutoLoaded((count) => count + 1);
-    loadMore();
+    if (status !== "ready" || busy) return;
+    if (shown !== null) {
+      if (shown < items.length) {
+        setFirstNew(shown);
+        setShown(items.length);
+      }
+      return;
+    }
+    if (nextCursor) loadMore();
   });
 
   useEffect(() => {
@@ -690,7 +695,7 @@ export default function Home() {
     }, { rootMargin: "0px 0px 1000px 0px" });
     observer.observe(trigger);
     return () => observer.disconnect();
-  }, [items.length, nextCursor, status, autoLoaded]);
+  }, [items.length, nextCursor, status, shown]);
 
   function choosePhoto(file: File | null) {
     setPhoto(file);
@@ -886,7 +891,6 @@ export default function Home() {
   }, [status, visibleItems, recheckAfter, demoMode]);
   // Text results have more while the server gives a cursor; photo results while some are held back.
   const hasMore = shown === null ? Boolean(nextCursor) : shown < items.length;
-  const pageMode = nextPage(shown === null && Boolean(nextCursor), autoLoaded);
   const resultCount = countText(visibleItems.length, hasMore);
   const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
   // Load more adds cards below; a new first page dims the old cards until it arrives.
@@ -1022,12 +1026,11 @@ export default function Home() {
             {status === "error" && items.length === 0 && <div className="empty-state error-state" role="alert"><span className="empty-icon" aria-hidden="true"><Icon name="warning-circle" size={24} /></span><h3 className="heading-6">Search failed</h3><p className="body-6">{error}</p><button className="btn btn-secondary button-md" type="button" disabled={busy} onClick={() => { resultsTitle.current?.focus({ preventScroll: true }); retryRequest.current?.(); }}>Try the search again<Icon name="magnifying-glass" /></button></div>}
             {status === "ready" && items.length === 0 && <div className="empty-state"><span className="empty-icon" aria-hidden="true"><Icon name="magnifying-glass" size={24} /></span><h3 className="heading-6">{emptyTitle}</h3><p className="body-6">{shown !== null ? "Nothing looks close enough. Try a wider budget, fewer filters, or crop the garment." : rescues.length ? "Nothing matches all of these filters. Each button below brings offers back." : demoMode ? "Try a wider budget or another category." : "Try a wider budget or category. Only recently checked offers appear here."}</p>{rescues.length > 0 && <div className="rescue-row">{rescues.map((option) => <button key={option.label} className="btn btn-secondary btn-sm button-sm" type="button" onClick={() => rescue(option.next)}>{option.label}</button>)}</div>}{filtersUsed && <button className="btn btn-secondary button-md" type="button" onClick={clearFilters}>Clear filters and search again</button>}</div>}
             {visibleItems.length > 0 && <OfferGrid items={visibleItems} firstNew={firstNew} searchType={shown === null ? "text" : "photo"} onOpen={openOffer} now={resultsAt} notes={notes} sizeChosen={resultSize} updating={updating} />}
-            {visibleItems.length > 0 && shown === null && nextCursor && <div ref={moreTrigger} className="more-trigger" aria-hidden="true" />}
+            {visibleItems.length > 0 && hasMore && status !== "error" && <div ref={moreTrigger} className="more-trigger" aria-hidden="true" />}
+            {loadingMore && <p className="more-loading caption-2" aria-hidden="true">Loading more offers…</p>}
             {status === "error" && items.length > 0 && <p className="more-error body-6" role="alert"><Icon name="warning-circle" />The next offers did not load. {error}</p>}
-            {/* The way on when the page pauses, a fallback while pages load by themselves, and the retry
-                when a page fails: one button, so keyboard focus stays on it through every state. */}
-            {nextCursor && items.length > 0 && shown === null && status !== "idle" && <button className="load-more btn btn-secondary button-md" type="button" aria-disabled={busy || undefined} aria-busy={loadingMore || undefined} onClick={() => { if (busy) return; if (status === "error") { retryRequest.current?.(); return; } setAutoLoaded(0); loadMore(); }}>{loadingMore ? "Loading more offers…" : status === "error" ? <>Try again<Icon name="arrow-down" /></> : <>{pageMode === "button" ? "Show more offers" : "Load more offers"}<Icon name="arrow-down" /></>}</button>}
-            {status === "ready" && shown !== null && shown < items.length && <button className="load-more btn btn-secondary button-md" type="button" onClick={() => { setFirstNew(shown); setShown(items.length); }}>Show {items.length - shown} more similar styles<Icon name="arrow-down" /></button>}
+            {/* A failed page stops the loading by itself; this retries it. */}
+            {status === "error" && items.length > 0 && nextCursor && shown === null && <button className="load-more btn btn-secondary button-md" type="button" aria-disabled={busy || undefined} onClick={() => { if (busy) return; retryRequest.current?.(); }}>Try again<Icon name="arrow-down" /></button>}
             {status === "ready" && visibleItems.length > 0 && !hasMore && <p className="results-end body-5">{shown === null ? `That's everything: ${resultCount} for this search.` : "That's every match for this photo."}</p>}
           </section>
         </div>
