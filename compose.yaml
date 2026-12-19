@@ -8,6 +8,8 @@ x-api-base: &api-base
   environment:
     FASHION_FINDER_DB: /data/fashion_finder.sqlite
     FASHION_FINDER_SOURCE_POLICIES: /data/source-policies.json
+    # "open" lists every source and ignores the policy file; set it empty to restore.
+    FASHION_FINDER_POLICY_MODE: ${FASHION_FINDER_POLICY_MODE-open}
     FASHION_FINDER_SECRET_KEY: ${FASHION_FINDER_SECRET_KEY:?Set a local random secret in .env}
     FASHION_FINDER_ALLOWED_HOSTS: localhost,127.0.0.1,api
     FASHION_FINDER_CORS_ORIGINS: http://localhost:${FASHION_FINDER_WEB_PORT:-3000},http://127.0.0.1:${FASHION_FINDER_WEB_PORT:-3000}

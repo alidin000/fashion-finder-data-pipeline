@@ -49,6 +49,10 @@ services:
         value: "0"
       - key: FASHION_FINDER_SOURCE_POLICIES
         value: /app/config/source-policies.render-listing.json
+      # Personal experiment: the publication gate is off, so every source's offers and
+      # photos are listed and the policy file above is ignored. Delete to restore it.
+      - key: FASHION_FINDER_POLICY_MODE
+        value: open
       # Offers arrive through the ingest API, not partner CSV files.
       - key: FASHION_FINDER_FEED_WORKER
         value: "0"

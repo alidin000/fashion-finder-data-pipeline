@@ -155,7 +155,7 @@ def _json_body(request) -> tuple[bytes | None, JsonResponse | None]:
 def _image_setup() -> tuple[Any, dict, Any, JsonResponse | None]:
     """The catalogue, source policies and the photo-search encoder (``search_image``'s)."""
     database, policy_path = _config()
-    policies = load_policies(policy_path) if policy_path and policy_path.is_file() else {}
+    policies = load_policies(policy_path if policy_path and policy_path.is_file() else None)
     try:
         encoder = get_encoder(_image_model_path())
     except ValueError as exc:
