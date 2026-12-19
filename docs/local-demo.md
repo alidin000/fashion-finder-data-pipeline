@@ -14,7 +14,21 @@ curl -fsS http://127.0.0.1:8300/api/v1/health
 curl -fsS 'http://127.0.0.1:8300/api/v1/search?category=jackets&max_price=15000'
 ```
 
-Open **http://127.0.0.1:3300** and try `black jacket under 15000 Ft`.
+Open **http://127.0.0.1:3300** and try `black jacket under 15000 Ft`, or
+`women's red dress M` to see the search turn *women's* and *M* into filters. Change
+the filters above the results to update them at once. Four items carry an invented
+crossed-out price (`DEMO_WAS_PRICES` in `src/fashion_finder_data/demo.py`), so the
+**Deals** tab and the discount badges have something to show:
+
+| Item | Price | Was | Deal |
+| --- | --- | --- | --- |
+| Red dress | 13 990 Ft | 19 990 Ft | -30% |
+| Black long coat | 34 990 Ft | 49 990 Ft | -30% |
+| Brown flight jacket | 18 990 Ft | 24 990 Ft | -24% |
+| Tan canvas shoes | 15 990 Ft | 19 990 Ft | -20% |
+
+The demo never re-checks prices live: it has no shop pages to read. The README
+screenshots are taken on this demo.
 For photo search, download one of the images linked in the
 [credits](demo-image-credits.md), upload it, and choose **Find similar styles**.
 The same bundled image should rank first. Category, colour, size, and HUF

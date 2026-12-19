@@ -1,5 +1,27 @@
 # Application implementation status
 
+## Update, 19 December 2026
+
+- **Sources:** `collect all` reads 78 shops (5 reviewed LPP shops and 73 `auto` shops)
+  with sitemap shape learning, a site walk for shops without product sitemaps, prices
+  from analytics events, and Chromium for two shops. Source policies and politeness
+  are switched off for a personal experiment (`FASHION_FINDER_POLICY_MODE=open`,
+  `FASHION_FINDER_POLITENESS=off`). The hosted catalogue held 13,562 offers on 19
+  December.
+- **Hosted demo:** the free API restores the last run's catalogue snapshot when it
+  wakes, so it no longer starts empty. The photo index covers up to 5,000 offers.
+- **Search:** the words are read for who an item is for, a size and sport cues; words
+  that match nothing are dropped and named. Results have a live filter toolbar with
+  counts (For, Size, Shop, Category, Colour, price range, On sale only, Sort), a
+  bottom sheet on phones, and size tiers that keep shops without size lists.
+- **Deals:** a Deals tab and deal badges, from the shop's crossed-out price or our own
+  30-day price history. Stale prices on screen are re-checked live (after 6 hours).
+- **Checks at `e6b33f7` and `93ce29b`:** Python tests, ruff, and the web tests, lint,
+  typecheck and build pass in CI.
+
+The release state is unchanged: no source is approved for public use, and the 30-task
+shopper evaluation has not been run.
+
 ## Update, 25 October 2026
 
 - **Search:** photo search focuses on the garment automatically, reads category and

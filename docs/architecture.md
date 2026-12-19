@@ -26,6 +26,34 @@ Retailer / feed / search-results source
        Django JSON API + JSONL / CSV export
 ```
 
+## How it runs today (December 2026)
+
+```text
+GitHub Actions, 08:17 and 20:17 Budapest time
+  collect / refresh, 78 shops ──► POST /api/v1/ingest/offers ──► SQLite
+  index-photos (vectors only)  ──► POST /api/v1/ingest/image-index
+  snapshot job ◄── GET /api/v1/ingest/snapshot ──► release file
+                                                        │
+Render free API (wiped on sleep) ◄── restore on start ──┘
+  /api/v1/search: words read by smart_query, filter counts, deals
+  /api/v1/offers/{id}/recheck ──► one stale offer's shop page
+                │
+Next.js page: search bar, live filter toolbar, Deals tab, photo panel
+```
+
+- **Shops:** `source_definitions.toml` lists 78 shops for `collect all`: 5 `reviewed`
+  LPP shops with their own listing parser, and 73 `auto` shops read by the generic
+  collector (sitemaps, learned URL shapes or a site walk; schema.org, embedded JSON or
+  analytics events; Chromium for the two marked `rendering = "browser"`).
+- **Prices over time:** every price change is a `price_observation` row. `deals.py`
+  reads the shop's crossed-out price, or a drop in that history, as a deal.
+- **Search:** the first page of a search reads every eligible row once and returns
+  the results plus filter counts; later pages narrow in SQL and continue from a keyset
+  cursor bound to the filters.
+- **Policies and politeness** are both switched off for now
+  (`FASHION_FINDER_POLICY_MODE=open`, `FASHION_FINDER_POLITENESS=off`); the sections
+  below describe the design with them on.
+
 ## Responsibilities
 
 ### 1. Source adapter

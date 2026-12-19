@@ -41,6 +41,11 @@ source_definitions.toml ──► collectors.ProductSpider ──► structured_
 | `politeness.py` | robots.txt (RFC 9309 statuses, Crawl-delay, Request-rate), TDMRep, per-host spacing and concurrency cap, Retry-After backoff, stops on 401/403/challenges, request budgets, telemetry. |
 | `collectors.py` | The Scrapy spider: listings, pagination, sitemaps, product pages, refresh and benchmark modes; a separate Playwright crawler only for `rendering = "browser"` shops. |
 | `structured_data.py` | schema.org Product/ProductGroup/Offer from JSON-LD, microdata, OpenGraph and configured embedded state JSON; variant grouping. |
+| `shape_learning.py` | For `auto` shops with no `product_pattern`: groups sitemap URLs by shape, test-fetches two of each large group and keeps the shapes that held a product. A shop whose sitemaps list no products is walked from its home page instead. |
+| `page_events.py` | Price, currency and title from the shop's own analytics event (`gtag('event', 'view_item', …)`, `dataLayer.push(…)`) when a page has no product markup. |
+| `deals.py` | Whether an offer is on sale: the shop's crossed-out price (`shop`), or a drop in our own 30-day price history below every price of the 30 days before (`tracked`). |
+| `live_check.py` | `POST /api/v1/offers/{id}/recheck`: one stale offer's product page read again while a shopper looks at it, through `scheduler.apply_batch`, with a per-shop gap and an hourly cap. |
+| `snapshot.py` | The public catalogue snapshot (`GET /api/v1/ingest/snapshot`) and its strict restore when the free API starts. |
 | `normalisation.py`, `category_mapping.py`, `image_selection.py` | HUF prices, availability, colours, categories, photo choice. |
 | `discovery.py` | Sitemap and sitemap-index parsing (gzip, `lastmod`), child rotation, refresh priorities, pagination rules. |
 | `scheduler.py` | Due queue on the offer table, refresh rules, removal confirmation, capacity and interval stretching, run rows. |
@@ -206,6 +211,13 @@ for a new platform listing format (like LPP's embedded catalogue or H&M cards), 
 embedded JSON that the `state` paths cannot express, or a new pagination scheme.
 
 ## Compliance model
+
+**Switched off in part since December 2026.** The refresh workflow sets
+`FASHION_FINDER_POLITENESS=off` (a personal experiment): robots.txt, TDMRep and
+opt-out headers or tags are not read, and the per-host spacing falls to 1 s. One
+request per host at a time, the 429/503 back-off, stopping on a block or challenge,
+the honest User-Agent and "no evasion" below all stay. Remove the variable (or set it
+to `on`) to restore every rule in this section.
 
 - **robots.txt** via Protego with the product token `FashionFinderBot`. Status rules from
   RFC 9309: 2xx parsed; 404/410 and other 4xx mean no restrictions; 401/403, 429, 5xx,
@@ -375,11 +387,16 @@ of the synthetic demo:
   in its `evidence_ref`. Photos load directly from each shop's own HTTPS image server;
   the site never stores or serves copies (`tests/test_hosted_listing_policy.py`).
 - Render generates `FASHION_FINDER_INGEST_TOKEN`; the feed worker is off.
-- The catalogue lives in `/tmp`, so it is **empty after every deploy and every wake-up**.
-  The free instance sleeps after 15 minutes without traffic, so expect the public site to
-  show products only for a while after a run. Start a manual run before showing it to
-  someone. A persistent database (a Render disk, or PostgreSQL once the app supports it)
-  removes this.
+- The catalogue lives in `/tmp`, so it is wiped on every deploy and every wake-up (the
+  free instance sleeps after 15 minutes without traffic). After each run the workflow's
+  `snapshot` job downloads `GET /api/v1/ingest/snapshot` (the catalogue and photo
+  index, with every non-catalogue table emptied) and publishes it as the release file
+  `catalogue-snapshot`. `scripts/render-api-start.sh` restores it from
+  `FASHION_FINDER_SNAPSHOT_URL` before migrating, so the site shows the last run's
+  products right after waking. A persistent database (a Render disk, or PostgreSQL
+  once the app supports it) would remove the round trip.
+- `FASHION_FINDER_POLICY_MODE=open` (a personal experiment) lists every source and
+  ignores the policy file below; delete it to restore the gate.
 - **Photo search works; look search does not.** The instance (0.1 CPU, 512 MB, files
   wiped on sleep) cannot build a photo index, so the scheduled GitHub Actions run builds
   it with `fashion-finder index-photos`:
@@ -402,11 +419,11 @@ of the synthetic demo:
   After 14 days (`--revalidate-days`) a cached photo is re-checked with a conditional
   request (robots.txt and TDMRep are read again first); HTTP 304 or identical bytes keep
   the vector. Vectors of another model, or not fetched for 60 days, are dropped.
-- The photo index sits beside the catalogue in `/tmp`, so it is **wiped on sleep like
-  the products**. The next scheduled run rediscovers the products, then rebuilds the
-  index from the cache: no photo is downloaded again, and `index-photos` takes a minute
-  or two. Only the first runs, with an empty cache, download photos (about 45 minutes
-  for ~1,350 photos; see the time plan above).
+- The photo index sits beside the catalogue in `/tmp`, so it is wiped on sleep like
+  the products and restored with them from the snapshot. A scheduled run rebuilds
+  missing entries from the cache: no photo is downloaded again, and `index-photos`
+  takes a minute or two. Only the first runs, with an empty cache, download photos
+  (about 45 minutes for ~1,350 photos; see the time plan above).
 - The API installs ONNX Runtime and the 94 MB INT8 vision model at build time
   (`FASHION_FINDER_INSTALL_IMAGE_MODEL=1`; `Dockerfile.api` checks its SHA-256) and loads
   it only to encode a shopper's uploaded photo. `FASHION_FINDER_ONNX_THREADS=1` matches
