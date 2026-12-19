@@ -90,6 +90,10 @@ def sitemaps_from_robots(text: str) -> list[str]:
 
 
 PRODUCT_SITEMAP = re.compile(r"product|produkt|termek|offer|commodit|goods", re.IGNORECASE)
+# Child sitemaps of pages that are never products: stores, blog, CMS pages, brands.
+OTHER_SITEMAP = re.compile(
+    r"store|uzlet|blog|content|page|article|news|hirek|cms|brand|marka|video", re.IGNORECASE
+)
 
 # Sitemaps to try when robots.txt names none, in this order.
 FALLBACK_SITEMAPS = ("/sitemap.xml", "/sitemap_index.xml", "/sitemap/sitemap.xml")
@@ -228,6 +232,15 @@ def choose_child_sitemaps(
     """
     pattern = re.compile(follow, re.IGNORECASE) if follow else None
     candidates = [entry for entry in entries if pattern is None or pattern.search(entry.url)]
+    if pattern is None:
+        # Tezenis lists its store locator beside its categories; leave such files out.
+        likely = [
+            entry
+            for entry in candidates
+            if not OTHER_SITEMAP.search(entry.url.rsplit("/", 1)[-1])
+            or PRODUCT_SITEMAP.search(entry.url.rsplit("/", 1)[-1])
+        ]
+        candidates = likely or candidates
     floor = datetime.min.replace(tzinfo=UTC)
 
     def order(entry: SitemapEntry) -> tuple[int, int, datetime]:

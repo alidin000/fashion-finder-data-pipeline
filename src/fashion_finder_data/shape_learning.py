@@ -7,6 +7,10 @@ learner groups the URLs by shape, fetches two from each of the largest groups,
 then spends the rest of the run on the shapes whose pages held a product and drops
 the ones whose pages did not. This is how generic crawlers find product pages on a
 shop they were never configured for.
+
+A shop whose sitemaps list no products is walked from its home page instead: every
+page read adds its links, product shapes are learned the same way, and pages of the
+other shapes (categories) are read for more links, best yield first.
 """
 
 from __future__ import annotations
@@ -39,18 +43,15 @@ def common_segments(urls: Iterable[str]) -> set[tuple[int, str]]:
         segments = urlsplit(url).path.split("/")[1:-1]  # never the last segment
         counts.update({(index, segment.lower()) for index, segment in enumerate(segments)})
     floor = max(COMMON_MIN, int(len(urls) * COMMON_SHARE))
-    return {
-        key
-        for key, count in counts.items()
-        if count >= floor or (key[1] in PRODUCT_WORDS and count >= COMMON_MIN)
-    }
+    return {key for key, count in counts.items() if count >= floor}
 
 
 def url_shape(url: str, common: set[tuple[int, str]]) -> str:
     """A coarse pattern of a URL path: ``/hu-hu/p/{s#}``, ``/{s}/{n}.html``, ``/marka/{s}/``.
 
     ``{n}`` is a number, ``{s#}`` a slug ending in or holding a number (a SKU or ID),
-    ``{s}`` any other slug. Segments shared by many URLs stay as they are.
+    ``{s}`` any other slug. Segments shared by many URLs, and product words, stay as
+    they are.
     """
     segments = urlsplit(url).path.split("/")[1:]
     shape = []
@@ -59,7 +60,7 @@ def url_shape(url: str, common: set[tuple[int, str]]) -> str:
         if not segment:
             shape.append("")
             continue
-        if index < len(segments) - 1 and (index, lower) in common:
+        if index < len(segments) - 1 and ((index, lower) in common or lower in PRODUCT_WORDS):
             shape.append(lower)
             continue
         match = _EXTENSION.search(lower)
@@ -80,6 +81,12 @@ class ShapeLearner:
     hits: Counter[str] = field(default_factory=Counter)
     misses: Counter[str] = field(default_factory=Counter)
     pending: Counter[str] = field(default_factory=Counter)
+    common: set[tuple[int, str]] = field(default_factory=set)
+    images: set[str] = field(default_factory=set)  # URLs with a photo in the sitemap
+    listed: set[str] = field(default_factory=set)  # URLs from a "product" sitemap
+    segments_fixed: bool = True  # False: learn common segments from the first links
+    links_found: Counter[str] = field(default_factory=Counter)  # new links per shape
+    pages_read: Counter[str] = field(default_factory=Counter)
 
     @classmethod
     def from_urls(
@@ -94,29 +101,53 @@ class ShapeLearner:
         file named for products, a product word in the path or an ID in the slug.
         Size breaks ties, since products usually outnumber other pages.
         """
-        common = common_segments(urls)
-        queues: dict[str, deque[str]] = {}
-        shape_of: dict[str, str] = {}
-        for url in urls:
-            shape = url_shape(url, common)
-            if with_images and url in with_images:
+        learner = cls(
+            {},
+            {},
+            common=common_segments(urls),
+            images=set(with_images or ()),
+            listed=set(from_product_lists or ()),
+        )
+        learner.add(urls)
+        return learner
+
+    @classmethod
+    def for_walk(cls, home_pages: list[str]) -> ShapeLearner:
+        """A learner that starts from a shop's home page and grows with the links read."""
+        learner = cls({}, {}, segments_fixed=False)
+        learner.add(home_pages)
+        return learner
+
+    def add(self, urls: Iterable[str]) -> int:
+        """Queue URLs not seen before under their shapes; returns how many were new."""
+        new = [url for url in dict.fromkeys(urls) if url not in self.shape_of]
+        if not self.segments_fixed and len(new) >= 10:
+            # The first page of links shows the site's fixed segments (hu-hu, termek).
+            self.common = common_segments(new)
+            self.segments_fixed = True
+        for url in new:
+            shape = url_shape(url, self.common)
+            if url in self.images:
                 shape += " +image"
-            queues.setdefault(shape, deque()).append(url)
-            shape_of[url] = shape
-        listed = from_product_lists or set()
-
-        def promise(shape: str) -> int:
-            queue = queues[shape]
-            words = set(shape.removesuffix(" +image").split("/"))
-            return (
-                2 * shape.endswith(" +image")
-                + 2 * (sum(url in listed for url in queue) * 2 > len(queue))
-                + 2 * bool(words & PRODUCT_WORDS)
-                + ("{s#}" in shape or "{n}" in shape)
+            self.queues.setdefault(shape, deque()).append(url)
+            self.shape_of[url] = shape
+        if new:
+            ordered = sorted(
+                self.queues, key=lambda shape: (-self._promise(shape), -len(self.queues[shape]))
             )
+            self.queues = {shape: self.queues[shape] for shape in ordered}
+        return len(new)
 
-        ordered = sorted(queues, key=lambda shape: (-promise(shape), -len(queues[shape])))
-        return cls({shape: queues[shape] for shape in ordered}, shape_of)
+    def _promise(self, shape: str) -> int:
+        """How much a group looks like products before any of its pages is read."""
+        queue = self.queues[shape]
+        words = set(shape.removesuffix(" +image").split("/"))
+        return (
+            2 * shape.endswith(" +image")
+            + 2 * (sum(url in self.listed for url in queue) * 2 > len(queue))
+            + 2 * bool(words & PRODUCT_WORDS)
+            + ("{s#}" in shape or "{n}" in shape)
+        )
 
     def tries(self, shape: str) -> int:
         return self.hits[shape] + self.misses[shape]
@@ -180,6 +211,32 @@ class ShapeLearner:
                         chosen.append(self.queues[shape].popleft())
                         self.pending[shape] += 1
         return chosen
+
+    def read(self, url: str, new_links: int) -> None:
+        """A page of ``url``'s shape was read for links and gave ``new_links`` new ones."""
+        shape = self.shape_of.get(url)
+        if shape is not None:
+            self.links_found[shape] += new_links
+            self.pages_read[shape] += 1
+
+    def next_hub(self) -> str | None:
+        """A category page to read for links, once no product or probe is left.
+
+        It comes from the non-product shape whose pages gave the most new links each;
+        when every such shape has stopped giving links, the walk is over.
+        """
+        hubs = [
+            shape
+            for shape, queue in self.queues.items()
+            if queue and self.tries(shape) and not self.is_product(shape)
+        ]
+        if not hubs:
+            return None
+        best = max(hubs, key=lambda shape: self.links_found[shape] / max(self.pages_read[shape], 1))
+        if not self.links_found[best]:
+            return None
+        self.pending[best] += 1
+        return self.queues[best].popleft()
 
     def forget(self, url: str) -> None:
         """A request that was never answered (budget spent, shop stopped): no verdict."""

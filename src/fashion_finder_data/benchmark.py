@@ -29,6 +29,7 @@ METHOD_NAMES = {
     "jsonld": "JSON-LD",
     "microdata": "microdata",
     "opengraph": "OpenGraph meta",
+    "analytics": "analytics event (view_item)",
     "state": "embedded JSON (state)",
     "embedded-json": "embedded JSON (category listing)",
     "html-selectors": "HTML selectors",

@@ -629,8 +629,10 @@ name = "Tamaris"
 host = "tamaris.com"
 hosts = ["tamaris.com", "www.tamaris.com"]
 status = "auto"
-market_paths = ["/hu-HU/"]
-notes = "Home page answered 410 on 2026-12-19."
+market_paths = ["/en-HU/"]
+notes = "/hu-HU/ answered 410 on 2026-12-19; tamaris.com/ redirects to /en-HU/ (HUF prices)."
+# The product block's microdata also holds the recommended products' offers.
+extraction = { offer = "first" }
 
 [sources.salamander]
 name = "Salamander"
@@ -705,10 +707,11 @@ notes = "Home page answered 403 on 2026-12-19."
 
 [sources.mayochix]
 name = "Mayo Chix"
-host = "mayochix.hu"
-hosts = ["www.mayochix.hu"]
+host = "mayochix.com"
+hosts = ["mayochix.com"]
 status = "auto"
 market_paths = ["/"]
+notes = "www.mayochix.hu redirects to mayochix-webshop.hu, which moved to mayochix.com (2026-12-19)."
 
 [sources.nanushka]
 name = "Nanushka"

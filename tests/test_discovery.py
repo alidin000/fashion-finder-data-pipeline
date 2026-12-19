@@ -161,5 +161,5 @@ def test_unfiltered_child_sitemaps_put_product_lists_first() -> None:
         for name in ("sitemap_pages_1", "sitemap_blogs_1", "sitemap_products_1")
     ]
     chosen = choose_child_sitemaps(entries, None, {}, 2)
-    assert chosen[0].url == "https://shop.hu/sitemap_products_1.xml"
-    assert len(chosen) == 2  # still a bounded number per run
+    # CMS pages and blog posts are never products: only the product list is read.
+    assert [entry.url for entry in chosen] == ["https://shop.hu/sitemap_products_1.xml"]

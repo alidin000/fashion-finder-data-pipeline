@@ -44,6 +44,7 @@ EXTRACTION_KEYS = {
     "state",
     "brand",
     "currency",
+    "offer",
 }
 REFRESH_KEYS = {"strategy", "interval_hours"}
 REFRESH_STRATEGIES = ("product", "listing")
@@ -253,6 +254,8 @@ def _source(key: str, raw: dict[str, Any]) -> Source:
         raise ValueError(f"{key}: unknown extraction fields {sorted(extraction)}")
     if extraction.get("title_suffix"):
         re.compile(extraction["title_suffix"])
+    if extraction.get("offer") not in (None, "first"):
+        raise ValueError(f'{key}: extraction.offer must be "first"')
     removal = dict(values.get("removal") or {})
     if set(removal) - REMOVAL_KEYS:
         raise ValueError(f"{key}: unknown removal fields {sorted(removal)}")
@@ -316,7 +319,9 @@ def _host_allowed(source: Source, host: str | None, *, sitemap: bool = False) ->
     """Product pages must be on the listed hosts; sitemaps and photos may use subdomains."""
     host = (host or "").lower()
     if source.hosts and not sitemap:
-        return host in source.hosts
+        # A shop answers on both www.dorko.hu and dorko.hu; its links may use either.
+        twin = host.removeprefix("www.") if host.startswith("www.") else f"www.{host}"
+        return host in source.hosts or twin in source.hosts
     return host == source.host or host.endswith("." + source.host)
 
 

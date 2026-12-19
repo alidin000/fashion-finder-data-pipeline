@@ -36,6 +36,7 @@ from .normalisation import (
     normalise_availability,
     parse_price_text,
 )
+from .page_events import view_item
 from .schema import canonical_url
 from .sources import ROBOTS_TOKEN, Source, allowed_url
 
@@ -55,6 +56,7 @@ class ExtractionSettings:
     listing_structured_data: bool = False
     state: tuple[Mapping[str, Any], ...] = ()
     brand: str | None = None
+    first_offer: bool = False  # the page's first offer is the product's own
 
     @classmethod
     def for_source(cls, source: Source) -> ExtractionSettings:
@@ -67,6 +69,7 @@ class ExtractionSettings:
             listing_structured_data=bool(config.get("listing_structured_data")),
             state=tuple(config.get("state") or ()),
             brand=config.get("brand"),
+            first_offer=config.get("offer") == "first",
         )
 
 
@@ -507,8 +510,14 @@ def _decimal(value: Any, currency: Any) -> tuple[Decimal, str | None] | None:
         return None
 
 
-def _choose_price(offers: list[dict[str, Any]]) -> tuple[dict[str, Any] | None, str | None]:
-    """One concrete price for an offer URL, or a rejection reason."""
+def _choose_price(
+    offers: list[dict[str, Any]], first: bool = False
+) -> tuple[dict[str, Any] | None, str | None]:
+    """One concrete price for an offer URL, or a rejection reason.
+
+    ``first``: the shop's product block also holds its recommendations' offers
+    (Tamaris), so the first priced offer is the product's own.
+    """
     priced = []
     for offer in offers:
         parsed = _decimal(offer["price"], offer["currency"])
@@ -518,6 +527,8 @@ def _choose_price(offers: list[dict[str, Any]]) -> tuple[dict[str, Any] | None, 
         if any(offer.get("range") for offer in offers):
             return None, "price range without one concrete price"
         return None, None
+    if first:
+        return priced[0][2], None
     distinct = {parsed for parsed, _, _ in priced}
     if len(distinct) > 1:
         distinct = {parsed for parsed, stock, _ in priced if stock == "in_stock"}
@@ -604,7 +615,7 @@ def build_products(
             continue
         units = [unit for _, unit, _ in members]
         offers = [offer for _, _, holder in members for offer in holder["offers"]]
-        chosen, problem = _choose_price(offers)
+        chosen, problem = _choose_price(offers, settings.first_offer)
         if problem:
             rejected.append(problem)
             continue
@@ -735,6 +746,43 @@ def _meta_product(
     return product
 
 
+def _analytics_product(
+    found: Mapping[str, Any],
+    meta: Mapping[str, list[str]],
+    page_url: str,
+    source: Source,
+    settings: ExtractionSettings,
+) -> dict[str, Any]:
+    """A product from the page's analytics event, with OpenGraph name and photos."""
+    og_title = (meta.get("og:title") or [None])[0]
+    name = clean_text(str(found["name"])) if found.get("name") else None
+    original = found.get("original_price")
+    product = {
+        "url": page_url,
+        "sku": clean_text(str(found["sku"])) if found.get("sku") else None,
+        "item_group_id": None,
+        "name": _clean_title(name or clean_text(og_title), settings),
+        "brand": clean_text(str(found["brand"])) if found.get("brand") else None,
+        "category": None,
+        "category_key": None,
+        "breadcrumbs": [],
+        "description": clean_text((meta.get("og:description") or [None])[0]),
+        "gtin": None,
+        "price": str(found["price"]),
+        "currency": found.get("currency") or source.extraction.get("currency"),
+        "original_price": str(original) if original else None,
+        "images": [],
+        "colours": [],
+        "sizes": [],
+        "availability": "unknown",
+        "variant_count": 1,
+        "_extraction": "analytics",
+        "_source_payload": {key: str(value) for key, value in found.items()},
+    }
+    _merge_meta(product, meta, source)
+    return product
+
+
 def parse_document(text: str) -> lxml_html.HtmlElement | None:
     try:
         return lxml_html.fromstring(text) if text and text.strip() else None
@@ -826,6 +874,18 @@ def extract(
             fallback["category"], fallback["category_key"] = label, key
             products = [fallback]
             method = "opengraph"
+    if not products and not rejected:
+        found = view_item(text)
+        if found is not None:
+            product = _analytics_product(found, meta, page_url, source, settings)
+            label, key = map_category(
+                breadcrumbs=breadcrumbs,
+                listing_category=listing_category,
+                product_name=product["name"],
+            )
+            product["category"], product["category_key"] = label, key
+            products = [product]
+            method = "analytics"
     if not products and not result.rejected:
         result.rejected.append(MISSING)
     result.products = [product for product in products if product.get("name")]

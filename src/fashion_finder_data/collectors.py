@@ -17,11 +17,12 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime
 from decimal import Decimal
 from typing import Any
-from urllib.parse import parse_qsl, urljoin, urlsplit
+from urllib.parse import parse_qsl, urljoin, urlsplit, urlunsplit
 
 import scrapy
+from scrapy import signals
 from scrapy.crawler import Crawler, CrawlerProcess
-from scrapy.exceptions import IgnoreRequest
+from scrapy.exceptions import DontCloseSpider, IgnoreRequest
 from scrapy.http import Response
 from scrapy.utils.reactor import is_reactor_installed
 from scrapy_playwright.page import PageMethod
@@ -32,6 +33,7 @@ from .discovery import (
     FALLBACK_SITEMAPS,
     PRODUCT_SITEMAP,
     choose_child_sitemaps,
+    is_other_market,
     market_sitemaps,
     next_listing_page,
     page_number,
@@ -77,7 +79,9 @@ LPP_PAGING_KEYS = ("page", "maxPage", "pageSize", "startSize", "currentSize", "p
 # Option and attribute names that hold sizes or colours in shop JSON (lower case).
 SIZE_OPTIONS = frozenset({"méret", "meret", "size", "cipőméret", "ruhaméret"})
 COLOUR_OPTIONS = frozenset({"szín", "szin", "color", "colour", "színek"})
-GIFT_CARD = re.compile(r"gift\s*card|ajándék\s*kártya|ajándékutalvány", re.IGNORECASE)
+GIFT_CARD = re.compile(
+    r"gift[\s-]*card|aj[aá]nd[eé]k[\s-]*k[aá]rtya|aj[aá]nd[eé]k[\s-]*utalv[aá]ny", re.IGNORECASE
+)
 # cdn.shopify.com/s/files/1/0917/1848/4349/files/x.jpg is served on the shop's own
 # domain as /cdn/shop/files/x.jpg; the photo index only keeps shop-domain photos.
 SHOPIFY_CDN = re.compile(r"^https://cdn\.shopify\.com/s/files/(?:\d+/)+(files|products)/(.+)$")
@@ -123,6 +127,111 @@ def product_links(
         if len(links) >= limit:
             break
     return links
+
+
+# Path segments of pages that never list products: account, cart, help and legal pages.
+NOT_SHOP_PAGES = frozenset(
+    {
+        "kosar",
+        "cart",
+        "checkout",
+        "penztar",
+        "login",
+        "belepes",
+        "bejelentkezes",
+        "regisztracio",
+        "register",
+        "account",
+        "customer",
+        "fiok",
+        "fiokom",
+        "profil",
+        "wishlist",
+        "kivansaglista",
+        "kedvencek",
+        "kapcsolat",
+        "contact",
+        "aszf",
+        "adatvedelem",
+        "adatkezeles",
+        "privacy",
+        "cookie",
+        "cookies",
+        "blog",
+        "hirek",
+        "news",
+        "karrier",
+        "career",
+        "careers",
+        "gyik",
+        "faq",
+        "szallitas",
+        "shipping",
+        "visszakuldes",
+        "returns",
+        "impresszum",
+        "rolunk",
+        "about",
+        "help",
+        "segitseg",
+        "uzletek",
+        "uzletkereso",
+        "stores",
+        "store-locator",
+        "kereses",
+        "search",
+        "hirlevel",
+        "newsletter",
+        "oldalterkep",
+        "sitemap",
+        "logout",
+        "kijelentkezes",
+        "compare",
+        "osszehasonlitas",
+        "wp-admin",
+        "wp-content",
+        "wp-json",
+        "feed",
+        "author",
+        "leiras",
+    }
+)
+ASSET_PATH = re.compile(
+    r"\.(jpe?g|png|gif|webp|avif|svg|ico|css|js|pdf|zip|xml|json|txt|mp4|woff2?)$", re.IGNORECASE
+)
+DYNAMIC_PATH = re.compile(r"\.(php|aspx?|jsp)$", re.IGNORECASE)
+
+
+def site_links(response: Response, source: Source) -> list[str]:
+    """Links on a page to other storefront pages that may list or be products.
+
+    Query strings are dropped (filters and sort orders repeat a category), except on
+    script URLs such as product.php?id=5; other countries' pages and account, cart,
+    help and legal pages are left out.
+    """
+    links: list[str] = []
+    for href in response.css("a::attr(href)").getall():
+        try:
+            parts = urlsplit(urljoin(response.url, href.strip()))
+        except ValueError:
+            continue
+        query = parts.query if DYNAMIC_PATH.search(parts.path) else ""
+        url = urlunsplit((parts.scheme, parts.netloc, parts.path, query, ""))
+        if not allowed_url(source, url) or ASSET_PATH.search(parts.path):
+            continue
+        if not_shop_page(url) or is_other_market(url):
+            continue
+        links.append(url)
+    return list(dict.fromkeys(links))
+
+
+def not_shop_page(url: str) -> bool:
+    """An account, cart, help, legal or blog page: never a product, never a category."""
+    path = urlsplit(url).path
+    return bool(
+        {segment.lower().rsplit(".", 1)[0] for segment in path.split("/") if segment}
+        & NOT_SHOP_PAGES
+    )
 
 
 def extract_hm_cards(
@@ -578,6 +687,10 @@ def js_markers(response: Response) -> bool:
     return len(re.sub(rb"\s+", b" ", text).strip()) < 3000
 
 
+def requested_url(request: scrapy.Request) -> str:
+    return (request.meta.get("redirect_urls") or [request.url])[0]
+
+
 class ProductSpider(scrapy.Spider):
     name = "fashion_finder_products"
 
@@ -629,7 +742,49 @@ class ProductSpider(scrapy.Spider):
         self.guessed_sitemaps: set[str] = set()
         self.requested_sitemaps: dict[str, set[str]] = {}
         self.learners: dict[str, ShapeLearner] = {}
+        self.walks: set[str] = set()  # shops walked from their home page
+        self.awaiting: dict[str, set[str]] = {}  # learner pages requested, not yet answered
         self._restore()
+
+    @classmethod
+    def from_crawler(cls, crawler: Crawler, *args: Any, **kwargs: Any) -> ProductSpider:
+        spider = super().from_crawler(crawler, *args, **kwargs)
+        crawler.signals.connect(spider._idle, signal=signals.spider_idle)
+        return spider
+
+    def _idle(self) -> None:
+        """Move on from answers that will never come, before the crawl closes.
+
+        Scrapy drops some requests without calling back: a redirect off the shop's
+        site (Astratex's sitemap moves to xml.astratex.com) or a URL already fetched.
+        A shop still waiting for one when nothing is in flight would stop there.
+        """
+        requests = []
+        for request in self._unblocked():
+            self.crawler.engine.crawl(request)
+            requests.append(request)
+        if requests:
+            raise DontCloseSpider
+
+    def _unblocked(self) -> list[scrapy.Request]:
+        requests: list[scrapy.Request] = []
+        for source in self.sources:
+            # Only pages already waited for are lost, not those the steps below request.
+            waiting = set(self.awaiting.get(source.key, ()))
+            lost = self.pending_sitemaps[source.key]
+            if lost > 0:
+                self.state.skip(source.key, "sitemap request lost without an answer", lost)
+                self.pending_sitemaps[source.key] = 1  # _sitemap_finished takes the last one
+                requests += self._sitemap_finished(source)
+            learner = self.learners.get(source.key)
+            if learner is not None and waiting:
+                self.state.skip(source.key, "page request lost without an answer", len(waiting))
+                for url in waiting:
+                    self.awaiting[source.key].discard(url)
+                    learner.forget(url)
+                    self.scheduled_products[source.key].discard(url)
+                requests += self._learner_requests(source)
+        return requests
 
     @property
     def refreshing(self) -> bool:
@@ -678,7 +833,10 @@ class ProductSpider(scrapy.Spider):
             self.store.mark(run_id, response.request.url, status, str(response.status))
 
     def _requested(self, response: Response) -> str:
-        return response.request.url if response.request is not None else response.url
+        """The URL first asked for, before any redirect (www.dorko.hu/ for dorko.hu/)."""
+        if response.request is None:
+            return response.url
+        return requested_url(response.request)
 
     def _kind(self, response: Response, source: Source) -> str:
         meta_kind = response.request.meta.get("kind") if response.request is not None else None
@@ -732,7 +890,14 @@ class ProductSpider(scrapy.Spider):
         return meta
 
     def _request(
-        self, source: Source, url: str, kind: str, priority: int = 0, reason: str = ""
+        self,
+        source: Source,
+        url: str,
+        kind: str,
+        priority: int = 0,
+        reason: str = "",
+        *,
+        learned: bool = False,
     ) -> scrapy.Request:
         meta = self._request_meta(source.key) | {"kind": kind}
         if not self.browser and (kind == "sitemap" or (kind == "product" and self.refreshing)):
@@ -756,7 +921,9 @@ class ProductSpider(scrapy.Spider):
             cb_kwargs={"source": source},
             meta=meta,
             priority=priority,
-            dont_filter=kind == "robots-sitemaps",
+            # Scrapy drops a repeated URL, or a redirect to a page already read, without
+            # calling back; a learner waiting for that answer would wait forever.
+            dont_filter=kind == "robots-sitemaps" or learned,
         )
 
     # ---------------------------------------------------------------- start
@@ -865,7 +1032,8 @@ class ProductSpider(scrapy.Spider):
             return list(self._sitemap_finished(source))
         if request.meta.get("kind") == "product" and source is not None:
             # A skipped request (budget spent, shop stopped) says nothing about its shape.
-            return list(self._learned(source, request.url, False, answered=not skipped))
+            url = requested_url(request)
+            return list(self._learned(source, url, False, answered=not skipped))
         return []
 
     # ---------------------------------------------------------------- sitemaps
@@ -946,6 +1114,8 @@ class ProductSpider(scrapy.Spider):
             for entry in entries:
                 if not allowed_url(source, entry.url):
                     continue
+                if source.product_pattern is None and not_shop_page(entry.url):
+                    continue  # Vinted's sitemap lists help pages beside its items
                 if source.product_pattern and not re.search(
                     source.product_pattern, entry.url, re.IGNORECASE
                 ):
@@ -976,6 +1146,7 @@ class ProductSpider(scrapy.Spider):
             return
         candidates = self.sitemap_candidates.pop(source.key, {})
         if not candidates:
+            yield from self._start_walk(source)
             return
         fresh = {
             url: lastmod
@@ -992,7 +1163,7 @@ class ProductSpider(scrapy.Spider):
                 self.sitemap_images.get(source.key),
                 self.product_list_urls.get(source.key),
             )
-            if len(learner.queues) > 1:  # one shape needs no learning
+            if learner.queues:  # even one shape: if it holds no product, walk the shop
                 self.learners[source.key] = learner
                 yield from self._learner_requests(source)
                 return
@@ -1080,6 +1251,9 @@ class ProductSpider(scrapy.Spider):
         if is_product_url:
             stored = self._product_page(response, page_source)
             self._done(source.key, response)
+            learner = self.learners.get(source.key)
+            if source.key in self.walks and learner is not None:
+                learner.read(requested, learner.add(site_links(response, source)))
             yield from self._learned(source, requested, stored)
             return
         yield from self._listing_page(response, page_source)
@@ -1089,7 +1263,10 @@ class ProductSpider(scrapy.Spider):
         """Store the page's offers; True when at least one was stored."""
         requested = self._requested(response)
         learner = self.learners.get(source.key)
-        probing = learner is not None and not learner.confirmed(requested)
+        # A walk reads category pages too: a page without a product is not a failure.
+        probing = learner is not None and (
+            source.key in self.walks or not learner.confirmed(requested)
+        )
         try:
             records, rejected, robots = extract_records(response, source)
         except (ValueError, TypeError) as exc:
@@ -1138,6 +1315,17 @@ class ProductSpider(scrapy.Spider):
             return False
         for reason in rejected:
             self.state.skip(source.key, f"variant group skipped: {reason}")
+        gift_cards = [
+            record
+            for record in records
+            if GIFT_CARD.search(f"{record.product.get('name') or ''} {record.product['url']}")
+        ]
+        if gift_cards:
+            self.state.skip(source.key, "gift card", len(gift_cards))
+            records = [record for record in records if record not in gift_cards]
+            if not records:
+                self.state.outcome(source.key, requested, "skipped", reason="gift card")
+                return True  # a product page all the same: its URL shape holds products
         if any(record.product.get("discontinued") for record in records):
             self.state.outcome(source.key, requested, "gone", reason="discontinued", kind="product")
             return True  # a product page, even if this one is no longer sold
@@ -1157,24 +1345,67 @@ class ProductSpider(scrapy.Spider):
         learner = self.learners.get(source.key)
         if learner is None:
             return
-        for url in learner.next_urls(max(self._remaining(source.key), 0)):
+        walking = source.key in self.walks
+        urls = learner.next_urls(max(self._remaining(source.key), 0))
+        if walking and not urls and learner.finished() and self._remaining(source.key) > 0:
+            hub = learner.next_hub()  # read another category page for links
+            urls = [hub] if hub else []
+        for url in urls:
             if self._reserve_product(source.key, url):
-                yield self._request(source, url, "product", reason="shape learning")
+                reason = "site walk" if walking else "shape learning"
+                self.awaiting.setdefault(source.key, set()).add(url)
+                yield self._request(source, url, "product", reason=reason, learned=True)
             else:
                 learner.record(url, False)
         if learner.finished():
-            self.state.product_shapes[source.key] = learner.summary()
-            if not any(learner.hits.values()):
+            self.state.product_shapes[source.key] = (
+                self.state.product_shapes.get(source.key, {}) | learner.summary()
+            )
+            if any(learner.hits.values()):
+                return
+            if not walking and self._can_walk(source):
+                yield from self._start_walk(source)
+            elif walking:
+                pages = sum(learner.tries(shape) for shape in learner.queues)
+                self.state.error(
+                    source.key, f"site walk read {pages} pages without finding a product"
+                )
+            else:
                 self.state.error(
                     source.key,
                     f"no product page among {len(learner.summary())} URL shapes tested",
                 )
 
+    def _can_walk(self, source: Source) -> bool:
+        return (
+            self.mode == "auto"
+            and source.status == "auto"
+            and source.product_pattern is None
+            and source.listing is None
+            and not self.refreshing
+            and not self.benchmark_pages
+            and source.key not in self.walks
+            and not self.telemetry.stopped(source.key)
+            and self._remaining(source.key) > 0
+        )
+
+    def _start_walk(self, source: Source):
+        """No sitemap lists this shop's products: learn them from its home page."""
+        if not self._can_walk(source):
+            return
+        self.walks.add(source.key)
+        host = source.hosts[0] if source.hosts else source.host
+        path = source.market_paths[0] if source.market_paths else "/"
+        self.state.skip(source.key, "no product sitemap: walking the shop from its home page")
+        self.learners[source.key] = ShapeLearner.for_walk([f"https://{host}{path}"])
+        yield from self._learner_requests(source)
+
     def _learned(self, source: Source, url: str, stored: bool, answered: bool = True):
         """Feed one product-page answer to the shop's learner and request what it picks next."""
         learner = self.learners.get(source.key)
-        if learner is None or url not in learner.shape_of:
+        if learner is None or url not in self.awaiting.get(source.key, ()):
             return
+        self.awaiting[source.key].discard(url)
         if not answered or self.telemetry.stopped(source.key):
             learner.forget(url)
             self.scheduled_products[source.key].discard(url)
