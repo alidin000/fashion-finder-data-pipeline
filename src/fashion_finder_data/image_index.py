@@ -263,15 +263,19 @@ def index_write_lock(destination: Path) -> Iterator[None]:
 
 
 def _write_index(destination: Path, feature_version: str, entries: list[dict[str, Any]]) -> None:
-    """Atomically replace the index file (format version 2); hold ``index_write_lock``."""
+    """Atomically replace the index file (format version 2); hold ``index_write_lock``.
+
+    Entries are written one at a time, so the whole file never sits in memory as one
+    string: on the hosted 512 MB instance an upload merges into a loaded index. The
+    bytes are exactly those of ``json.dumps`` of the whole document.
+    """
     temporary = destination.with_name(f".{INDEX_FILE}.tmp")
-    temporary.write_text(
-        json.dumps(
-            {"version": INDEX_VERSION, "feature_version": feature_version, "entries": entries},
-            ensure_ascii=False,
-        ),
-        encoding="utf-8",
-    )
+    head = json.dumps({"version": INDEX_VERSION, "feature_version": feature_version})
+    with temporary.open("w", encoding="utf-8") as handle:
+        handle.write(head[:-1] + ', "entries": [')
+        for number, entry in enumerate(entries):
+            handle.write((", " if number else "") + json.dumps(entry, ensure_ascii=False))
+        handle.write("]}")
     temporary.replace(destination)
 
 
@@ -356,6 +360,9 @@ def _read_index(
 
     Returns the stored feature version, the entries and their matrix (None without
     NumPy). Callers check the feature version against their encoder.
+
+    With NumPy each entry's ``features`` is its row of the matrix (a view), so every
+    embedding is held once rather than twice.
     """
     index = json.loads(Path(path).read_text(encoding="utf-8"))
     entries = index["entries"]
@@ -367,8 +374,7 @@ def _read_index(
         or not 1 <= len(entries) <= MAX_ENTRIES
     ):
         raise ValueError("image index is incompatible")
-    length = None
-    for entry in entries:
+    for row, entry in enumerate(entries):
         if (
             not isinstance(entry["offer_id"], int)
             or not isinstance(entry["image_url"], str)
@@ -377,14 +383,32 @@ def _read_index(
             or not isinstance(entry["features"], str)
         ):
             raise TypeError("image index contains invalid entries")
+        entry["_row"] = row  # position in the cached matrix
+    try:
+        import numpy as np
+    except ImportError:
+        _unpack_each(entries)
+        return feature_version, tuple(entries), None
+    length = len(unpack_features(entries[0]["features"]))
+    matrix = np.empty((len(entries), length), dtype=np.float32)
+    for row, entry in enumerate(entries):
+        values = np.frombuffer(base64.b64decode(entry["features"], validate=True), dtype="<f4")
+        if values.shape != (length,) or not np.isfinite(values).all():
+            raise ValueError("image index contains invalid entries")
+        matrix[row] = values
+        entry["features"] = matrix[row]
+    return feature_version, tuple(entries), matrix
+
+
+def _unpack_each(entries: list[dict[str, Any]]) -> None:
+    """Decode every entry's embedding in place when NumPy is unavailable (no matrix)."""
+    length = None
+    for entry in entries:
         values = unpack_features(entry["features"])
         length = len(values) if length is None else length
         if len(values) != length or not all(math.isfinite(value) for value in values):
             raise ValueError("image index contains invalid entries")
         entry["features"] = values
-    for row, entry in enumerate(entries):
-        entry["_row"] = row  # position in the cached matrix
-    return feature_version, tuple(entries), _stack(entries, length)
 
 
 def _index_contents(database: Database) -> tuple[str, tuple[dict[str, Any], ...], Any]:

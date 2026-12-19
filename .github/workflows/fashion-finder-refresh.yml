@@ -61,10 +61,12 @@ jobs:
       SOURCE: ${{ inputs.source || '' }}
       # Discovery or refresh stops after this; it was 100 before the photo index step.
       CRAWL_BUDGET_MINUTES: "50"
-      # Photos: 4 of the 5 image hosts ask for Crawl-delay 10 s, so a cold cache indexes
-      # about 1,300 photos in 45 min; later runs reuse the cached vectors.
+      # Photos: offers whose best photo is indexed, shops taken in turn. 1,500 covered 948
+      # of 13,562 offers (about 40 per shop) on 2026-12-19. 5,000 measured: the API at
+      # ~340 MB with a 500-photo upload merging (+45 MB), within the free 512 MB. A cold
+      # cache that runs out of the 45 min carries on next run; later runs reuse vectors.
       PHOTO_BUDGET_MINUTES: "45"
-      PHOTO_LIMIT: "1500"
+      PHOTO_LIMIT: "5000"
       # Marqo-FashionSigLIP INT8 vision tower (Apache-2.0), pinned to one revision and hash;
       # the API (Dockerfile.api) downloads and checks the same file.
       MODEL_URL: https://huggingface.co/Marqo/marqo-fashionSigLIP/resolve/c56244cc94f92419e8369fa71efdaf403b124ce8/onnx/vision_model_quantized.onnx

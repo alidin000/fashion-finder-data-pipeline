@@ -618,6 +618,7 @@ export default function Home() {
       appliedSearch.current = window.location.search;
     }
     lastPhotoSearch.current = { box, manual };
+    retryRequest.current = () => void searchPhoto(box, manual, chosen);
     setSearched(chosen);
     setSearchKind("photo");
     setJumpRequest((count) => count + 1);
@@ -630,11 +631,17 @@ export default function Home() {
     setStatus("loading");
     setError("");
     setItems([]);
+    // A photo search's results area, even before it answers: no text-search links or paging.
+    setShown(0);
+    setNextCursor(null);
     setLook(null);
     let responseStatus: number | null = null;
+    // The page has already moved to the results area, so the failure is shown there too,
+    // with a retry, instead of an empty area and a message scrolled out of sight.
     const fail = (message: string) => {
       setPhotoMessage(message);
-      setStatus("idle");
+      setError(message);
+      setStatus("error");
       sendMetric(errorEvent("photo", responseStatus));
     };
     try {
@@ -889,7 +896,7 @@ export default function Home() {
             </div>
             <div className="results-meta">
               {summary && <p className="results-summary caption-2">{summary}</p>}
-              <span className="results-count caption-4">{status === "loading" && items.length === 0 ? "Searching…" : resultCount}</span>
+              {!(status === "error" && items.length === 0) && <span className="results-count caption-4">{status === "loading" && items.length === 0 ? "Searching…" : resultCount}</span>}
             </div>
             {look && status === "ready" && (
               <div className="interpreted body-6" role="group" aria-label="How we read your search">

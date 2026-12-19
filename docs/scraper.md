@@ -359,9 +359,9 @@ Discovery of 500 offers per shop normally ends long before 50 minutes; the budge
 ceiling. Four of the five image hosts (`static.reserved.com`, `static.mohito.com`,
 `static.housebrand.com`, `static.cropp.com`) ask for `Crawl-delay: 10`, Sinsay's for
 none, so with the five hosts interleaved a cold cache downloads about 270 photos per
-10-second host in 45 minutes: about 1,350 of the 1,500 offers' photos. The next run
-finishes the rest; after that, photos come from the cache and the step takes a minute or
-two.
+10-second host in 45 minutes: about 1,350 photos. With `--limit 5000` a cold cache
+fills over several runs; each run uploads what it encoded, and the next carries on.
+After that, photos come from the cache and the step takes a few minutes.
 
 ### Hosted demo (free Render plan, temporary database)
 
@@ -385,8 +385,9 @@ of the synthetic demo:
   it with `fashion-finder index-photos`:
   1. `GET /api/v1/ingest/photos` lists, per shop, the visible offers whose policy allows
      photo processing, each with its best photo (`--per-offer 1`) and whether it is
-     already indexed. Shops are taken in turn up to `--limit 1500` offers; offers
-     already indexed count, so the index stays at about that size.
+     already indexed. Shops are taken in turn up to `--limit 5000` offers; offers
+     already indexed count, so the index stays at about that size. (It was 1,500
+     until 19 December 2026, which left 948 of 13,562 offers searchable by photo.)
   2. Each photo not yet indexed comes from the **embedding cache** if it is there,
      with no request at all. Otherwise it is downloaded with every `fetch-images`
      check (robots.txt and its Crawl-delay, TDMRep on the image host and the shop's
@@ -413,6 +414,12 @@ of the synthetic demo:
   vision model, so look search (`/api/v1/search/look`), photo auto-crop and zero-shot
   category and colour reading stay off. Photo search works without them, as it does
   locally without text model paths.
+- **Index size and memory.** Measured on 19 December 2026 with a copy of the hosted
+  catalogue, one gunicorn worker and the INT8 model, after three photo searches: the
+  worker used 295 MB with 948 photos, 314 MB with 5,000 and 353 MB with 13,363 (the
+  whole catalogue), plus about 24 MB for the gunicorn master. A 500-photo upload
+  merging into the loaded index adds 45 MB at 5,000 photos and 122 MB at 13,363. So
+  `--limit 5000` leaves room in 512 MB; the whole catalogue would not, while uploads run.
 
 Rehearsed on 25 October 2026 with the real `Dockerfile.api` image and the listing-only
 version of that policy: discovery of 30 Reserved offers through the ingest API, all

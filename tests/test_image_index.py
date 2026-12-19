@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 from decimal import Decimal
 from io import BytesIO
 
@@ -16,8 +17,10 @@ from fashion_finder_data.api.views import api_context
 from fashion_finder_data.demo_images import demo_image_bytes
 from fashion_finder_data.image_index import (
     INDEX_FILE,
+    _index_contents,
     build_image_index,
     image_index_ready,
+    pack_features,
     search_indexed_image,
 )
 from fashion_finder_data.schema import RetailerOffer, utc_now
@@ -195,3 +198,32 @@ def test_model_change_cannot_reuse_an_incompatible_image_index(tmp_path):
     with pytest.raises(ValueError, match="pinned image model"):
         build_image_index(database, policies, manifest_path, model_path=wrong_model)
     assert hashlib.sha256(target.read_bytes()).hexdigest() == initial_hash
+
+
+def test_index_file_is_streamed_in_exactly_the_json_readers_expect(tmp_path):
+    database, manifest_path, policies, _manifest = _catalogue(tmp_path)
+    build_image_index(database, policies, manifest_path)
+    text = (tmp_path / INDEX_FILE).read_text(encoding="utf-8")
+    # Written entry by entry, yet byte for byte one json.dumps of the whole document,
+    # which the snapshot, the listing and the product-text sidecar all read.
+    assert text == json.dumps(json.loads(text), ensure_ascii=False)
+    assert len(json.loads(text)["entries"]) == 2
+
+
+def test_loaded_index_holds_each_embedding_once_and_refuses_a_corrupt_one(tmp_path):
+    np = pytest.importorskip("numpy")
+    database, manifest_path, policies, _manifest = _catalogue(tmp_path)
+    build_image_index(database, policies, manifest_path)
+    _version, entries, matrix = _index_contents(database)
+    # Every entry's embedding is its row of the search matrix, not a second copy: the
+    # hosted instance has 512 MB for the model and the whole index.
+    assert all(np.shares_memory(entry["features"], matrix) for entry in entries)
+    assert np.array_equal(np.stack([entry["features"] for entry in entries]), matrix)
+
+    target = tmp_path / INDEX_FILE
+    document = json.loads(target.read_text(encoding="utf-8"))
+    length = len(matrix[0])
+    for bad in ([math.nan] * length, [0.5] * (length - 1)):
+        document["entries"][1]["features"] = pack_features(bad)
+        target.write_text(json.dumps(document), encoding="utf-8")
+        assert not image_index_ready(database, policies)
