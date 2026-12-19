@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from decimal import Decimal
 from pathlib import Path
 
@@ -151,3 +152,91 @@ def test_robots_directives_for_other_crawlers_do_not_apply() -> None:
     assert robots_directives(None, "googlebot: noindex, nofollow") == set()
     assert robots_directives(None, "fashionfinderbot: noai") == {"noai"}
     assert robots_directives(None, "noindex, unavailable_after: 25 Jun 2026") >= {"noindex"}
+
+
+def test_offers_inside_an_aggregate_offer_inherit_its_currency() -> None:
+    # Mountex product pages (2026-12-19) name HUF only on the outer AggregateOffer.
+    node = {
+        "@context": "https://schema.org",
+        "@type": "Product",
+        "name": "Merino zokni",
+        "sku": "10340701",
+        "offers": {
+            "@type": "AggregateOffer",
+            "priceCurrency": "HUF",
+            "lowPrice": 11990,
+            "highPrice": 11990,
+            "offers": [
+                {
+                    "@type": "Offer",
+                    "price": 11990,
+                    "sku": "10333926",
+                    "availability": "https://schema.org/InStock",
+                },
+                {
+                    "@type": "Offer",
+                    "price": 11990,
+                    "sku": "10333927",
+                    "availability": "https://schema.org/InStock",
+                },
+            ],
+        },
+    }
+    html = f'<script type="application/ld+json">{json.dumps(node)}</script>'
+    [product] = extract(
+        html, "https://mountex.hu/termek/10340701/zokni", SOURCES["mountex"]
+    ).products
+    assert (product["price"], product["currency"]) == ("11990", "HUF")
+
+
+def test_an_offer_url_on_a_backend_host_falls_back_to_the_page() -> None:
+    # Intimissimi's HU product pages (2026-12-19) name an internal Salesforce host.
+    page_url = "https://www.intimissimi.com/hu/product/fehernemu-mosozsak-AI018.html"
+    node = {
+        "@context": "https://schema.org",
+        "@type": "Product",
+        "name": "Fehérnemű-mosózsák",
+        "offers": {
+            "@type": "Offer",
+            "url": "https://production-eu02-calzedonia.demandware.net/hu/product/"
+            "fehernemu-mosozsak-AI018.html?quantity=undefined",
+            "price": 4990.0,
+            "priceCurrency": "HUF",
+        },
+    }
+    html = f'<script type="application/ld+json">{json.dumps(node)}</script>'
+    [product] = extract(html, page_url, SOURCES["intimissimi"]).products
+    assert product["url"] == page_url
+    assert (product["price"], product["currency"]) == ("4990.0", "HUF")
+    # Another country's page on the shop's own domain still decides, as before.
+    other = node | {"offers": node["offers"] | {"url": "https://www.intimissimi.com/it/x.html"}}
+    html = f'<script type="application/ld+json">{json.dumps(other)}</script>'
+    assert extract(html, page_url, SOURCES["intimissimi"]).rejected == [
+        "product URL is outside the Hungarian storefront"
+    ]
+
+
+def test_an_offer_url_on_the_platform_path_falls_back_to_the_page() -> None:
+    # Calzedonia's HU product pages (2026-12-19) name the platform's internal path.
+    page_url = (
+        "https://www.calzedonia.com/hu/product/"
+        "mintas_ferfi_hosszu_szaru_furdonadrag_formentera-0UB107.html"
+    )
+    node = {
+        "@context": "https://schema.org/",
+        "@type": "Product",
+        "name": "Mintás férfi hosszú szárú fürdőnadrág Formentera",
+        "sku": "0UB107",
+        "offers": {
+            "@type": "Offer",
+            "url": "https://www.calzedonia.com/s/calzedonia-hu/product/"
+            "mintas_ferfi_hosszu_szaru_furdonadrag_formentera-0UB107.html",
+            "availability": "https://schema.org/InStock",
+            "priceCurrency": "HUF",
+            "price": 18000,
+        },
+    }
+    html = f'<script type="application/ld+json">{json.dumps(node)}</script>'
+    [product] = extract(html, page_url, SOURCES["calzedonia"]).products
+    assert product["url"] == page_url
+    assert (product["price"], product["currency"]) == ("18000", "HUF")

@@ -34,6 +34,7 @@ class SitemapEntry:
     url: str
     lastmod: datetime | None
     is_sitemap: bool
+    has_image: bool = False  # an <image:image> child: product pages usually carry one
 
 
 def parse_lastmod(value: str | None) -> datetime | None:
@@ -73,7 +74,12 @@ def parse_sitemap(body: bytes, base_url: str) -> list[SitemapEntry]:
         if not loc:
             continue
         entries.append(
-            SitemapEntry(urljoin(base_url, loc), parse_lastmod(item.get("lastmod")), is_index)
+            SitemapEntry(
+                urljoin(base_url, loc),
+                parse_lastmod(item.get("lastmod")),
+                is_index,
+                has_image="image" in item,
+            )
         )
     return entries
 
@@ -84,6 +90,129 @@ def sitemaps_from_robots(text: str) -> list[str]:
 
 
 PRODUCT_SITEMAP = re.compile(r"product|produkt|termek|offer|commodit|goods", re.IGNORECASE)
+
+# Sitemaps to try when robots.txt names none, in this order.
+FALLBACK_SITEMAPS = ("/sitemap.xml", "/sitemap_index.xml", "/sitemap/sitemap.xml")
+MARKET_CODE = "hu"
+# Language and country codes seen in European storefront paths ("/it/", "/de-de/").
+LOCALE_CODES = frozenset(
+    [
+        "at",
+        "be",
+        "bg",
+        "ch",
+        "cs",
+        "cy",
+        "cz",
+        "da",
+        "de",
+        "dk",
+        "ee",
+        "el",
+        "en",
+        "es",
+        "et",
+        "fi",
+        "fr",
+        "gb",
+        "gr",
+        "hr",
+        "hu",
+        "ie",
+        "is",
+        "it",
+        "lt",
+        "lu",
+        "lv",
+        "mt",
+        "nl",
+        "no",
+        "pl",
+        "pt",
+        "ro",
+        "rs",
+        "ru",
+        "se",
+        "si",
+        "sk",
+        "sl",
+        "sr",
+        "sv",
+        "tr",
+        "ua",
+        "uk",
+        "us",
+    ]
+)
+_LOCALE = re.compile(r"^([a-z]{2})(?:[-_]([a-z]{2}))?$", re.IGNORECASE)
+_LOCALE_PREFIX = re.compile(r"^(([a-z]{2})[-_]([a-z]{2}))[-_]", re.IGNORECASE)  # de-de-sitemap
+_LOCALE_SUFFIX = re.compile(r"[-_](([a-z]{2})(?:[-_]([a-z]{2}))?)\.xml", re.IGNORECASE)
+
+
+def _codes(*parts: str | None) -> bool:
+    return all(part is None or part.lower() in LOCALE_CODES for part in parts)
+
+
+def locale_tokens(url: str) -> list[str]:
+    """Locale parts of a URL path: ``it``, ``de-de``, ``hu_HU``, or ``de-de-`` file prefixes."""
+    found = []
+    for segment in urlsplit(url).path.split("/"):
+        whole, prefix = _LOCALE.match(segment), _LOCALE_PREFIX.match(segment)
+        suffix = _LOCALE_SUFFIX.search(segment)
+        if whole and _codes(*whole.groups()):
+            found.append(whole[0])
+        elif prefix and _codes(prefix[2], prefix[3]):
+            found.append(prefix[1])
+        elif suffix and _codes(suffix[2], suffix[3]):
+            found.append(suffix[1])
+    return found
+
+
+def market_locale(market_paths: Iterable[str]) -> str | None:
+    """The locale segment of a multi-country shop's Hungarian paths (``hu``, ``hu-HU``)."""
+    for path in market_paths:
+        for segment in path.split("/"):
+            if _LOCALE.match(segment) and MARKET_CODE in re.split(r"[-_]", segment.lower()):
+                return segment
+    return None
+
+
+def is_other_market(url: str) -> bool:
+    """True when the URL names a country or language, and none of them is Hungarian."""
+    tokens = locale_tokens(url)
+    return bool(tokens) and not any(
+        MARKET_CODE in re.split(r"[-_]", token.lower()) for token in tokens
+    )
+
+
+def market_sitemaps(
+    urls: Iterable[str], market_paths: Iterable[str]
+) -> tuple[list[str], list[str]]:
+    """``(to fetch, derived guesses)`` for the sitemaps a shop lists.
+
+    A multi-country shop (its market path names a locale, such as ``/hu/``) skips
+    other countries' sitemaps. If it lists only those, our market's address is
+    derived from theirs (``/it/sitemap_index.xml`` -> ``/hu/sitemap_index.xml``);
+    a guess that does not exist is answered 404 and skipped.
+    """
+    urls = list(urls)
+    ours = market_locale(market_paths)
+    if ours is None:
+        return urls, []
+    keep = [url for url in urls if not is_other_market(url)]
+    if any(locale_tokens(url) for url in keep):
+        return keep, []  # the shop lists our market's sitemap itself
+    guesses: list[str] = []
+    for url in urls:
+        tokens = locale_tokens(url) if is_other_market(url) else []
+        if not tokens:
+            continue
+        parts = urlsplit(url)
+        path = re.sub(rf"(?<![A-Za-z]){re.escape(tokens[0])}(?![A-Za-z])", ours, parts.path)
+        guess = urlunsplit(parts._replace(path=path))
+        if guess not in guesses and guess not in keep:
+            guesses.append(guess)
+    return keep, guesses[:2]
 
 
 def choose_child_sitemaps(

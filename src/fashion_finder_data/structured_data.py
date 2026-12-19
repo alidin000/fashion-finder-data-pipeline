@@ -22,11 +22,12 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlsplit
 
 from lxml import html as lxml_html
 
 from .category_mapping import map_category
+from .discovery import is_other_market
 from .image_selection import rank_images
 from .normalisation import (
     clean_colours,
@@ -364,8 +365,27 @@ def _price_type(spec: Mapping[str, Any]) -> str:
     return str(value).rstrip("/").rsplit("/", 1)[-1] if value else ""
 
 
-def _offers(value: Any, aliases: Mapping[str, str], depth: int = 0) -> list[dict[str, Any]]:
-    """Flatten Offer, AggregateOffer and priceSpecification data into plain offers."""
+def _internal_address(source: Source, url: str) -> bool:
+    """A platform address leaked into the markup, not a page of any storefront.
+
+    Intimissimi names its backend host, production-eu02-calzedonia.demandware.net;
+    Calzedonia names the platform's own path, /s/calzedonia-hu/product/...
+    Another country's page (/it/...) is a real storefront page, so it still counts.
+    """
+    host = (urlsplit(url).hostname or "").lower()
+    if host != source.host and not host.endswith("." + source.host):
+        return True
+    return not allowed_url(source, url) and not is_other_market(url)
+
+
+def _offers(
+    value: Any, aliases: Mapping[str, str], depth: int = 0, inherited: str | None = None
+) -> list[dict[str, Any]]:
+    """Flatten Offer, AggregateOffer and priceSpecification data into plain offers.
+
+    Offers listed inside an ``AggregateOffer`` take its ``priceCurrency`` when they
+    name none (Mountex, 2026-12-19).
+    """
     if depth > 4 or value is None:
         return []
     values = value if isinstance(value, list) else [value]
@@ -375,7 +395,8 @@ def _offers(value: Any, aliases: Mapping[str, str], depth: int = 0) -> list[dict
             continue
         types = _types(node, aliases) or {"Offer"}
         if "AggregateOffer" in types and node.get("offers"):
-            result.extend(_offers(node["offers"], aliases, depth + 1))
+            outer = node.get("priceCurrency") or inherited
+            result.extend(_offers(node["offers"], aliases, depth + 1, outer))
             continue
         price = node.get("price")
         currency = node.get("priceCurrency")
@@ -390,6 +411,7 @@ def _offers(value: Any, aliases: Mapping[str, str], depth: int = 0) -> list[dict
             elif price is None and kind in {"", "SalePrice"}:
                 price = spec.get("price")
             currency = currency or spec.get("priceCurrency")
+        currency = currency or inherited
         aggregate = "AggregateOffer" in types and price is None
         if aggregate:
             low, high = node.get("lowPrice"), node.get("highPrice")
@@ -562,7 +584,10 @@ def build_products(
                     "range": False,
                 }
             ]:
-                target = unit["url"] or offer.get("url") or page_url
+                offer_url = offer.get("url")
+                if offer_url and _internal_address(source, urljoin(page_url, str(offer_url))):
+                    offer_url = None  # the page is the offer
+                target = unit["url"] or offer_url or page_url
                 by_url.setdefault(str(urljoin(page_url, str(target))), []).append(offer)
             for url, offers in by_url.items():
                 try:

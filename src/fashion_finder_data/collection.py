@@ -471,6 +471,8 @@ def finish_source_run(
                 **(telemetry.as_dict() if telemetry else {}),
                 "skipped": dict(state.skipped.get(source.key, Counter())),
                 "complete_listings": sorted(state.complete_listings.get(source.key, ())),
+                # Learned product URL shapes: {shape: [pages with a product, without]}.
+                "product_shapes": dict(getattr(state, "product_shapes", {}).get(source.key, {})),
             },
         }
     )

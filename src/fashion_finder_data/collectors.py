@@ -29,7 +29,10 @@ from scrapy_playwright.page import PageMethod
 from .category_mapping import category_from_slug_extended, map_category
 from .crawl_state import CrawlStore, instant, product_key
 from .discovery import (
+    FALLBACK_SITEMAPS,
+    PRODUCT_SITEMAP,
     choose_child_sitemaps,
+    market_sitemaps,
     next_listing_page,
     page_number,
     parse_sitemap,
@@ -48,6 +51,7 @@ from .politeness import (
     politeness_off,
 )
 from .schema import RawProductRecord, parse_money, utc_now
+from .shape_learning import ShapeLearner
 from .sources import (
     CRAWL_SOURCES,
     JSON_LISTINGS,
@@ -538,6 +542,8 @@ class CrawlState:
     # One entry per fetched page, for the extraction benchmark.
     pages: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
     listing_totals: dict[str, int] = field(default_factory=dict)
+    # URL shape -> [pages with a product, pages without], for shops learned this run.
+    product_shapes: dict[str, dict[str, list[int]]] = field(default_factory=dict)
 
     def error(self, source: str, message: str) -> None:
         self.errors.setdefault(source, []).append(message)
@@ -618,6 +624,11 @@ class ProductSpider(scrapy.Spider):
         self.listed_skus: dict[str, set[str]] = {}
         self.pending_sitemaps: Counter = Counter()
         self.sitemap_candidates: dict[str, dict[str, datetime | None]] = {}
+        self.sitemap_images: dict[str, set[str]] = {}
+        self.product_list_urls: dict[str, set[str]] = {}  # found in a "product" sitemap
+        self.guessed_sitemaps: set[str] = set()
+        self.requested_sitemaps: dict[str, set[str]] = {}
+        self.learners: dict[str, ShapeLearner] = {}
         self._restore()
 
     @property
@@ -737,6 +748,7 @@ class ProductSpider(scrapy.Spider):
             self.store.enqueue(run_id, source.key, url, kind, priority, {"reason": reason})
         if kind == "sitemap":
             self.pending_sitemaps[source.key] += 1
+            self.requested_sitemaps.setdefault(source.key, set()).add(url)
         return scrapy.Request(
             url,
             callback=callback,
@@ -753,7 +765,7 @@ class ProductSpider(scrapy.Spider):
         mode = self.mode
         if urls is None and mode in {"auto", "listing"}:
             urls = [source.category_url] if source.category_url else []
-            if self.all_categories:
+            if not urls or self.all_categories:
                 urls += [url for url in source.category_urls if url not in urls]
         if urls:
             entries = []
@@ -851,25 +863,42 @@ class ProductSpider(scrapy.Spider):
         source = next((item for item in self.sources if item.key == source_key), None)
         if request.meta.get("kind") == "sitemap" and source is not None:
             return list(self._sitemap_finished(source))
+        if request.meta.get("kind") == "product" and source is not None:
+            # A skipped request (budget spent, shop stopped) says nothing about its shape.
+            return list(self._learned(source, request.url, False, answered=not skipped))
         return []
 
     # ---------------------------------------------------------------- sitemaps
     def parse_robots_sitemaps(self, response: Response, source: Source):
-        urls = [
-            url
-            for url in sitemaps_from_robots(response.text)
-            if (urlsplit(url).hostname or "").endswith(source.host)
-        ]
-        if not urls:
-            self.state.error(source.key, "robots.txt lists no sitemap on the shop's domain")
-        for url in urls:
+        listed = []
+        if response.status == 200:
+            listed = [
+                url
+                for url in (
+                    urljoin(response.url, line) for line in sitemaps_from_robots(response.text)
+                )
+                if (urlsplit(url).hostname or "").endswith(source.host)
+            ]
+        urls, guesses = market_sitemaps(listed, source.market_paths)
+        if listed and not urls and not guesses:
+            self.state.skip(source.key, "robots.txt lists only other countries' sitemaps")
+        if not urls and not guesses:
+            # Many shops serve a sitemap without naming it in robots.txt.
+            origin = "{0.scheme}://{0.netloc}".format(urlsplit(response.url))
+            guesses = [origin + path for path in FALLBACK_SITEMAPS]
+        self.guessed_sitemaps.update(guesses)
+        for url in self._unrequested(source, [*urls, *guesses]):
             yield self._request(source, url, "sitemap")
         self._done(source.key, response)
 
     def parse_sitemap(self, response: Response, source: Source):
         self._done(source.key, response)
+        guessed = self._requested(response) in self.guessed_sitemaps
         if response.status in (404, 410):
-            self.state.error(source.key, f"sitemap HTTP {response.status}: {response.url}")
+            if guessed:
+                self.state.skip(source.key, "guessed sitemap address does not exist")
+            else:
+                self.state.error(source.key, f"sitemap HTTP {response.status}: {response.url}")
             yield from self._sitemap_finished(source)
             return
         if response.status == 304:
@@ -879,10 +908,24 @@ class ProductSpider(scrapy.Spider):
         try:
             entries = parse_sitemap(response.body, response.url)
         except ValueError as exc:
-            self.state.error(source.key, f"sitemap unreadable: {exc}")
+            if guessed:
+                self.state.skip(source.key, "guessed sitemap address is not a sitemap")
+            else:
+                self.state.error(source.key, f"sitemap unreadable: {exc}")
             yield from self._sitemap_finished(source)
             return
         if entries and entries[0].is_sitemap:
+            ours, _ = market_sitemaps([entry.url for entry in entries], source.market_paths)
+            if not ours:
+                self.state.skip(source.key, "sitemap index lists only other countries")
+                yield from self._sitemap_finished(source)
+                return
+            new = set(self._unrequested(source, ours))
+            if not new:
+                self.state.skip(source.key, "sitemap index repeats sitemaps already requested")
+                yield from self._sitemap_finished(source)
+                return
+            entries = [entry for entry in entries if entry.url in new]
             fetched = {}
             if self.store is not None:
                 for entry in entries:
@@ -908,10 +951,24 @@ class ProductSpider(scrapy.Spider):
                 ):
                     continue
                 candidates[entry.url] = entry.lastmod
+                if entry.has_image:
+                    self.sitemap_images.setdefault(source.key, set()).add(entry.url)
+                if PRODUCT_SITEMAP.search(urlsplit(response.url).path):
+                    self.product_list_urls.setdefault(source.key, set()).add(entry.url)
             self.state.listing_totals[source.key] = self.state.listing_totals.get(
                 source.key, 0
             ) + len(entries)
         yield from self._sitemap_finished(source)
+
+    def _unrequested(self, source: Source, urls: list[str]) -> list[str]:
+        """Sitemaps not yet requested for the shop, in order, each once.
+
+        Scrapy drops a repeated request without calling back, so the shop would wait
+        for that sitemap forever and never fetch a product. Calzedonia's /hu/ and
+        /hu/en/ indexes list the same three files.
+        """
+        seen = self.requested_sitemaps.get(source.key, set())
+        return [url for url in dict.fromkeys(urls) if url not in seen]
 
     def _sitemap_finished(self, source: Source):
         self.pending_sitemaps[source.key] -= 1
@@ -929,6 +986,16 @@ class ProductSpider(scrapy.Spider):
         ordered = prioritise(fresh.items(), {})  # discovery: newest lastmod first
         if self.benchmark_pages:
             ordered = _spread(ordered, self.benchmark_pages)
+        elif source.product_pattern is None and not self.refreshing:
+            learner = ShapeLearner.from_urls(
+                [candidate.url for candidate in ordered],
+                self.sitemap_images.get(source.key),
+                self.product_list_urls.get(source.key),
+            )
+            if len(learner.queues) > 1:  # one shape needs no learning
+                self.learners[source.key] = learner
+                yield from self._learner_requests(source)
+                return
         for candidate in ordered:
             if not self._reserve_product(source.key, candidate.url):
                 continue
@@ -964,6 +1031,7 @@ class ProductSpider(scrapy.Spider):
             )
             if is_product_url:
                 self.state.gone.setdefault(source.key, []).append((response.url, response.status))
+                yield from self._learned(source, requested, False)
             else:
                 self.state.error(source.key, f"listing page HTTP {response.status}")
             return
@@ -1010,14 +1078,18 @@ class ProductSpider(scrapy.Spider):
                 self._done(source.key, response)
                 return
         if is_product_url:
-            self._product_page(response, page_source)
+            stored = self._product_page(response, page_source)
             self._done(source.key, response)
+            yield from self._learned(source, requested, stored)
             return
         yield from self._listing_page(response, page_source)
         self._done(source.key, response)
 
-    def _product_page(self, response: Response, source: Source) -> None:
+    def _product_page(self, response: Response, source: Source) -> bool:
+        """Store the page's offers; True when at least one was stored."""
         requested = self._requested(response)
+        learner = self.learners.get(source.key)
+        probing = learner is not None and not learner.confirmed(requested)
         try:
             records, rejected, robots = extract_records(response, source)
         except (ValueError, TypeError) as exc:
@@ -1028,11 +1100,11 @@ class ProductSpider(scrapy.Spider):
         if "noai" in robots:
             self.telemetry.stop(source.key, "page opts out of AI use (robots noai)")
             self.state.outcome(source.key, requested, "skipped", reason="robots noai")
-            return
+            return False
         if "noindex" in robots:
             self.state.skip(source.key, "product page asks not to be indexed (noindex)")
             self.state.outcome(source.key, requested, "failed", reason="robots noindex")
-            return
+            return False
         if "noimageai" in robots:
             for record in records:
                 record.product["images"] = []
@@ -1048,6 +1120,10 @@ class ProductSpider(scrapy.Spider):
         if not records:
             redirected = product_key(response.url) != product_key(requested)
             reason = rejected[0] if rejected else MISSING
+            if probing:  # a test fetch of an unproven URL shape: not a product is an answer
+                self.state.skip(source.key, "URL shape probe: not a product page")
+                self.state.outcome(source.key, requested, "skipped", reason="shape probe")
+                return False
             self.state.error(source.key, f"product extraction failed: {reason}")
             self.state.outcome(
                 source.key,
@@ -1059,12 +1135,12 @@ class ProductSpider(scrapy.Spider):
                 status=response.status,
                 kind="product",
             )
-            return
+            return False
         for reason in rejected:
             self.state.skip(source.key, f"variant group skipped: {reason}")
         if any(record.product.get("discontinued") for record in records):
             self.state.outcome(source.key, requested, "gone", reason="discontinued", kind="product")
-            return
+            return True  # a product page, even if this one is no longer sold
         self.state.outcome(
             source.key,
             requested,
@@ -1074,6 +1150,42 @@ class ProductSpider(scrapy.Spider):
             skus=[record.product.get("sku") for record in records],
         )
         self._add_records(source.key, records)
+        return True
+
+    # ---------------------------------------------------------------- shape learning
+    def _learner_requests(self, source: Source):
+        learner = self.learners.get(source.key)
+        if learner is None:
+            return
+        for url in learner.next_urls(max(self._remaining(source.key), 0)):
+            if self._reserve_product(source.key, url):
+                yield self._request(source, url, "product", reason="shape learning")
+            else:
+                learner.record(url, False)
+        if learner.finished():
+            self.state.product_shapes[source.key] = learner.summary()
+            if not any(learner.hits.values()):
+                self.state.error(
+                    source.key,
+                    f"no product page among {len(learner.summary())} URL shapes tested",
+                )
+
+    def _learned(self, source: Source, url: str, stored: bool, answered: bool = True):
+        """Feed one product-page answer to the shop's learner and request what it picks next."""
+        learner = self.learners.get(source.key)
+        if learner is None or url not in learner.shape_of:
+            return
+        if not answered or self.telemetry.stopped(source.key):
+            learner.forget(url)
+            self.scheduled_products[source.key].discard(url)
+            self.state.product_shapes[source.key] = learner.summary()
+            return  # no point asking a shop that stopped answering
+        learner.record(url, stored)
+        if not stored:  # a non-product page does not use up the offer limit
+            self.scheduled_products[source.key].discard(url)
+            self.state.discovered[source.key] = self.state.discovered.get(source.key, 1) - 1
+        self.state.product_shapes[source.key] = learner.summary()
+        yield from self._learner_requests(source)
 
     def _listing_page(self, response: Response, source: Source):
         root = without_page(response.url, source.pagination.get("param", "page"))
