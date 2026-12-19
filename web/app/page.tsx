@@ -87,6 +87,13 @@ async function errorDetail(response: Response): Promise<string | null> {
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? "";
 const OFFLINE = "The search service did not answer. It may be starting up, so try again in a moment.";
 const CATALOGUE_PENDING = "Photo matching is awaiting an approved image catalogue. Try text search for now.";
+// One-tap searches that show what the box understands: an English budget, Hungarian words and a
+// Hungarian budget. Each returns a result in the synthetic demo too.
+const EXAMPLE_SEARCHES: { text: string; lang?: string }[] = [
+  { text: "black jacket under 15 000 Ft" },
+  { text: "fekete kabát", lang: "hu" },
+  { text: "piros ruha 15 000 Ft alatt", lang: "hu" },
+];
 const NO_FILTERS = { category: "", colour: "", size: "", maxPrice: "", source: "" };
 const FILTER_KEYS = ["category", "colour", "size", "max_price", "source"];
 const money = new Intl.NumberFormat("hu-HU", { maximumFractionDigits: 0 });
@@ -468,6 +475,11 @@ export default function Home() {
     runTextSearch({ ...currentSearch(), ...parseSearchInput(query, maxPrice) }, true);
   }
 
+  // An example replaces the whole search, so earlier filters cannot hide its result.
+  function searchExample(text: string) {
+    runTextSearch({ ...EMPTY_SEARCH, ...parseSearchInput(text, "") }, true);
+  }
+
   // The address holds no search any more (Back past the first one): back to the start state.
   function showStart() {
     inFlight.current?.abort();
@@ -642,6 +654,12 @@ export default function Home() {
   const cropLabel = crop ? `Crop box: ${pct(crop.x)}% from left, ${pct(crop.y)}% from top, ${pct(crop.width)}% wide, ${pct(crop.height)}% tall` : undefined;
   const visibleItems = useMemo(() => (shown === null ? items : items.slice(0, shown)), [items, shown]);
   const resultCount = `${visibleItems.length} ${visibleItems.length === 1 ? "offer" : "offers"} shown`;
+  const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+  const textBusy = busy && status === "loading" && !photoBusy;
+  // A visible way down to the results beside the control that started the search: on a phone they
+  // sit a long scroll below it. Photo results set `shown`; text results leave it null.
+  const textOutcome = shown !== null ? null : status === "error" ? "Search failed: see why" : status === "ready" ? (items.length ? `See ${plural(items.length, "offer", "offers")}` : "No offers found: see what to try") : null;
+  const photoOutcome = shown !== null && status === "ready" && visibleItems.length ? `See ${plural(visibleItems.length, "match", "matches")}` : null;
   const filtersUsed = Boolean(searched && (searched.category || searched.colour.trim() || searched.size.trim() || searched.maxPrice || searched.source));
   const emptyTitle = demoMode ? "No sample items found." : "No current offers found.";
   const reading = understandingLabel(photoQuery);
@@ -668,12 +686,13 @@ export default function Home() {
           </section>
 
           <section className="search-section" id="search" aria-labelledby="search-title">
-            <div className="section-heading"><div><span className="eyebrow caption-3">Discover</span><h2 id="search-title" className="heading-5 md:heading-3">Search the catalogue</h2></div><span className="step-label caption-3">01 / Find your style</span></div>
+            <div className="section-heading"><h2 id="search-title" className="heading-5 md:heading-3">Describe it, or show a photo</h2></div>
             <div className="search-layout">
               <form className="search-panel" onSubmit={submit}>
                 <label className="field-label title-4" htmlFor="query">What are you looking for?</label>
-                <div className="search-row"><input id="query" className="field body-3" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="e.g. black jacket under 15000 Ft" /><button className="btn btn-primary button-md" type="submit" disabled={busy}>Search<Icon name="arrow-right" /></button></div>
-                <p className="field-hint caption-2">Tip: type a budget in your search, or set it below.</p>
+                <div className="search-row"><input id="query" className="field body-3" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="e.g. black jacket under 15 000 Ft" /><button className="btn btn-primary button-md" type="submit" disabled={busy} aria-busy={textBusy}>{textBusy ? "Searching…" : <>Search<Icon name="arrow-right" /></>}</button></div>
+                {textOutcome && <a className="jump-link button-sm" href="#results">{textOutcome}<Icon name="arrow-down" size={16} /></a>}
+                <p className="field-hint caption-2">English or Hungarian both work. A budget in your words, like <span lang="hu">“10 000 Ft alatt”</span>, fills the price field.</p>
                 {lookCapability && <label className="look-toggle body-5"><input type="checkbox" checked={matchByLook} onChange={(event) => setMatchByLook(event.target.checked)} /> Match by look: rank product photos by your description</label>}
                 <div className="filter-grid">
                   <label className="title-4">Category<select className="field body-3" value={category} onChange={(event) => setCategory(event.target.value)}><option value="">All categories</option>{CATEGORIES.map((value) => <option key={value} value={value}>{value[0].toUpperCase() + value.slice(1)}</option>)}</select></label>
@@ -683,11 +702,14 @@ export default function Home() {
                   <label className="title-4">Shop<select className="field body-3" value={source} onChange={(event) => setSource(event.target.value)}><option value="">{demoMode ? "All demo items" : "All approved shops"}</option>{demoMode ? <option value="demo">Local demo</option> : <><option value="reserved">Reserved</option><option value="sinsay">Sinsay</option><option value="mohito">Mohito</option><option value="house">House</option><option value="cropp">Cropp</option><option value="zara">Zara</option><option value="hm">H&amp;M</option><option value="pullandbear">Pull&amp;Bear</option><option value="aboutyou">ABOUT YOU</option><option value="answear">Answear</option></>}</select></label>
                   <label className="title-4">Sort by<select className="field body-3" value={sort} onChange={(event) => setSortChoice(isSort(event.target.value) ? event.target.value : null)}><option value="relevance">Best match</option><option value="price-asc">Price: low to high</option><option value="price-desc">Price: high to low</option><option value="recent">Recently checked</option></select></label>
                 </div>
+                <div className="try-row">
+                  <span className="try-label caption-3" id="try-label">Try</span>
+                  {EXAMPLE_SEARCHES.map((example) => <button className="chip-button button-xsm" type="button" key={example.text} lang={example.lang} aria-describedby="try-label" onClick={() => searchExample(example.text)}>{example.text}</button>)}
+                </div>
               </form>
               <div className="photo-panel" aria-busy={photoBusy}>
                 <span className="photo-icon" aria-hidden="true"><Icon name="camera" size={24} /></span>
-                <span className="eyebrow caption-3">Have a photo?</span>
-                <h3 className="heading-5">Start with a look.</h3>
+                <h3 className="heading-5">Or start from a photo</h3>
                 <p className="photo-intro body-6">{demoMode ? "Upload a photo to compare it with five CC0 demo images. Colour and layout guide this prototype search." : photoCapability ? "Compare your photo with locally indexed, permitted offers. We focus on the main garment; you can crop it yourself. Visual ranking is experimental." : "Preview your photo here. Visual matching opens when approved product images are available."}</p>
                 <label className="upload-button btn btn-secondary button-md" htmlFor="photo"><Icon name="upload-simple" />{photo ? "Choose another photo" : "Choose a photo"}</label>
                 <input id="photo" type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => choosePhoto(event.target.files?.[0] ?? null)} />
@@ -707,6 +729,7 @@ export default function Home() {
                 {preview && <p className="photo-hint caption-5" id="crop-hint">{cropMode ? "Drag across the garment or pick a preset. Arrow keys move the box; Shift+arrows resize it." : crop ? "Only the boxed area is compared." : autoBox ? "We compared the boxed garment. Use Crop to choose another area." : "We look for the main garment. Use Crop to choose it yourself."}</p>}
                 {photo && <button className="photo-search btn btn-secondary button-md" type="button" disabled={busy} onClick={() => void searchPhoto()}>{photoBusy ? "Looking…" : <>Find similar styles<Icon name="arrow-right" /></>}</button>}
                 {photoMessage && <p className="photo-message body-5">{photoMessage}</p>}
+                {photoOutcome && <a className="jump-link button-sm" href="#results">{photoOutcome}<Icon name="arrow-down" size={16} /></a>}
                 {sawSomething && !photoBusy && (
                   <div className="understood" role="group" aria-label="What the photo search saw">
                     <div className="understood-row">
