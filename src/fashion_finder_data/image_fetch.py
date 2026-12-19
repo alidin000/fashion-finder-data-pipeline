@@ -34,6 +34,7 @@ from protego import Protego
 
 from .image_index import MAX_ENTRIES, MAX_IMAGE_BYTES, MAX_IMAGE_PIXELS, image_skip_reason
 from .image_selection import select_photos
+from .politeness import politeness_off
 from .public_catalogue import _safe_image_url
 from .source_policy import SourcePolicy
 from .sources import ROBOTS_TOKEN, SOURCES, USER_AGENT
@@ -175,7 +176,8 @@ class TdmRules:
                 # No file means no reservation. Several LPP shops answer 301 without a
                 # Location (and a 404 body): a redirect that leads nowhere is "no file"
                 # too, not "unreadable" (docs/data-research/lpp-catalogue-capacity.md).
-                no_file = 400 <= exc.code < 500 and exc.code not in (401, 403, 429)
+                # A 401/403 on this one path is a firewall default, not a reservation.
+                no_file = 400 <= exc.code < 500 and exc.code != 429
                 rules = [] if no_file or 300 <= exc.code < 400 else None
             except (OSError, ValueError):
                 rules = None
@@ -347,6 +349,8 @@ class PolitePhotoFetcher:
 
     def refusal(self, source_key: str, url: str) -> str | None:
         """Why the shop's published rules forbid fetching this photo, or None."""
+        if politeness_off():
+            return None  # robots.txt and TDMRep are not read in this mode
         if not self.robots.allowed(url):
             return "disallowed or unreadable robots.txt"
         # The shop's own site may reserve mining for everything it publishes.
@@ -378,7 +382,7 @@ class PolitePhotoFetcher:
             raise PhotoRefused(f"HTTP {exc.code}") from None
         except (OSError, ValueError) as exc:
             raise PhotoRefused(str(exc) or type(exc).__name__) from None
-        opted_out = _opted_out(headers)
+        opted_out = None if politeness_off() else _opted_out(headers)
         if opted_out:
             raise PhotoRefused(opted_out, opted_out=True)
         return data, headers

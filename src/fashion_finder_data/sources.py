@@ -27,12 +27,25 @@ ROBOTS_TOKEN = "FashionFinderBot"
 # Set FASHION_FINDER_CONTACT_URL to the project's public contact page once it exists.
 DEFAULT_CONTACT_URL = "https://github.com/alidin000/fashion-finder-data-pipeline"
 
-STATUSES = ("reviewed", "blocked", "candidate", "feed-only", "demo", "practice")
+STATUSES = ("reviewed", "auto", "blocked", "candidate", "feed-only", "demo", "practice")
+# Statuses `collect all` runs. "auto" is best effort: a shop is tried with the generic
+# sitemap + structured-data collector, and a shop that yields nothing is just skipped.
+COLLECT_ALL_STATUSES = frozenset({"reviewed", "auto"})
 # Never a retailer: the synthetic demo and the public-dataset practice catalogue.
 NON_RETAIL_STATUSES = frozenset({"demo", "practice"})
-LISTINGS = ("lpp", "hm-cards")
+LISTINGS = ("lpp", "hm-cards", "shopify", "woocommerce")
+# Listings read from a shop platform's public JSON product API, not from HTML.
+JSON_LISTINGS = frozenset({"shopify", "woocommerce"})
 PAGINATION_TYPES = ("lpp", "query", "rel-next")
-EXTRACTION_KEYS = {"type_aliases", "title_suffix", "listing_structured_data", "state", "brand"}
+EXTRACTION_KEYS = {
+    "type_aliases",
+    "title_suffix",
+    "listing_structured_data",
+    "state",
+    "brand",
+    "currency",
+    "offer",
+}
 REFRESH_KEYS = {"strategy", "interval_hours"}
 REFRESH_STRATEGIES = ("product", "listing")
 RENDERINGS = ("http", "browser")
@@ -58,6 +71,7 @@ FIELDS = {
     "category_urls",
     "sitemaps",
     "sitemap_follow",
+    "sitemap_hosts",
     "notes",
     "pagination",
     "category_paths",
@@ -69,6 +83,7 @@ FIELDS = {
     "max_concurrency",
 }
 _KEY = re.compile(r"[a-z][a-z0-9_]{1,31}\Z")
+_HOSTNAME = re.compile(r"[a-z0-9.-]+\.[a-z]{2,}")
 
 PLATFORMS: dict[str, dict[str, Any]] = {
     # Reserved, Sinsay, Mohito, House and Cropp share one storefront platform whose
@@ -116,6 +131,7 @@ class Source:
     market_paths: tuple[str, ...] = ("/hu/", "/hu_hu/")
     # "lpp": category pages embed their product list (LPP group storefronts).
     # "hm-cards": complete offers on H&M category cards.
+    # "shopify": /products.json pages; "woocommerce": the Store API product list.
     listing: str | None = None
     name: str = ""
     status: str = "reviewed"
@@ -127,6 +143,8 @@ class Source:
     sitemaps: tuple[str, ...] = ()
     # Regular expression a child sitemap URL must match to be followed.
     sitemap_follow: str | None = None
+    # Other exact hosts that serve this shop's sitemaps (never its product pages).
+    sitemap_hosts: tuple[str, ...] = ()
     notes: str = ""
     pagination: Mapping[str, Any] = field(default_factory=dict, compare=False)
     # URL path prefix -> category key, checked before the slug rules.
@@ -155,13 +173,23 @@ class Source:
         return (
             self.status != "feed-only"
             and self.status not in NON_RETAIL_STATUSES
-            and (self.product_pattern is not None or bool(self.sitemaps))
+            and (
+                self.product_pattern is not None
+                or bool(self.sitemaps)
+                # Best effort: with no start URL, sitemaps come from the shop's robots.txt.
+                or self.status == "auto"
+            )
         )
 
     @property
+    def robots_host(self) -> str:
+        """The host whose robots.txt lists the shop's sitemaps."""
+        return self.hosts[0] if self.hosts else f"www.{self.host}"
+
+    @property
     def collect_by_default(self) -> bool:
-        """Only reviewed sources run in `collect all`; others need an explicit request."""
-        return self.crawl_enabled and self.status == "reviewed"
+        """Reviewed and best-effort sources run in `collect all`; others need a request."""
+        return self.crawl_enabled and self.status in COLLECT_ALL_STATUSES
 
     @property
     def display_name(self) -> str:
@@ -208,7 +236,7 @@ def _source(key: str, raw: dict[str, Any]) -> Source:
         raise ValueError(f"{key}: unknown platform {platform!r}")
     values = {**(PLATFORMS[platform] if platform else {}), **raw}
     host = values.get("host")
-    if not isinstance(host, str) or not re.fullmatch(r"[a-z0-9.-]+\.[a-z]{2,}", host):
+    if not isinstance(host, str) or not _HOSTNAME.fullmatch(host):
         raise ValueError(f"{key}: host must be a lowercase domain name")
     status = values.get("status", "reviewed")
     if status not in STATUSES:
@@ -216,6 +244,9 @@ def _source(key: str, raw: dict[str, Any]) -> Source:
     listing = values.get("listing")
     if listing is not None and listing not in LISTINGS:
         raise ValueError(f"{key}: listing must be one of {LISTINGS}")
+    if listing == "shopify" and not (values.get("extraction") or {}).get("currency"):
+        # products.json carries no currency; guessing one would mislabel every price.
+        raise ValueError(f"{key}: a shopify listing needs extraction.currency")
     for pattern_key in ("product_pattern", "sitemap_follow"):
         if values.get(pattern_key) is not None:
             re.compile(values[pattern_key])
@@ -227,6 +258,8 @@ def _source(key: str, raw: dict[str, Any]) -> Source:
         raise ValueError(f"{key}: unknown extraction fields {sorted(extraction)}")
     if extraction.get("title_suffix"):
         re.compile(extraction["title_suffix"])
+    if extraction.get("offer") not in (None, "first"):
+        raise ValueError(f'{key}: extraction.offer must be "first"')
     removal = dict(values.get("removal") or {})
     if set(removal) - REMOVAL_KEYS:
         raise ValueError(f"{key}: unknown removal fields {sorted(removal)}")
@@ -258,6 +291,7 @@ def _source(key: str, raw: dict[str, Any]) -> Source:
         category_urls=_strings(values.get("category_urls", []), "category_urls"),
         sitemaps=_strings(values.get("sitemaps", []), "sitemaps"),
         sitemap_follow=values.get("sitemap_follow"),
+        sitemap_hosts=_strings(values.get("sitemap_hosts", []), "sitemap_hosts"),
         notes=values.get("notes", ""),
         pagination=MappingProxyType(pagination),
         category_paths=MappingProxyType(dict(values.get("category_paths") or {})),
@@ -271,8 +305,11 @@ def _source(key: str, raw: dict[str, Any]) -> Source:
     for url in (*([source.category_url] if source.category_url else []), *source.category_urls):
         if not allowed_url(source, _https(url, "category URL")):
             raise ValueError(f"{key}: category URL {url!r} is outside the storefront")
+    for host in source.sitemap_hosts:
+        if not _HOSTNAME.fullmatch(host):
+            raise ValueError(f"{key}: sitemap host {host!r} is not a bare hostname")
     for url in source.sitemaps:
-        if not _host_allowed(source, urlsplit(_https(url, "sitemap")).hostname, sitemap=True):
+        if not sitemap_host_allowed(source, urlsplit(_https(url, "sitemap")).hostname):
             raise ValueError(f"{key}: sitemap {url!r} is not on the shop's own domain")
     return source
 
@@ -290,8 +327,17 @@ def _host_allowed(source: Source, host: str | None, *, sitemap: bool = False) ->
     """Product pages must be on the listed hosts; sitemaps and photos may use subdomains."""
     host = (host or "").lower()
     if source.hosts and not sitemap:
-        return host in source.hosts
+        # A shop answers on both www.dorko.hu and dorko.hu; its links may use either.
+        twin = host.removeprefix("www.") if host.startswith("www.") else f"www.{host}"
+        return host in source.hosts or twin in source.hosts
     return host == source.host or host.endswith("." + source.host)
+
+
+def sitemap_host_allowed(source: Source, host: str | None) -> bool:
+    """The shop's domain or one of its listed sitemap hosts (a storage bucket, say)."""
+    return _host_allowed(source, host, sitemap=True) or (host or "").lower() in (
+        source.sitemap_hosts
+    )
 
 
 def allowed_url(source: Source, value: str) -> bool:

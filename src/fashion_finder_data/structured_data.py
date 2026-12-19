@@ -22,11 +22,12 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlsplit
 
 from lxml import html as lxml_html
 
 from .category_mapping import map_category
+from .discovery import is_other_market
 from .image_selection import rank_images
 from .normalisation import (
     clean_colours,
@@ -35,6 +36,7 @@ from .normalisation import (
     normalise_availability,
     parse_price_text,
 )
+from .page_events import view_item
 from .schema import canonical_url
 from .sources import ROBOTS_TOKEN, Source, allowed_url
 
@@ -54,6 +56,7 @@ class ExtractionSettings:
     listing_structured_data: bool = False
     state: tuple[Mapping[str, Any], ...] = ()
     brand: str | None = None
+    first_offer: bool = False  # the page's first offer is the product's own
 
     @classmethod
     def for_source(cls, source: Source) -> ExtractionSettings:
@@ -66,6 +69,7 @@ class ExtractionSettings:
             listing_structured_data=bool(config.get("listing_structured_data")),
             state=tuple(config.get("state") or ()),
             brand=config.get("brand"),
+            first_offer=config.get("offer") == "first",
         )
 
 
@@ -364,8 +368,27 @@ def _price_type(spec: Mapping[str, Any]) -> str:
     return str(value).rstrip("/").rsplit("/", 1)[-1] if value else ""
 
 
-def _offers(value: Any, aliases: Mapping[str, str], depth: int = 0) -> list[dict[str, Any]]:
-    """Flatten Offer, AggregateOffer and priceSpecification data into plain offers."""
+def _internal_address(source: Source, url: str) -> bool:
+    """A platform address leaked into the markup, not a page of any storefront.
+
+    Intimissimi names its backend host, production-eu02-calzedonia.demandware.net;
+    Calzedonia names the platform's own path, /s/calzedonia-hu/product/...
+    Another country's page (/it/...) is a real storefront page, so it still counts.
+    """
+    host = (urlsplit(url).hostname or "").lower()
+    if host != source.host and not host.endswith("." + source.host):
+        return True
+    return not allowed_url(source, url) and not is_other_market(url)
+
+
+def _offers(
+    value: Any, aliases: Mapping[str, str], depth: int = 0, inherited: str | None = None
+) -> list[dict[str, Any]]:
+    """Flatten Offer, AggregateOffer and priceSpecification data into plain offers.
+
+    Offers listed inside an ``AggregateOffer`` take its ``priceCurrency`` when they
+    name none (Mountex, 2026-12-19).
+    """
     if depth > 4 or value is None:
         return []
     values = value if isinstance(value, list) else [value]
@@ -375,7 +398,8 @@ def _offers(value: Any, aliases: Mapping[str, str], depth: int = 0) -> list[dict
             continue
         types = _types(node, aliases) or {"Offer"}
         if "AggregateOffer" in types and node.get("offers"):
-            result.extend(_offers(node["offers"], aliases, depth + 1))
+            outer = node.get("priceCurrency") or inherited
+            result.extend(_offers(node["offers"], aliases, depth + 1, outer))
             continue
         price = node.get("price")
         currency = node.get("priceCurrency")
@@ -390,6 +414,7 @@ def _offers(value: Any, aliases: Mapping[str, str], depth: int = 0) -> list[dict
             elif price is None and kind in {"", "SalePrice"}:
                 price = spec.get("price")
             currency = currency or spec.get("priceCurrency")
+        currency = currency or inherited
         aggregate = "AggregateOffer" in types and price is None
         if aggregate:
             low, high = node.get("lowPrice"), node.get("highPrice")
@@ -485,8 +510,14 @@ def _decimal(value: Any, currency: Any) -> tuple[Decimal, str | None] | None:
         return None
 
 
-def _choose_price(offers: list[dict[str, Any]]) -> tuple[dict[str, Any] | None, str | None]:
-    """One concrete price for an offer URL, or a rejection reason."""
+def _choose_price(
+    offers: list[dict[str, Any]], first: bool = False
+) -> tuple[dict[str, Any] | None, str | None]:
+    """One concrete price for an offer URL, or a rejection reason.
+
+    ``first``: the shop's product block also holds its recommendations' offers
+    (Tamaris), so the first priced offer is the product's own.
+    """
     priced = []
     for offer in offers:
         parsed = _decimal(offer["price"], offer["currency"])
@@ -496,6 +527,8 @@ def _choose_price(offers: list[dict[str, Any]]) -> tuple[dict[str, Any] | None, 
         if any(offer.get("range") for offer in offers):
             return None, "price range without one concrete price"
         return None, None
+    if first:
+        return priced[0][2], None
     distinct = {parsed for parsed, _, _ in priced}
     if len(distinct) > 1:
         distinct = {parsed for parsed, stock, _ in priced if stock == "in_stock"}
@@ -562,7 +595,10 @@ def build_products(
                     "range": False,
                 }
             ]:
-                target = unit["url"] or offer.get("url") or page_url
+                offer_url = offer.get("url")
+                if offer_url and _internal_address(source, urljoin(page_url, str(offer_url))):
+                    offer_url = None  # the page is the offer
+                target = unit["url"] or offer_url or page_url
                 by_url.setdefault(str(urljoin(page_url, str(target))), []).append(offer)
             for url, offers in by_url.items():
                 try:
@@ -579,7 +615,7 @@ def build_products(
             continue
         units = [unit for _, unit, _ in members]
         offers = [offer for _, _, holder in members for offer in holder["offers"]]
-        chosen, problem = _choose_price(offers)
+        chosen, problem = _choose_price(offers, settings.first_offer)
         if problem:
             rejected.append(problem)
             continue
@@ -710,6 +746,43 @@ def _meta_product(
     return product
 
 
+def _analytics_product(
+    found: Mapping[str, Any],
+    meta: Mapping[str, list[str]],
+    page_url: str,
+    source: Source,
+    settings: ExtractionSettings,
+) -> dict[str, Any]:
+    """A product from the page's analytics event, with OpenGraph name and photos."""
+    og_title = (meta.get("og:title") or [None])[0]
+    name = clean_text(str(found["name"])) if found.get("name") else None
+    original = found.get("original_price")
+    product = {
+        "url": page_url,
+        "sku": clean_text(str(found["sku"])) if found.get("sku") else None,
+        "item_group_id": None,
+        "name": _clean_title(name or clean_text(og_title), settings),
+        "brand": clean_text(str(found["brand"])) if found.get("brand") else None,
+        "category": None,
+        "category_key": None,
+        "breadcrumbs": [],
+        "description": clean_text((meta.get("og:description") or [None])[0]),
+        "gtin": None,
+        "price": str(found["price"]),
+        "currency": found.get("currency") or source.extraction.get("currency"),
+        "original_price": str(original) if original else None,
+        "images": [],
+        "colours": [],
+        "sizes": [],
+        "availability": "unknown",
+        "variant_count": 1,
+        "_extraction": "analytics",
+        "_source_payload": {key: str(value) for key, value in found.items()},
+    }
+    _merge_meta(product, meta, source)
+    return product
+
+
 def parse_document(text: str) -> lxml_html.HtmlElement | None:
     try:
         return lxml_html.fromstring(text) if text and text.strip() else None
@@ -801,6 +874,18 @@ def extract(
             fallback["category"], fallback["category_key"] = label, key
             products = [fallback]
             method = "opengraph"
+    if not products and not rejected:
+        found = view_item(text)
+        if found is not None:
+            product = _analytics_product(found, meta, page_url, source, settings)
+            label, key = map_category(
+                breadcrumbs=breadcrumbs,
+                listing_category=listing_category,
+                product_name=product["name"],
+            )
+            product["category"], product["category_key"] = label, key
+            products = [product]
+            method = "analytics"
     if not products and not result.rejected:
         result.rejected.append(MISSING)
     result.products = [product for product in products if product.get("name")]

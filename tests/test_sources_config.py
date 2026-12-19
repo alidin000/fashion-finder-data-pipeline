@@ -26,11 +26,15 @@ def write(tmp_path: Path, text: str) -> Path:
     return path
 
 
-def test_collect_all_runs_only_reviewed_shops() -> None:
-    assert set(DEFAULT_COLLECT_SOURCES) == {"reserved", "sinsay", "mohito", "house", "cropp"}
-    for key in ("zara", "hm", "pullandbear", "sportano", "ecipo", "modivo"):
-        assert key in CRAWL_SOURCES and key not in DEFAULT_COLLECT_SOURCES
-    assert SOURCES["aboutyou"].crawl_enabled is False
+def test_collect_all_runs_reviewed_and_best_effort_shops_only() -> None:
+    assert {"reserved", "sinsay", "mohito", "house", "cropp"} <= set(DEFAULT_COLLECT_SOURCES)
+    assert {"sportano", "ecipo", "modivo"} <= set(DEFAULT_COLLECT_SOURCES)
+    for key, source in DEFAULT_COLLECT_SOURCES.items():
+        assert source.status in {"reviewed", "auto"}, key
+    # Best effort: shops that blocked earlier checks stay in the list and simply yield nothing.
+    assert {"zara", "hm", "pullandbear", "aboutyou", "answear"} <= set(DEFAULT_COLLECT_SOURCES)
+    assert set(CRAWL_SOURCES) >= set(DEFAULT_COLLECT_SOURCES)
+    assert SOURCES["demo"].crawl_enabled is False
 
 
 def test_every_new_source_has_a_pending_policy() -> None:

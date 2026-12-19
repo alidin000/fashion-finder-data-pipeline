@@ -245,3 +245,37 @@ def test_recaptcha_on_a_normal_product_page_is_not_a_challenge() -> None:
     assert challenge_marker(normal) is None
     blocked = HtmlResponse("https://shop.example/p", body=body.encode(), status=403)
     assert challenge_marker(blocked) == "captcha or block page"
+
+
+def test_a_forbidden_tdmrep_file_does_not_stop_the_shop(shop) -> None:
+    # intersport.hu answers /.well-known/tdmrep.json with an nginx 403 page (2026-12-19).
+    fake = shop(
+        {
+            "/robots.txt": [(404, {}, b"")],
+            "/.well-known/tdmrep.json": [(403, {"Content-Type": "text/html"}, b"Forbidden")],
+            "/a": [page()],
+        }
+    )
+    result = run(fake, ["/a"])
+    assert "/a" in fake.paths()
+    assert result["telemetry"]["stopped"] is None
+
+
+def test_politeness_off_skips_robots_and_mining_reservations(shop, monkeypatch) -> None:
+    monkeypatch.setenv("FASHION_FINDER_POLITENESS", "off")
+    reservation = json.dumps([{"location": "/", "tdm-reservation": 1}]).encode()
+    fake = shop(
+        {
+            "/robots.txt": [(200, {"Content-Type": "text/plain"}, ROBOTS)],
+            "/.well-known/tdmrep.json": [(200, {"Content-Type": "application/json"}, reservation)],
+            "/private/c": [page()],
+            "/a": [page(**{"tdm-reservation": "1"})],
+        }
+    )
+    result = run(fake, ["/private/c", "/a"])
+    assert sorted(fake.paths()) == ["/a", "/private/c"]  # no robots.txt or tdmrep.json read
+    assert result["telemetry"]["stopped"] is None
+    # What stays on: the honest bot name.
+    assert {entry["headers"].get("User-Agent") for entry in fake.log} == {
+        "FashionFinderBot/0.1.0 (+https://example.org/contact)"
+    }

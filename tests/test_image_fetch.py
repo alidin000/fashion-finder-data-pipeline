@@ -378,3 +378,40 @@ def test_ai_opt_out_header_blocks_a_photo(tmp_path) -> None:
     )
     report = fetch_images(database, tmp_path / "images", POLICIES, fetch=web, sleep=lambda _: 0)
     assert report["failures"] == {"image opts out of AI use (X-Robots-Tag)": 1}
+
+
+def test_a_forbidden_tdmrep_file_is_no_reservation(tmp_path) -> None:
+    # intersport.hu answers /.well-known/tdmrep.json with an nginx 403 page (2026-12-19).
+    database = open_database(tmp_path / "fashion_finder.sqlite")
+    add_offer(database, "C1", [PHOTO])
+    web = FakeWeb(demo_image_bytes("demo-003"))
+
+    def fetch(url, headers=None):
+        if url.endswith("/.well-known/tdmrep.json"):
+            raise urllib.error.HTTPError(url, 403, "Forbidden", {}, None)
+        return web(url, headers)
+
+    report = fetch_images(database, tmp_path / "images", POLICIES, fetch=fetch, sleep=lambda _: 0)
+    assert report["failures"] == {}
+    assert report["downloaded"] == 1
+
+
+def test_politeness_off_reads_no_rules_and_ignores_opt_out_headers(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("FASHION_FINDER_POLITENESS", "off")
+    database = open_database(tmp_path / "fashion_finder.sqlite")
+    private = "https://static.reserved.com/private/coat-side.jpg"
+    add_offer(database, "C1", [PHOTO, private])
+    web = FakeWeb(
+        demo_image_bytes("demo-003"),
+        tdmrep={"https://www.reserved.com": [{"location": "/", "tdm-reservation": 1}]},
+        headers={
+            PHOTO: {"x-robots-tag": "noai"},
+            private: {"body": demo_image_bytes("demo-008"), "tdm-reservation": "1"},
+        },
+    )
+    report = fetch_images(
+        database, tmp_path / "images", POLICIES, per_offer=2, fetch=web, sleep=lambda _: 0
+    )
+    assert report["failures"] == {}
+    assert report["downloaded"] == 2
+    assert not [url for url in web.calls if url.endswith(("/robots.txt", "/tdmrep.json"))]

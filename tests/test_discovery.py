@@ -11,6 +11,7 @@ from fashion_finder_data.collectors import CrawlState, ProductSpider
 from fashion_finder_data.discovery import (
     PRIORITY_CHANGED_UPSTREAM,
     PRIORITY_NEW,
+    SitemapEntry,
     choose_child_sitemaps,
     next_listing_page,
     parse_sitemap,
@@ -131,3 +132,34 @@ class _Failure:
     def __init__(self, request: Request):
         self.request = request
         self.value = ConnectionError("unreachable")
+
+
+def test_best_effort_shop_without_a_start_url_reads_its_sitemaps_from_robots(tmp_path) -> None:
+    from dataclasses import replace
+
+    from fashion_finder_data.sources import load_definitions
+
+    path = tmp_path / "sources.toml"
+    path.write_text(
+        '[sources.newshop]\nname = "New"\nhost = "newshop.hu"\nhosts = ["www.newshop.hu"]\n'
+        'status = "auto"\nmarket_paths = ["/"]\n',
+        encoding="utf-8",
+    )
+    source = load_definitions(path)["newshop"]
+    assert source.crawl_enabled and source.collect_by_default
+
+    [request] = list(ProductSpider([source], CrawlState(), 5).start_requests())
+    assert request.url == "https://www.newshop.hu/robots.txt"
+    assert request.meta["kind"] == "robots-sitemaps"
+    # Only best-effort shops get the fallback; a candidate still needs a start URL.
+    assert not replace(source, status="candidate").crawl_enabled
+
+
+def test_unfiltered_child_sitemaps_put_product_lists_first() -> None:
+    entries = [
+        SitemapEntry(f"https://shop.hu/{name}.xml", None, True)
+        for name in ("sitemap_pages_1", "sitemap_blogs_1", "sitemap_products_1")
+    ]
+    chosen = choose_child_sitemaps(entries, None, {}, 2)
+    # CMS pages and blog posts are never products: only the product list is read.
+    assert [entry.url for entry in chosen] == ["https://shop.hu/sitemap_products_1.xml"]

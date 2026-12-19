@@ -21,6 +21,12 @@ rules a polite, honest crawler needs:
 
 None of this evades blocking: there is no proxy rotation, header spoofing,
 fingerprinting, CAPTCHA solving or login. A blocked source is stopped and reported.
+
+``FASHION_FINDER_POLITENESS=off`` (a personal experiment) drops the shop-wishes part:
+robots.txt, TDMRep and opt-out headers or tags are not read, and the per-host spacing
+falls to 1 s by default. The rest stays: one request per host at a time, backing off
+on 429/503, stopping a shop that answers with a block or challenge page, and the
+honest user agent.
 """
 
 from __future__ import annotations
@@ -29,6 +35,7 @@ import asyncio
 import json
 import logging
 import math
+import os
 import re
 import time
 from collections import Counter
@@ -55,6 +62,24 @@ logger = logging.getLogger(__name__)
 
 MIN_DELAY_SECONDS = 3.0
 DEFAULT_DELAY_SECONDS = 10.0
+POLITENESS_ENV = "FASHION_FINDER_POLITENESS"
+RELAXED_MIN_DELAY_SECONDS = 0.5
+RELAXED_DEFAULT_DELAY_SECONDS = 1.0
+
+
+def politeness_off() -> bool:
+    """True when robots.txt, TDMRep and opt-out signals are switched off."""
+    return os.environ.get(POLITENESS_ENV, "").strip().lower() == "off"
+
+
+def min_delay_seconds() -> float:
+    return RELAXED_MIN_DELAY_SECONDS if politeness_off() else MIN_DELAY_SECONDS
+
+
+def default_delay_seconds() -> float:
+    return RELAXED_DEFAULT_DELAY_SECONDS if politeness_off() else DEFAULT_DELAY_SECONDS
+
+
 MAX_CRAWL_DELAY_SECONDS = 600.0  # a longer robots.txt crawl delay stops the source
 MAX_RETRY_AFTER_SECONDS = 300.0  # a longer Retry-After stops the source for this run
 DEFAULT_BACKOFF_SECONDS = 30.0
@@ -432,8 +457,10 @@ class PoliteRobotsMiddleware(RobotsTxtMiddleware):
             response = await self.crawler.engine.download_async(tdm_request)
         except Exception:  # noqa: BLE001 - any failure means the rules are unreadable
             return None
-        if 300 <= response.status < 500 and response.status not in (401, 403, 429):
-            rules: list | None = []  # no file (a 3xx without a usable target counts too)
+        if 300 <= response.status < 500 and response.status != 429:
+            # No file (a 3xx without a usable target counts too). A 401/403 on this one
+            # path is a firewall default on some shops (Intersport), not a reservation.
+            rules: list | None = []
         elif 200 <= response.status < 300:
             try:
                 parsed = json.loads(response.body)
@@ -474,7 +501,7 @@ class PoliteResponseMiddleware:
         if marker:
             telemetry.stop(source, f"{marker} (HTTP {response.status})")
             raise IgnoreRequest(f"{marker} page")
-        if response.headers.get(b"tdm-reservation", b"").strip() == b"1":
+        if response.headers.get(b"tdm-reservation", b"").strip() == b"1" and not politeness_off():
             telemetry.stop(source, "text-and-data-mining reserved (tdm-reservation header)")
             raise IgnoreRequest("text-and-data-mining reserved")
         if stats is None:
@@ -659,7 +686,7 @@ def polite_settings(
     concurrency: int = 1,
 ) -> dict[str, Any]:
     """Scrapy settings for polite collection; callers add browser or test settings."""
-    return {
+    settings = {
         "BOT_NAME": "fashion_finder_data",
         "USER_AGENT": user_agent,
         "ROBOTSTXT_OBEY": True,
@@ -693,3 +720,10 @@ def polite_settings(
             "Accept-Language": "hu-HU,hu;q=0.9,en;q=0.5",
         },
     }
+    if politeness_off():
+        # No robots.txt or TDMRep middleware; the response and gate middlewares stay.
+        settings["ROBOTSTXT_OBEY"] = False
+        settings["DOWNLOADER_MIDDLEWARES"][
+            "fashion_finder_data.politeness.PoliteRobotsMiddleware"
+        ] = None
+    return settings

@@ -15,6 +15,13 @@ if [ "${FASHION_FINDER_DEMO_MODE:-0}" = "1" ]; then
   export FASHION_FINDER_SOURCE_POLICIES="${FASHION_FINDER_SOURCE_POLICIES:-$data_dir/source-policies.json}"
   fashion-finder-demo --data-dir "$data_dir"
 fi
+# The free instance loses its files on every deploy and wake-up. The snapshot the last
+# scheduled refresh published brings the catalogue and photo index back; without one
+# (first run, or a download error) the API starts empty and the next refresh fills it.
+if [ "${FASHION_FINDER_DEMO_MODE:-0}" != "1" ] && [ -n "${FASHION_FINDER_SNAPSHOT_URL:-}" ]; then
+  fashion-finder --data-dir "$data_dir" restore-snapshot "$FASHION_FINDER_SNAPSHOT_URL" \
+    || echo "render-api-start: no snapshot restored; starting with an empty catalogue" >&2
+fi
 fashion-finder --data-dir "$data_dir" migrate
 # The hourly feed worker imports partner CSV files. FASHION_FINDER_FEED_WORKER=0 skips it
 # where offers arrive through the ingest API instead (the free Render plan).

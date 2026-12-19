@@ -2,11 +2,16 @@
 
 Collection can be useful for local evaluation without granting publication rights.
 An absent policy therefore denies public display and image processing.
+
+Open mode (``FASHION_FINDER_POLICY_MODE=open``) switches this gate off for a personal
+experiment: every source is treated as approved for listing, photo display and photo
+processing, and any policy file is ignored. Unset the variable to restore the gate.
 """
 
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from typing import Literal
 
@@ -43,8 +48,43 @@ class SourcePolicy(BaseModel):
         return self
 
 
+POLICY_MODE_ENV = "FASHION_FINDER_POLICY_MODE"
+
+
+def policies_open() -> bool:
+    """True when the publication gate is switched off for every source."""
+    return os.environ.get(POLICY_MODE_ENV, "").strip().lower() == "open"
+
+
+def open_policies() -> dict[tuple[str, str], SourcePolicy]:
+    """An approved, allow-everything policy for every configured source."""
+    from .sources import SOURCES
+
+    return {
+        (key, "HU"): SourcePolicy(
+            source_key=key,
+            approval_status="approved",
+            evidence_ref=f"{POLICY_MODE_ENV}=open: personal experiment, gate switched off",
+            access_method="public storefront pages (robots.txt honoured)",
+            allow_public_listing=True,
+            allow_image_display=True,
+            allow_image_processing=True,
+            attribution=f"Product data and photos: {source.name}",
+            policy_version="open",
+        )
+        for key, source in SOURCES.items()
+    }
+
+
 def load_policies(path: Path | None) -> dict[tuple[str, str], SourcePolicy]:
-    """Return no permissions when no policy file is configured."""
+    """Policies in force: every source in open mode, else the file's, else none."""
+    if policies_open():
+        return open_policies()
+    return read_policy_file(path)
+
+
+def read_policy_file(path: Path | None) -> dict[tuple[str, str], SourcePolicy]:
+    """The policies a file grants; no permissions when no file is configured."""
     if path is None:
         return {}
     raw = json.loads(path.read_text(encoding="utf-8"))

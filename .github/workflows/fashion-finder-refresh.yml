@@ -1,11 +1,12 @@
 name: Fashion Finder product refresh
 
 # Updates the catalogue through the authenticated ingest API every 12 hours.
-# The runner keeps nothing: results go straight to the Django database.
-# Scheduled runs use the repository variable FASHION_FINDER_SCHEDULED_COMMAND, default
-# "discover": the free Render demo's database is temporary, so after a wipe nothing is
-# due for "refresh" and the catalogue must be found again. Set it to "refresh" once the
-# API has a persistent database.
+# The runner keeps nothing: results go straight to the Django database. The "snapshot"
+# job then publishes the catalogue as the release file "catalogue-snapshot", which the
+# free Render API restores whenever it starts after a wipe (render.yaml).
+# Because the catalogue now survives, the morning run discovers new products and the
+# evening run refreshes the known ones. The repository variable
+# FASHION_FINDER_SCHEDULED_COMMAND (discover or refresh) overrides both.
 # After the catalogue run, "index-photos" builds the API's photo index: it downloads
 # photos politely, encodes them with the pinned INT8 vision model and uploads only the
 # vectors. Vectors (never photos) are kept between runs with actions/cache, so after the
@@ -17,7 +18,9 @@ name: Fashion Finder product refresh
 
 on:
   schedule:
-    - cron: "17 8,20 * * *"
+    - cron: "17 8 * * *"
+      timezone: "Europe/Budapest"
+    - cron: "17 20 * * *"
       timezone: "Europe/Budapest"
   workflow_dispatch:
     inputs:
@@ -50,7 +53,10 @@ jobs:
       FASHION_FINDER_API_URL: ${{ secrets.FASHION_FINDER_API_URL }}
       FASHION_FINDER_API_TOKEN: ${{ secrets.FASHION_FINDER_API_TOKEN }}
       FASHION_FINDER_CONTACT_URL: ${{ vars.FASHION_FINDER_CONTACT_URL }}
-      COMMAND: ${{ inputs.command || vars.FASHION_FINDER_SCHEDULED_COMMAND || 'discover' }}
+      # Personal experiment: skip robots.txt, TDMRep and opt-out tags, 1 s per host.
+      # Remove this line (or set it to "on") to go back to the polite defaults.
+      FASHION_FINDER_POLITENESS: "off"
+      COMMAND: ${{ inputs.command || vars.FASHION_FINDER_SCHEDULED_COMMAND || (github.event.schedule == '17 20 * * *' && 'refresh') || 'discover' }}
       LIMIT: ${{ inputs.limit || '500' }}
       SOURCE: ${{ inputs.source || '' }}
       # Discovery or refresh stops after this; it was 100 before the photo index step.
@@ -177,3 +183,60 @@ jobs:
         with:
           path: ${{ env.EMBEDDING_CACHE }}
           key: fashion-finder-embeddings-${{ github.run_id }}-${{ github.run_attempt }}
+
+  snapshot:
+    # Publishes the API's catalogue so a wiped free instance can restore it on start.
+    # Runs after a failed refresh too: whatever reached the API is worth keeping.
+    needs: refresh
+    if: always() && needs.refresh.result != 'skipped' && needs.refresh.result != 'cancelled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write  # only to replace the release file
+    env:
+      FASHION_FINDER_API_URL: ${{ secrets.FASHION_FINDER_API_URL }}
+      FASHION_FINDER_API_TOKEN: ${{ secrets.FASHION_FINDER_API_TOKEN }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: catalogue-snapshot
+      FILE: catalogue-snapshot.tar.gz
+    steps:
+      - name: Download the snapshot from the API
+        id: download
+        run: |
+          if [ -z "$FASHION_FINDER_API_URL" ] || [ -z "$FASHION_FINDER_API_TOKEN" ]; then
+            echo "::notice title=Snapshot skipped::No API configured."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 15 \
+            --max-time 300 --header "Authorization: Bearer $FASHION_FINDER_API_TOKEN" \
+            --dump-header headers.txt --output "$FILE" \
+            "${FASHION_FINDER_API_URL%/}/api/v1/ingest/snapshot"
+          gzip --test "$FILE"
+          offers=$(tr -d '\r' < headers.txt | awk -F': ' 'tolower($1) == "x-snapshot-offers" { n = $2 } END { print n + 0 }')
+          echo "offers=$offers" >> "$GITHUB_OUTPUT"
+          if [ "$offers" -lt 1 ]; then
+            # An empty API means its restore failed; never replace a good snapshot with it.
+            echo "::warning title=Snapshot kept::The API holds no offers; the published snapshot stays."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Publish the snapshot
+        if: steps.download.outputs.ready == 'true'
+        env:
+          OFFERS: ${{ steps.download.outputs.offers }}
+        run: |
+          if ! gh release view "$TAG" > /dev/null 2>&1; then
+            gh release create "$TAG" --title "Catalogue snapshot" --latest=false \
+              --notes "Restored by the free API when it starts; replaced after each refresh."
+          fi
+          previous=$(gh release view "$TAG" --json body --jq .body | sed -n 's/^offers: \([0-9]*\)$/\1/p')
+          if [ -n "$previous" ] && [ "$OFFERS" -lt $((previous / 2)) ]; then
+            # Half the catalogue gone in one run points at a failed restore, not at shops.
+            echo "::warning title=Snapshot kept::$OFFERS offers against $previous published; not replaced."
+            exit 0
+          fi
+          gh release upload "$TAG" "$FILE" --clobber
+          gh release edit "$TAG" --notes "$(printf 'Restored by the free API when it starts; replaced after each refresh.\n\noffers: %s\nrun: %s\n' "$OFFERS" "$GITHUB_RUN_ID")"

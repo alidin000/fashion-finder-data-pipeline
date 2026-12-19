@@ -15,7 +15,7 @@ from pydantic import ValidationError
 
 from ..image_index import INDEX_FILE, build_image_index
 from ..schema import RetailerOffer
-from ..source_policy import SourcePolicy, load_policies
+from ..source_policy import SourcePolicy, load_policies, read_policy_file
 from ..storage import offer_rows, open_database, upsert_offer
 from ..visual_encoder import get_encoder
 from . import CATALOGUE_FILE, HOST, SOURCE_KEY
@@ -98,7 +98,8 @@ def _guard(data_dir: Path) -> None:
     policy_path = data_dir / POLICY_FILE
     if policy_path.exists():
         try:
-            keys = {key for key, _market in load_policies(policy_path)}
+            # The file itself, not open mode: this guards what the file on disk names.
+            keys = {key for key, _market in read_policy_file(policy_path)}
         except (TypeError, ValueError) as exc:
             raise ValueError("refusing to replace an unreadable source policy file") from exc
         if keys - {SOURCE_KEY}:

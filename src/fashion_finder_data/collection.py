@@ -18,7 +18,7 @@ from typing import Any
 from .collectors import MAX_REQUESTS, crawl
 from .crawl_state import CrawlStore, instant, product_key
 from .pipeline import ingest_records, write_report
-from .politeness import DEFAULT_DELAY_SECONDS, MIN_DELAY_SECONDS
+from .politeness import MIN_DELAY_SECONDS, default_delay_seconds, min_delay_seconds
 from .runner import (
     API_TOKEN_ENV,
     API_URL_ENV,
@@ -60,7 +60,7 @@ def _runner_options(command: argparse.ArgumentParser, *, max_requests_default: i
     command.add_argument(
         "--delay",
         type=float,
-        default=DEFAULT_DELAY_SECONDS,
+        default=default_delay_seconds(),
         help=f"Minimum seconds between requests to one host ({MIN_DELAY_SECONDS:g}–120;"
         " a longer robots.txt Crawl-delay or Retry-After wins)",
     )
@@ -243,7 +243,7 @@ def run_photo_command(args: argparse.Namespace, parser: argparse.ArgumentParser)
 def validate_runner_args(args: argparse.Namespace, parser: argparse.ArgumentParser) -> None:
     if args.max_requests is not None and not 1 <= args.max_requests <= MAX_REQUESTS:
         parser.error(f"--max-requests must be between 1 and {MAX_REQUESTS}")
-    floor = 0.0 if args.replay_dir else MIN_DELAY_SECONDS
+    floor = 0.0 if args.replay_dir else min_delay_seconds()
     if not floor <= args.delay <= 120:
         parser.error(f"--delay must be between {floor:g} and 120 seconds")
     if args.time_budget_minutes is not None and not 1 <= args.time_budget_minutes <= 24 * 60:
@@ -471,6 +471,8 @@ def finish_source_run(
                 **(telemetry.as_dict() if telemetry else {}),
                 "skipped": dict(state.skipped.get(source.key, Counter())),
                 "complete_listings": sorted(state.complete_listings.get(source.key, ())),
+                # Learned product URL shapes: {shape: [pages with a product, without]}.
+                "product_shapes": dict(getattr(state, "product_shapes", {}).get(source.key, {})),
             },
         }
     )

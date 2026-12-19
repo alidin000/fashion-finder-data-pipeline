@@ -1,8 +1,9 @@
 """Polite, robots-aware HTTP collection for Hungarian storefronts.
 
 Discovery comes from category listings (with pagination), sitemaps or a refresh
-plan; extraction from the LPP embedded listing, H&M category cards, or the generic
-schema.org extractor in ``structured_data``. Politeness and access control live in
+plan; extraction from the LPP embedded listing, H&M category cards, a Shopify or
+WooCommerce JSON product list, or the generic schema.org extractor in
+``structured_data``. Politeness and access control live in
 ``politeness``; resumable state in ``crawl_state``.
 """
 
@@ -16,20 +17,26 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime
 from decimal import Decimal
 from typing import Any
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import parse_qsl, urljoin, urlsplit, urlunsplit
 
 import scrapy
+from scrapy import signals
 from scrapy.crawler import Crawler, CrawlerProcess
-from scrapy.exceptions import IgnoreRequest
+from scrapy.exceptions import DontCloseSpider, IgnoreRequest
 from scrapy.http import Response
 from scrapy.utils.reactor import is_reactor_installed
 from scrapy_playwright.page import PageMethod
 
-from .category_mapping import category_from_slug_extended
+from .category_mapping import category_from_slug_extended, map_category
 from .crawl_state import CrawlStore, instant, product_key
 from .discovery import (
+    FALLBACK_SITEMAPS,
+    PRODUCT_SITEMAP,
     choose_child_sitemaps,
+    is_other_market,
+    market_sitemaps,
     next_listing_page,
+    page_number,
     parse_sitemap,
     prioritise,
     sitemaps_from_robots,
@@ -37,15 +44,19 @@ from .discovery import (
     without_page,
 )
 from .image_selection import rank_images
+from .normalisation import clean_text
 from .politeness import (
-    DEFAULT_DELAY_SECONDS,
-    MIN_DELAY_SECONDS,
     Telemetry,
+    default_delay_seconds,
+    min_delay_seconds,
     polite_settings,
+    politeness_off,
 )
 from .schema import RawProductRecord, parse_money, utc_now
+from .shape_learning import ShapeLearner
 from .sources import (
     CRAWL_SOURCES,
+    JSON_LISTINGS,
     SOURCES,  # noqa: F401 - compatibility for existing callers
     USER_AGENT,  # noqa: F401 - compatibility for existing callers
     Source,
@@ -64,6 +75,16 @@ LISTING_TIMEOUT_SECONDS = 90  # cumulative LPP pages can be tens of megabytes
 LPP_CATALOGUE = "window.getCatalogData"
 LPP_PRODUCTS = re.compile(r"\n\s*products\s*:\s*(?=\[)")
 LPP_PAGING_KEYS = ("page", "maxPage", "pageSize", "startSize", "currentSize", "productsQuantity")
+
+# Option and attribute names that hold sizes or colours in shop JSON (lower case).
+SIZE_OPTIONS = frozenset({"méret", "meret", "size", "cipőméret", "ruhaméret"})
+COLOUR_OPTIONS = frozenset({"szín", "szin", "color", "colour", "színek"})
+GIFT_CARD = re.compile(
+    r"gift[\s-]*card|aj[aá]nd[eé]k[\s-]*k[aá]rtya|aj[aá]nd[eé]k[\s-]*utalv[aá]ny", re.IGNORECASE
+)
+# cdn.shopify.com/s/files/1/0917/1848/4349/files/x.jpg is served on the shop's own
+# domain as /cdn/shop/files/x.jpg; the photo index only keeps shop-domain photos.
+SHOPIFY_CDN = re.compile(r"^https://cdn\.shopify\.com/s/files/(?:\d+/)+(files|products)/(.+)$")
 
 
 def listing_category(source: Source, url: str) -> str | None:
@@ -95,7 +116,7 @@ def product_links(
     links: list[str] = []
     seen: set[str] = set()
     for href in candidates:
-        url = urljoin(response.url, href)
+        url = response.urljoin(href)  # honours <base href>, as a browser does
         if not allowed_url(source, url) or not re.search(
             source.product_pattern, url, re.IGNORECASE
         ):
@@ -106,6 +127,113 @@ def product_links(
         if len(links) >= limit:
             break
     return links
+
+
+# Path segments of pages that never list products: account, cart, help and legal pages.
+NOT_SHOP_PAGES = frozenset(
+    {
+        "adserver",  # Sportfactory's banner click counter: redirects, never a page
+        "kosar",
+        "cart",
+        "checkout",
+        "penztar",
+        "login",
+        "belepes",
+        "bejelentkezes",
+        "regisztracio",
+        "register",
+        "account",
+        "customer",
+        "fiok",
+        "fiokom",
+        "profil",
+        "wishlist",
+        "kivansaglista",
+        "kedvencek",
+        "kapcsolat",
+        "contact",
+        "aszf",
+        "adatvedelem",
+        "adatkezeles",
+        "privacy",
+        "cookie",
+        "cookies",
+        "blog",
+        "hirek",
+        "news",
+        "karrier",
+        "career",
+        "careers",
+        "gyik",
+        "faq",
+        "szallitas",
+        "shipping",
+        "visszakuldes",
+        "returns",
+        "impresszum",
+        "rolunk",
+        "about",
+        "help",
+        "segitseg",
+        "uzletek",
+        "uzletkereso",
+        "stores",
+        "store-locator",
+        "kereses",
+        "search",
+        "hirlevel",
+        "newsletter",
+        "oldalterkep",
+        "sitemap",
+        "logout",
+        "kijelentkezes",
+        "compare",
+        "osszehasonlitas",
+        "wp-admin",
+        "wp-content",
+        "wp-json",
+        "feed",
+        "author",
+        "leiras",
+    }
+)
+ASSET_PATH = re.compile(
+    r"\.(jpe?g|png|gif|webp|avif|svg|ico|css|js|pdf|zip|xml|json|txt|mp4|woff2?)$", re.IGNORECASE
+)
+DYNAMIC_PATH = re.compile(r"\.(php|aspx?|jsp)$", re.IGNORECASE)
+
+
+def site_links(response: Response, source: Source) -> list[str]:
+    """Links on a page to other storefront pages that may list or be products.
+
+    Query strings are dropped (filters and sort orders repeat a category), except on
+    script URLs such as product.php?id=5; other countries' pages and account, cart,
+    help and legal pages are left out.
+    """
+    links: list[str] = []
+    for href in response.css("a::attr(href)").getall():
+        try:
+            # Sportfactory's links are relative to <base href="https://sportfactory.hu/">.
+            parts = urlsplit(response.urljoin(href.strip()))
+        except ValueError:
+            continue
+        query = parts.query if DYNAMIC_PATH.search(parts.path) else ""
+        url = urlunsplit((parts.scheme, parts.netloc, parts.path, query, ""))
+        if not allowed_url(source, url) or ASSET_PATH.search(parts.path):
+            continue
+        if not_shop_page(url) or is_other_market(url):
+            continue
+        links.append(url)
+    return list(dict.fromkeys(links))
+
+
+def not_shop_page(url: str) -> bool:
+    """An account, cart, help, legal or blog page: never a product, never a category."""
+    path = urlsplit(url).path
+    return bool(
+        {segment.lower().rsplit(".", 1)[0] for segment in path.split("/") if segment}
+        & NOT_SHOP_PAGES
+    )
 
 
 def extract_hm_cards(
@@ -250,6 +378,186 @@ def lpp_record(item: dict[str, Any], source: Source, page_url: str) -> RawProduc
     )
 
 
+def _named(groups: list[dict[str, Any]], names: frozenset[str], values_key: str) -> list[str]:
+    """Values of the first option/attribute whose name is one of ``names``."""
+    for group in groups:
+        if str(group.get("name") or "").strip().casefold() in names:
+            values = group.get(values_key) or []
+            return [
+                str(value.get("name") if isinstance(value, dict) else value)
+                for value in values
+                if value not in (None, "")
+            ]
+    return []
+
+
+def shopify_image(url: Any, origin: str) -> str | None:
+    if not isinstance(url, str) or not url.startswith("https://"):
+        return None
+    match = SHOPIFY_CDN.match(url)
+    return f"{origin}/cdn/shop/{match[1]}/{match[2]}" if match else url
+
+
+def shopify_record(item: dict[str, Any], source: Source, page_url: str) -> RawProductRecord:
+    """One offer from a ``/products.json`` entry: one record per product, not per size."""
+    parts = urlsplit(page_url)
+    origin = f"{parts.scheme}://{parts.netloc}"
+    handle = str(item.get("handle") or "").strip()
+    if not handle:
+        raise ValueError("product has no handle")
+    url = f"{origin}/products/{handle}"
+    if not allowed_url(source, url):
+        raise ValueError("product URL is outside the Hungarian storefront")
+    if GIFT_CARD.search(f"{item.get('product_type') or ''} {item.get('title') or ''}"):
+        raise ValueError("gift card, not a product")
+    currency = source.extraction["currency"]
+    variants = [variant for variant in item.get("variants") or [] if isinstance(variant, dict)]
+    priced = []
+    for variant in variants:
+        amount = parse_money(variant.get("price"), currency)
+        if amount is not None:
+            priced.append((not variant.get("available"), amount, variant))
+    if not priced:
+        raise ValueError("product has no priced variant")
+    # The cheapest variant that can be bought; the cheapest overall when none can.
+    _, price, chosen = min(priced, key=lambda entry: (entry[0], entry[1]))
+    try:
+        regular = parse_money(chosen.get("compare_at_price"), currency)
+    except (TypeError, ValueError):
+        regular = None
+    available = [bool(variant.get("available")) for variant in variants]
+    options = [option for option in item.get("options") or [] if isinstance(option, dict)]
+    product_type = clean_text(item.get("product_type"))
+    label, category_key = map_category(
+        product_category=product_type,
+        listing_category=source.category,
+        product_name=clean_text(item.get("title")),
+    )
+    images = [shopify_image(photo.get("src"), origin) for photo in item.get("images") or []]
+    return RawProductRecord(
+        source_key=source.key,
+        market_code="HU",
+        source_url=page_url,
+        fetched_at=utc_now(),
+        adapter_version="shopify-products-json-v1",
+        product={
+            "url": url,
+            "sku": str(item["id"]) if item.get("id") is not None else None,
+            "name": item.get("title"),
+            "brand": item.get("vendor") or source.extraction.get("brand"),
+            "category": label or product_type,
+            "category_key": category_key,
+            "description": clean_text(item.get("body_html")),
+            "price": str(price),
+            "currency": currency,
+            "original_price": str(regular) if regular is not None and regular > price else None,
+            "images": [image for image in images if image],
+            "colours": _named(options, COLOUR_OPTIONS, "values"),
+            "sizes": _named(options, SIZE_OPTIONS, "values"),
+            "availability": "in_stock"
+            if any(available)
+            else "out_of_stock"
+            if available
+            else "unknown",
+        },
+    )
+
+
+def woo_record(item: dict[str, Any], source: Source, page_url: str) -> RawProductRecord:
+    """One offer from a WooCommerce Store API product (``/wp-json/wc/store/v1/products``)."""
+    url = str(item.get("permalink") or "")
+    if not allowed_url(source, url) or (
+        source.product_pattern and not re.search(source.product_pattern, url, re.IGNORECASE)
+    ):
+        raise ValueError("product URL is outside the Hungarian storefront")
+    prices = item.get("prices") if isinstance(item.get("prices"), dict) else {}
+    currency = prices.get("currency_code") or source.extraction.get("currency")
+    minor = int(prices.get("currency_minor_unit") or 0)
+
+    def amount(key: str) -> Decimal | None:
+        raw = prices.get(key)
+        if raw in (None, ""):
+            return None
+        return Decimal(str(raw)).scaleb(-minor)  # "19990" with minor unit 2 is 199.90
+
+    price, regular = amount("price"), amount("regular_price")
+    if price is None:
+        raise ValueError("product has no price")
+    attributes = [entry for entry in item.get("attributes") or [] if isinstance(entry, dict)]
+    categories = [
+        clean_text(entry.get("name"))
+        for entry in item.get("categories") or []
+        if isinstance(entry, dict) and entry.get("name")
+    ]
+    brands = [entry.get("name") for entry in item.get("brands") or [] if isinstance(entry, dict)]
+    name = clean_text(item.get("name"))
+    if GIFT_CARD.search(" ".join([name or "", *[category or "" for category in categories]])):
+        raise ValueError("gift card, not a product")
+    label, category_key = map_category(
+        breadcrumbs=[category for category in categories if category],
+        listing_category=source.category,
+        product_name=name,
+    )
+    in_stock = item.get("is_in_stock")
+    return RawProductRecord(
+        source_key=source.key,
+        market_code="HU",
+        source_url=page_url,
+        fetched_at=utc_now(),
+        adapter_version="woocommerce-store-api-v1",
+        product={
+            "url": url,
+            "sku": item.get("sku") or (str(item["id"]) if item.get("id") is not None else None),
+            "name": name,
+            "brand": next((brand for brand in brands if brand), None)
+            or source.extraction.get("brand"),
+            "category": label,
+            "category_key": category_key,
+            "description": clean_text(item.get("short_description") or item.get("description")),
+            "price": str(price),
+            "currency": currency,
+            "original_price": str(regular) if regular is not None and regular > price else None,
+            "images": [
+                photo["src"]
+                for photo in item.get("images") or []
+                if isinstance(photo, dict) and str(photo.get("src") or "").startswith("https://")
+            ],
+            "colours": _named(attributes, COLOUR_OPTIONS, "terms"),
+            "sizes": _named(attributes, SIZE_OPTIONS, "terms"),
+            "availability": "in_stock"
+            if in_stock is True
+            else "out_of_stock"
+            if in_stock is False
+            else "unknown",
+        },
+    )
+
+
+def json_page_items(response: Response, listing: str) -> list[dict[str, Any]]:
+    """Product entries from one Shopify or WooCommerce JSON page."""
+    try:
+        data = json.loads(response.body)
+    except ValueError as exc:
+        raise ValueError(f"{listing} product list is not JSON") from exc
+    items = data.get("products") if listing == "shopify" and isinstance(data, dict) else data
+    if not isinstance(items, list):
+        raise TypeError(f"{listing} product list has an unexpected shape")
+    return [item for item in items if isinstance(item, dict)]
+
+
+def json_has_more(response: Response, listing: str, count: int) -> bool:
+    """Whether another page follows: WooCommerce says so in a header, Shopify by a full page."""
+    page = page_number(response.url)
+    if listing == "woocommerce":
+        total = response.headers.get(b"X-WP-TotalPages")
+        if total is not None and total.decode().isdigit():
+            return page < int(total.decode())
+    size = dict(parse_qsl(urlsplit(response.url).query)).get(
+        "limit" if listing == "shopify" else "per_page", ""
+    )
+    return count > 0 and (not size.isdigit() or count >= int(size))
+
+
 def unique_by_sku(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Storefronts list one product under alias URLs (``coat-2-…``); keep the shortest URL."""
     chosen: dict[Any, dict[str, Any]] = {}
@@ -345,6 +653,8 @@ class CrawlState:
     # One entry per fetched page, for the extraction benchmark.
     pages: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
     listing_totals: dict[str, int] = field(default_factory=dict)
+    # URL shape -> [pages with a product, pages without], for shops learned this run.
+    product_shapes: dict[str, dict[str, list[int]]] = field(default_factory=dict)
 
     def error(self, source: str, message: str) -> None:
         self.errors.setdefault(source, []).append(message)
@@ -364,6 +674,9 @@ class PlanEntry:
     reason: str = ""
 
 
+# Request kinds a browser-rendered shop loads in Chromium; the rest stay plain HTTP.
+BROWSER_KINDS = frozenset({"product", "listing"})
+
 JS_MARKERS = re.compile(
     rb'id="__next"|id="root"\s*>\s*</div>|ng-version=|data-reactroot|"serverRenderingMode"\s*:\s*"csr"'
     rb"|<noscript>[^<]{0,200}(?:JavaScript|javascript)",
@@ -377,6 +690,10 @@ def js_markers(response: Response) -> bool:
         return False
     text = re.sub(rb"<script.*?</script>|<style.*?</style>|<[^>]+>", b" ", body, flags=re.DOTALL)
     return len(re.sub(rb"\s+", b" ", text).strip()) < 3000
+
+
+def requested_url(request: scrapy.Request) -> str:
+    return (request.meta.get("redirect_urls") or [request.url])[0]
 
 
 class ProductSpider(scrapy.Spider):
@@ -420,12 +737,63 @@ class ProductSpider(scrapy.Spider):
         self.known = known or {}
         self.benchmark_pages = benchmark_pages
         self.benchmarked: Counter = Counter()
-        self.allowed_domains = [source.host for source in sources]
+        # Scrapy drops requests and redirects to other hosts; a shop may keep its
+        # sitemaps elsewhere (ABOUT YOU on storage.googleapis.com).
+        self.allowed_domains = [
+            host for source in sources for host in (source.host, *source.sitemap_hosts)
+        ]
         self.scheduled_products: dict[str, set[str]] = {source.key: set() for source in sources}
         self.listed_skus: dict[str, set[str]] = {}
         self.pending_sitemaps: Counter = Counter()
         self.sitemap_candidates: dict[str, dict[str, datetime | None]] = {}
+        self.sitemap_images: dict[str, set[str]] = {}
+        self.product_list_urls: dict[str, set[str]] = {}  # found in a "product" sitemap
+        self.guessed_sitemaps: set[str] = set()
+        self.requested_sitemaps: dict[str, set[str]] = {}
+        self.learners: dict[str, ShapeLearner] = {}
+        self.walks: set[str] = set()  # shops walked from their home page
+        self.awaiting: dict[str, set[str]] = {}  # learner pages requested, not yet answered
         self._restore()
+
+    @classmethod
+    def from_crawler(cls, crawler: Crawler, *args: Any, **kwargs: Any) -> ProductSpider:
+        spider = super().from_crawler(crawler, *args, **kwargs)
+        crawler.signals.connect(spider._idle, signal=signals.spider_idle)
+        return spider
+
+    def _idle(self) -> None:
+        """Move on from answers that will never come, before the crawl closes.
+
+        Scrapy drops some requests without calling back: a redirect off the shop's
+        site (Astratex's sitemap moves to xml.astratex.com) or a URL already fetched.
+        A shop still waiting for one when nothing is in flight would stop there.
+        """
+        requests = []
+        for request in self._unblocked():
+            self.crawler.engine.crawl(request)
+            requests.append(request)
+        if requests:
+            raise DontCloseSpider
+
+    def _unblocked(self) -> list[scrapy.Request]:
+        requests: list[scrapy.Request] = []
+        for source in self.sources:
+            # Only pages already waited for are lost, not those the steps below request.
+            waiting = set(self.awaiting.get(source.key, ()))
+            lost = self.pending_sitemaps[source.key]
+            if lost > 0:
+                self.state.skip(source.key, "sitemap request lost without an answer", lost)
+                self.pending_sitemaps[source.key] = 1  # _sitemap_finished takes the last one
+                requests += self._sitemap_finished(source)
+            learner = self.learners.get(source.key)
+            if learner is not None and waiting:
+                self.state.skip(source.key, "page request lost without an answer", len(waiting))
+                for url in waiting:
+                    self.awaiting[source.key].discard(url)
+                    learner.forget(url)
+                    self.scheduled_products[source.key].discard(url)
+                requests += self._learner_requests(source)
+        return requests
 
     @property
     def refreshing(self) -> bool:
@@ -474,7 +842,10 @@ class ProductSpider(scrapy.Spider):
             self.store.mark(run_id, response.request.url, status, str(response.status))
 
     def _requested(self, response: Response) -> str:
-        return response.request.url if response.request is not None else response.url
+        """The URL first asked for, before any redirect (www.dorko.hu/ for dorko.hu/)."""
+        if response.request is None:
+            return response.url
+        return requested_url(response.request)
 
     def _kind(self, response: Response, source: Source) -> str:
         meta_kind = response.request.meta.get("kind") if response.request is not None else None
@@ -516,9 +887,12 @@ class ProductSpider(scrapy.Spider):
             }
         )
 
-    def _request_meta(self, source_key: str) -> dict[str, Any]:
+    def _request_meta(self, source_key: str, kind: str = "product") -> dict[str, Any]:
         meta: dict[str, Any] = {"source_key": source_key}
-        if self.browser:
+        # Only pages need the browser. Sitemaps and robots.txt are plain files that
+        # Chromium would wrap in its XML viewer; scrapy-playwright downloads requests
+        # without the "playwright" key over plain HTTP.
+        if self.browser and kind in BROWSER_KINDS:
             meta["playwright"] = True
             meta["playwright_page_goto_kwargs"] = {"wait_until": "domcontentloaded"}
             if self.browser_wait_ms:
@@ -528,10 +902,17 @@ class ProductSpider(scrapy.Spider):
         return meta
 
     def _request(
-        self, source: Source, url: str, kind: str, priority: int = 0, reason: str = ""
+        self,
+        source: Source,
+        url: str,
+        kind: str,
+        priority: int = 0,
+        reason: str = "",
+        *,
+        learned: bool = False,
     ) -> scrapy.Request:
-        meta = self._request_meta(source.key) | {"kind": kind}
-        if not self.browser and (kind == "sitemap" or (kind == "product" and self.refreshing)):
+        meta = self._request_meta(source.key, kind) | {"kind": kind}
+        if kind == "sitemap" or (kind == "product" and self.refreshing and not self.browser):
             meta["conditional"] = True
         if kind == "listing":
             meta["download_timeout"] = LISTING_TIMEOUT_SECONDS
@@ -544,6 +925,7 @@ class ProductSpider(scrapy.Spider):
             self.store.enqueue(run_id, source.key, url, kind, priority, {"reason": reason})
         if kind == "sitemap":
             self.pending_sitemaps[source.key] += 1
+            self.requested_sitemaps.setdefault(source.key, set()).add(url)
         return scrapy.Request(
             url,
             callback=callback,
@@ -551,7 +933,9 @@ class ProductSpider(scrapy.Spider):
             cb_kwargs={"source": source},
             meta=meta,
             priority=priority,
-            dont_filter=kind == "robots-sitemaps",
+            # Scrapy drops a repeated URL, or a redirect to a page already read, without
+            # calling back; a learner waiting for that answer would wait forever.
+            dont_filter=kind == "robots-sitemaps" or learned,
         )
 
     # ---------------------------------------------------------------- start
@@ -560,20 +944,21 @@ class ProductSpider(scrapy.Spider):
         mode = self.mode
         if urls is None and mode in {"auto", "listing"}:
             urls = [source.category_url] if source.category_url else []
-            if self.all_categories:
+            if not urls or self.all_categories:
                 urls += [url for url in source.category_urls if url not in urls]
         if urls:
             entries = []
             for url in urls:
-                is_product = source.product_pattern is None or re.search(
-                    source.product_pattern, url, re.IGNORECASE
+                is_product = source.listing not in JSON_LISTINGS and (
+                    source.product_pattern is None
+                    or re.search(source.product_pattern, url, re.IGNORECASE)
                 )
                 entries.append(PlanEntry(url, "product" if is_product else "listing"))
             return entries
         if mode in {"auto", "sitemap"} and source.sitemaps:
             return [PlanEntry(url, "sitemap") for url in source.sitemaps]
-        if mode == "sitemap":
-            return [PlanEntry(f"https://www.{source.host}/robots.txt", "robots-sitemaps")]
+        if mode == "sitemap" or (mode == "auto" and source.status == "auto"):
+            return [PlanEntry(f"https://{source.robots_host}/robots.txt", "robots-sitemaps")]
         return []
 
     def start_requests(self):
@@ -657,25 +1042,43 @@ class ProductSpider(scrapy.Spider):
         source = next((item for item in self.sources if item.key == source_key), None)
         if request.meta.get("kind") == "sitemap" and source is not None:
             return list(self._sitemap_finished(source))
+        if request.meta.get("kind") == "product" and source is not None:
+            # A skipped request (budget spent, shop stopped) says nothing about its shape.
+            url = requested_url(request)
+            return list(self._learned(source, url, False, answered=not skipped))
         return []
 
     # ---------------------------------------------------------------- sitemaps
     def parse_robots_sitemaps(self, response: Response, source: Source):
-        urls = [
-            url
-            for url in sitemaps_from_robots(response.text)
-            if (urlsplit(url).hostname or "").endswith(source.host)
-        ]
-        if not urls:
-            self.state.error(source.key, "robots.txt lists no sitemap on the shop's domain")
-        for url in urls:
+        listed = []
+        if response.status == 200:
+            listed = [
+                url
+                for url in (
+                    urljoin(response.url, line) for line in sitemaps_from_robots(response.text)
+                )
+                if (urlsplit(url).hostname or "").endswith(source.host)
+            ]
+        urls, guesses = market_sitemaps(listed, source.market_paths)
+        if listed and not urls and not guesses:
+            self.state.skip(source.key, "robots.txt lists only other countries' sitemaps")
+        if not urls and not guesses:
+            # Many shops serve a sitemap without naming it in robots.txt.
+            origin = "{0.scheme}://{0.netloc}".format(urlsplit(response.url))
+            guesses = [origin + path for path in FALLBACK_SITEMAPS]
+        self.guessed_sitemaps.update(guesses)
+        for url in self._unrequested(source, [*urls, *guesses]):
             yield self._request(source, url, "sitemap")
         self._done(source.key, response)
 
     def parse_sitemap(self, response: Response, source: Source):
         self._done(source.key, response)
+        guessed = self._requested(response) in self.guessed_sitemaps
         if response.status in (404, 410):
-            self.state.error(source.key, f"sitemap HTTP {response.status}: {response.url}")
+            if guessed:
+                self.state.skip(source.key, "guessed sitemap address does not exist")
+            else:
+                self.state.error(source.key, f"sitemap HTTP {response.status}: {response.url}")
             yield from self._sitemap_finished(source)
             return
         if response.status == 304:
@@ -685,10 +1088,24 @@ class ProductSpider(scrapy.Spider):
         try:
             entries = parse_sitemap(response.body, response.url)
         except ValueError as exc:
-            self.state.error(source.key, f"sitemap unreadable: {exc}")
+            if guessed:
+                self.state.skip(source.key, "guessed sitemap address is not a sitemap")
+            else:
+                self.state.error(source.key, f"sitemap unreadable: {exc}")
             yield from self._sitemap_finished(source)
             return
         if entries and entries[0].is_sitemap:
+            ours, _ = market_sitemaps([entry.url for entry in entries], source.market_paths)
+            if not ours:
+                self.state.skip(source.key, "sitemap index lists only other countries")
+                yield from self._sitemap_finished(source)
+                return
+            new = set(self._unrequested(source, ours))
+            if not new:
+                self.state.skip(source.key, "sitemap index repeats sitemaps already requested")
+                yield from self._sitemap_finished(source)
+                return
+            entries = [entry for entry in entries if entry.url in new]
             fetched = {}
             if self.store is not None:
                 for entry in entries:
@@ -709,15 +1126,31 @@ class ProductSpider(scrapy.Spider):
             for entry in entries:
                 if not allowed_url(source, entry.url):
                     continue
+                if source.product_pattern is None and not_shop_page(entry.url):
+                    continue  # Vinted's sitemap lists help pages beside its items
                 if source.product_pattern and not re.search(
                     source.product_pattern, entry.url, re.IGNORECASE
                 ):
                     continue
                 candidates[entry.url] = entry.lastmod
+                if entry.has_image:
+                    self.sitemap_images.setdefault(source.key, set()).add(entry.url)
+                if PRODUCT_SITEMAP.search(urlsplit(response.url).path):
+                    self.product_list_urls.setdefault(source.key, set()).add(entry.url)
             self.state.listing_totals[source.key] = self.state.listing_totals.get(
                 source.key, 0
             ) + len(entries)
         yield from self._sitemap_finished(source)
+
+    def _unrequested(self, source: Source, urls: list[str]) -> list[str]:
+        """Sitemaps not yet requested for the shop, in order, each once.
+
+        Scrapy drops a repeated request without calling back, so the shop would wait
+        for that sitemap forever and never fetch a product. Calzedonia's /hu/ and
+        /hu/en/ indexes list the same three files.
+        """
+        seen = self.requested_sitemaps.get(source.key, set())
+        return [url for url in dict.fromkeys(urls) if url not in seen]
 
     def _sitemap_finished(self, source: Source):
         self.pending_sitemaps[source.key] -= 1
@@ -725,6 +1158,7 @@ class ProductSpider(scrapy.Spider):
             return
         candidates = self.sitemap_candidates.pop(source.key, {})
         if not candidates:
+            yield from self._start_walk(source)
             return
         fresh = {
             url: lastmod
@@ -735,6 +1169,16 @@ class ProductSpider(scrapy.Spider):
         ordered = prioritise(fresh.items(), {})  # discovery: newest lastmod first
         if self.benchmark_pages:
             ordered = _spread(ordered, self.benchmark_pages)
+        elif source.product_pattern is None and not self.refreshing:
+            learner = ShapeLearner.from_urls(
+                [candidate.url for candidate in ordered],
+                self.sitemap_images.get(source.key),
+                self.product_list_urls.get(source.key),
+            )
+            if learner.queues:  # even one shape: if it holds no product, walk the shop
+                self.learners[source.key] = learner
+                yield from self._learner_requests(source)
+                return
         for candidate in ordered:
             if not self._reserve_product(source.key, candidate.url):
                 continue
@@ -770,6 +1214,7 @@ class ProductSpider(scrapy.Spider):
             )
             if is_product_url:
                 self.state.gone.setdefault(source.key, []).append((response.url, response.status))
+                yield from self._learned(source, requested, False, gone=True)
             else:
                 self.state.error(source.key, f"listing page HTTP {response.status}")
             return
@@ -795,6 +1240,10 @@ class ProductSpider(scrapy.Spider):
                 self.state.error(source.key, "no complete HUF product cards on category page")
             self._done(source.key, response)
             return
+        if source.listing in JSON_LISTINGS and not is_product_url:
+            yield from self.parse_json_listing(response, page_source)
+            self._done(source.key, response)
+            return
         if source.listing == "lpp" and not is_product_url:
             try:
                 items, paging = lpp_catalogue(response)
@@ -812,27 +1261,39 @@ class ProductSpider(scrapy.Spider):
                 self._done(source.key, response)
                 return
         if is_product_url:
-            self._product_page(response, page_source)
+            stored = self._product_page(response, page_source)
             self._done(source.key, response)
+            learner = self.learners.get(source.key)
+            if source.key in self.walks and learner is not None:
+                learner.read(requested, learner.add(site_links(response, source)))
+            yield from self._learned(source, requested, stored)
             return
         yield from self._listing_page(response, page_source)
         self._done(source.key, response)
 
-    def _product_page(self, response: Response, source: Source) -> None:
+    def _product_page(self, response: Response, source: Source) -> bool:
+        """Store the page's offers; True when at least one was stored."""
         requested = self._requested(response)
+        learner = self.learners.get(source.key)
+        # A walk reads category pages too: a page without a product is not a failure.
+        probing = learner is not None and (
+            source.key in self.walks or not learner.confirmed(requested)
+        )
         try:
             records, rejected, robots = extract_records(response, source)
         except (ValueError, TypeError) as exc:
             records, rejected, robots = [], [str(exc)], set()
         method = records[0].adapter_version.split("-")[1] if records else None
+        if politeness_off():
+            robots = set()  # page-level opt-out tags are not read in this mode
         if "noai" in robots:
             self.telemetry.stop(source.key, "page opts out of AI use (robots noai)")
             self.state.outcome(source.key, requested, "skipped", reason="robots noai")
-            return
+            return False
         if "noindex" in robots:
             self.state.skip(source.key, "product page asks not to be indexed (noindex)")
             self.state.outcome(source.key, requested, "failed", reason="robots noindex")
-            return
+            return False
         if "noimageai" in robots:
             for record in records:
                 record.product["images"] = []
@@ -848,6 +1309,10 @@ class ProductSpider(scrapy.Spider):
         if not records:
             redirected = product_key(response.url) != product_key(requested)
             reason = rejected[0] if rejected else MISSING
+            if probing:  # a test fetch of an unproven URL shape: not a product is an answer
+                self.state.skip(source.key, "URL shape probe: not a product page")
+                self.state.outcome(source.key, requested, "skipped", reason="shape probe")
+                return False
             self.state.error(source.key, f"product extraction failed: {reason}")
             self.state.outcome(
                 source.key,
@@ -859,12 +1324,23 @@ class ProductSpider(scrapy.Spider):
                 status=response.status,
                 kind="product",
             )
-            return
+            return False
         for reason in rejected:
             self.state.skip(source.key, f"variant group skipped: {reason}")
+        gift_cards = [
+            record
+            for record in records
+            if GIFT_CARD.search(f"{record.product.get('name') or ''} {record.product['url']}")
+        ]
+        if gift_cards:
+            self.state.skip(source.key, "gift card", len(gift_cards))
+            records = [record for record in records if record not in gift_cards]
+            if not records:
+                self.state.outcome(source.key, requested, "skipped", reason="gift card")
+                return True  # a product page all the same: its URL shape holds products
         if any(record.product.get("discontinued") for record in records):
             self.state.outcome(source.key, requested, "gone", reason="discontinued", kind="product")
-            return
+            return True  # a product page, even if this one is no longer sold
         self.state.outcome(
             source.key,
             requested,
@@ -874,6 +1350,87 @@ class ProductSpider(scrapy.Spider):
             skus=[record.product.get("sku") for record in records],
         )
         self._add_records(source.key, records)
+        return True
+
+    # ---------------------------------------------------------------- shape learning
+    def _learner_requests(self, source: Source):
+        learner = self.learners.get(source.key)
+        if learner is None:
+            return
+        walking = source.key in self.walks
+        urls = learner.next_urls(max(self._remaining(source.key), 0))
+        if walking and not urls and learner.finished() and self._remaining(source.key) > 0:
+            hub = learner.next_hub()  # read another category page for links
+            urls = [hub] if hub else []
+        for url in urls:
+            if self._reserve_product(source.key, url):
+                reason = "site walk" if walking else "shape learning"
+                self.awaiting.setdefault(source.key, set()).add(url)
+                yield self._request(source, url, "product", reason=reason, learned=True)
+            else:
+                learner.record(url, False)
+        if learner.finished():
+            self.state.product_shapes[source.key] = (
+                self.state.product_shapes.get(source.key, {}) | learner.summary()
+            )
+            if any(learner.hits.values()):
+                return
+            if not walking and self._can_walk(source):
+                yield from self._start_walk(source)
+            elif walking:
+                pages = sum(learner.tries(shape) for shape in learner.queues)
+                self.state.error(
+                    source.key, f"site walk read {pages} pages without finding a product"
+                )
+            else:
+                self.state.error(
+                    source.key,
+                    f"no product page among {len(learner.summary())} URL shapes tested",
+                )
+
+    def _can_walk(self, source: Source) -> bool:
+        return (
+            self.mode == "auto"
+            and source.status == "auto"
+            and source.product_pattern is None
+            and source.listing is None
+            and not self.refreshing
+            and not self.benchmark_pages
+            and source.key not in self.walks
+            and not self.telemetry.stopped(source.key)
+            and self._remaining(source.key) > 0
+        )
+
+    def _start_walk(self, source: Source):
+        """No sitemap lists this shop's products: learn them from its home page."""
+        if not self._can_walk(source):
+            return
+        self.walks.add(source.key)
+        host = source.hosts[0] if source.hosts else source.host
+        path = source.market_paths[0] if source.market_paths else "/"
+        self.state.skip(source.key, "no product sitemap: walking the shop from its home page")
+        self.learners[source.key] = ShapeLearner.for_walk([f"https://{host}{path}"])
+        yield from self._learner_requests(source)
+
+    def _learned(
+        self, source: Source, url: str, stored: bool, answered: bool = True, *, gone: bool = False
+    ):
+        """Feed one product-page answer to the shop's learner and request what it picks next."""
+        learner = self.learners.get(source.key)
+        if learner is None or url not in self.awaiting.get(source.key, ()):
+            return
+        self.awaiting[source.key].discard(url)
+        if not answered or self.telemetry.stopped(source.key):
+            learner.forget(url)
+            self.scheduled_products[source.key].discard(url)
+            self.state.product_shapes[source.key] = learner.summary()
+            return  # no point asking a shop that stopped answering
+        learner.record(url, stored, gone=gone)
+        if not stored:  # a non-product page does not use up the offer limit
+            self.scheduled_products[source.key].discard(url)
+            self.state.discovered[source.key] = self.state.discovered.get(source.key, 1) - 1
+        self.state.product_shapes[source.key] = learner.summary()
+        yield from self._learner_requests(source)
 
     def _listing_page(self, response: Response, source: Source):
         root = without_page(response.url, source.pagination.get("param", "page"))
@@ -1009,6 +1566,67 @@ class ProductSpider(scrapy.Spider):
             return
         yield self._request(source, with_page(response.url, page), "listing")
 
+    def parse_json_listing(self, response: Response, source: Source):
+        """Store every offer on one JSON page, then ask for the next page if needed."""
+        listing = str(source.listing)
+        requested = self._requested(response)
+        try:
+            items = json_page_items(response, listing)
+        except (ValueError, TypeError) as exc:
+            self.state.error(source.key, str(exc))
+            self.state.outcome(source.key, requested, "failed", reason=str(exc), kind="listing")
+            self._log_page(response, source, "listing", method=None, records=[], error=str(exc))
+            return
+        root = without_page(response.url)
+        seen = self.state.listing_seen.setdefault(source.key, {}).setdefault(root, set())
+        build = shopify_record if listing == "shopify" else woo_record
+        added: list[RawProductRecord] = []
+        skipped = Counter()
+        truncated = False
+        for item in items:
+            if self._remaining(source.key) <= 0:
+                truncated = True
+                break
+            try:
+                record = build(item, source, response.url)
+            except (ValueError, TypeError, KeyError, ArithmeticError) as exc:
+                skipped[str(exc)] += 1
+                continue
+            url = str(record.product["url"])
+            seen.add(product_key(url))
+            if self._reserve_product(source.key, url):
+                added.append(record)
+        for reason, count in skipped.items():
+            self.state.skip(source.key, f"{listing} product skipped: {reason}", count)
+        self._add_records(source.key, added)
+        self._log_page(response, source, "listing", method=f"{listing}-json", records=added)
+        self.state.outcome(source.key, requested, "ok", kind="listing")
+        if truncated:
+            return
+        if not json_has_more(response, listing, len(items)):
+            if self._remaining(source.key) > 0:
+                self.state.complete_listings.setdefault(source.key, set()).add(root)
+            return
+        following = with_page(response.url, page_number(response.url) + 1)
+        yield self._request(source, following, "listing")
+
+
+def rendering_groups(sources: list[Source], browser: bool) -> dict[str, list[Source]]:
+    """Split sources into plain-HTTP and Chromium crawls.
+
+    A JSON product API always goes over plain HTTP: a browser would wrap the JSON in
+    an HTML page and the reader would find nothing.
+    """
+    rendered = [
+        source
+        for source in sources
+        if source.listing not in JSON_LISTINGS and (source.rendering == "browser" or browser)
+    ]
+    return {
+        "http": [source for source in sources if source not in rendered],
+        "browser": rendered,
+    }
+
 
 def _spread(values: list, count: int) -> list:
     """``count`` items evenly spread over ``values`` (a representative sample)."""
@@ -1029,7 +1647,7 @@ def crawl(
     *,
     mode: str = "auto",
     max_requests: int = 200,
-    delay: float = DEFAULT_DELAY_SECONDS,
+    delay: float | None = None,
     contact: str | None = None,
     store: CrawlStore | None = None,
     run_ids: dict[str, str] | None = None,
@@ -1057,16 +1675,14 @@ def crawl(
         raise ValueError(f"mode must be one of {MODES}")
     if not 1 <= max_requests <= MAX_REQUESTS:
         raise ValueError(f"max requests must be between 1 and {MAX_REQUESTS}")
-    floor = 0.0 if replay_dir else MIN_DELAY_SECONDS
+    delay = default_delay_seconds() if delay is None else delay
+    floor = 0.0 if replay_dir else min_delay_seconds()
     if not floor <= delay <= 120:
         raise ValueError(f"delay must be between {floor:g} and 120 seconds")
     state = CrawlState()
     telemetry = Telemetry(sources, max_requests=max_requests, min_delay=delay, store=store)
     state.telemetry = telemetry
-    groups = {
-        "http": [source for source in sources if source.rendering == "http" and not browser],
-        "browser": [source for source in sources if source.rendering == "browser" or browser],
-    }
+    groups = rendering_groups(sources, browser)
 
     def settings_for(rendered: bool, group: list[Source]) -> dict[str, Any]:
         settings = polite_settings(

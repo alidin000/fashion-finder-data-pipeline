@@ -12,7 +12,13 @@ look runs locally, on real products or on the licence-safe practice catalogue.
 
 This is a working prototype, not a public shopping service. What each shop's products
 may show is an owner decision recorded in a source policy; the repository's default
-policy publishes nothing.
+policy publishes nothing. **Policies are currently switched off** for a personal
+experiment: `FASHION_FINDER_POLICY_MODE=open` (set in `render.yaml` and `compose.yaml`)
+lists every source and ignores the policy file. Remove it to restore the gate.
+Politeness is off as well: `FASHION_FINDER_POLITENESS=off` (set in the refresh
+workflow) skips robots.txt, TDMRep and opt-out tags and spaces requests 1 s per host.
+Vans and NUBU are read from Shopify's `/products.json`, Daalarna from the WooCommerce
+Store API.
 
 ## What it looks like
 
