@@ -223,6 +223,10 @@ market_paths = ["/"]
 sitemaps = ["https://sportano.hu/sitemap/sitemap_hu.xml"]
 sitemap_follow = 'product'
 notes = "Product JSON-LD with HUF offers per the 2026-10-13 survey. Sitemap discovery."
+# Magento's price box (2026-12-19): "price_info":{"final_price":26410,...,"regular_price":32575}.
+extraction = { regular_price = [
+  { script_pattern = '"price_info":', price = "final_price", regular = "regular_price" },
+] }
 
 [sources.ecipo]
 name = "eCipő"
@@ -298,7 +302,10 @@ market_paths = ["/"]
 sitemaps = ["https://www.sportsdirect.hu/sitemap.xml"]
 sitemap_follow = 'sitemap-product'
 # The 2026-10-13 survey saw localised JSON-LD types ("Termék", "Ajánlat").
-extraction = { type_aliases = { "Termék" = "Product", "Ajánlat" = "Offer" } }
+extraction = { type_aliases = { "Termék" = "Product", "Ajánlat" = "Offer" }, regular_price = [
+  # Each size's SellPrice and RefPrice, keyed by the offer's SKU (2026-12-19).
+  { attribute = "data-variants", items = "[].SizeVariants[]", sku = "SizeVarId", price = "ProdSizePrices.SellPriceRaw", regular = "ProdSizePrices.RefPriceRaw" },
+] }
 notes = "Formerly Hervis."
 
 [sources.footshop]
@@ -352,6 +359,10 @@ status = "auto"
 market_paths = ["/"]
 # One sitemap mixing products and other pages (5,819 URLs on 2026-12-19).
 sitemaps = ["https://mountex.hu/sitemap.xml"]
+# Nuxt payload (2026-12-19): each variant's price and original_price, keyed by SKU.
+extraction = { regular_price = [
+  { script_id = "__NUXT_DATA__", decode = "devalue", items = "pinia.productPage.masterProduct.products[].product", sku = "sku", price = "price", regular = "original_price" },
+] }
 
 [sources.triumph]
 name = "Triumph"
@@ -437,6 +448,10 @@ status = "auto"
 market_paths = ["/"]
 sitemaps = ["https://www.bonprix.hu/sitemap.xml"]
 notes = "robots.txt disallows /termek/ product pages."
+# The page's own analytics payload (2026-12-19): product_price and product_old_price.
+extraction = { regular_price = [
+  { script_id = "owaData", items = "preHydrationOwaSnapshot.pageEventPayload", price = "product_price", regular = "product_old_price" },
+] }
 
 [sources.sizeer]
 name = "Sizeer"
@@ -456,6 +471,10 @@ market_paths = ["/"]
 sitemaps = ["https://www.jdsports.hu/files/sitemap/HUN_hu/sitemap.xml"]
 sitemap_follow = '/product\.xml$'
 notes = "Sizeer's Hungarian successor. product.xml listed 2,839 products on 2026-12-19; product pages carry Product JSON-LD in HUF."
+# NBSHOP's page data (2026-12-19): NB_METRIC_DATA = {"price":17990,...,"prevprice":"32990.00"}.
+extraction = { regular_price = [
+  { script_pattern = 'NB_METRIC_DATA\s*=\s*', price = "price", regular = "prevprice" },
+] }
 
 [sources.snipes]
 name = "SNIPES"
@@ -541,6 +560,10 @@ market_paths = ["/"]
 sitemaps = ["https://www.tchibo.hu/sitemap.xml"]
 sitemap_follow = 'products/nonfood'
 notes = "Non-food mixes clothing with household goods."
+# Nuxt payload (2026-12-19): each article's price in fillér, {"amount":1799500,"oldPrice":3199500}.
+extraction = { regular_price = [
+  { script_id = "__NUXT_DATA__", decode = "devalue", items = "pinia.pdp-productstore.product.articles[]", price = "price.amount", regular = "price.oldPrice", minor_units = 2 },
+] }
 
 [sources.tomtailor]
 name = "TOM TAILOR"
@@ -683,6 +706,11 @@ host = "takko.com"
 hosts = ["www.takko.com"]
 status = "auto"
 market_paths = ["/hu-hu/"]
+# The product detail box names its list price and variant (2026-12-19):
+# data-list-price="8995.0" data-pid="82527671030302", the JSON-LD sku.
+extraction = { regular_price = [
+  { attribute = "data-list-price", sku_attribute = "data-pid", regular = "" },
+] }
 
 [sources.lindex]
 name = "Lindex"

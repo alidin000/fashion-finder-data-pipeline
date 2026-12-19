@@ -10,7 +10,9 @@ Rules that keep the data honest:
 - a product's price must be one concrete amount; a price range (``AggregateOffer``
   with different low and high prices) or variants with different prices on one
   offer URL are rejected with a reason, not averaged or guessed;
-- a regular price is taken only from an explicit strikethrough or list price;
+- a regular price is taken only from an explicit strikethrough or list price, or
+  from the page's own statement that this product's current price was reduced
+  from another (``regular_statements``), and only when it is higher;
 - availability is normalised, and stays ``unknown`` when the page does not say.
 """
 
@@ -36,7 +38,7 @@ from .normalisation import (
     normalise_availability,
     parse_price_text,
 )
-from .page_events import view_item
+from .page_events import js_object, view_item
 from .schema import canonical_url
 from .sources import ROBOTS_TOKEN, Source, allowed_url
 
@@ -59,6 +61,7 @@ class ExtractionSettings:
     state: tuple[Mapping[str, Any], ...] = ()
     brand: str | None = None
     first_offer: bool = False  # the page's first offer is the product's own
+    regular_price: tuple[Mapping[str, Any], ...] = ()  # where the page states it
 
     @classmethod
     def for_source(cls, source: Source) -> ExtractionSettings:
@@ -72,6 +75,7 @@ class ExtractionSettings:
             state=tuple(config.get("state") or ()),
             brand=config.get("brand"),
             first_offer=config.get("offer") == "first",
+            regular_price=tuple(config.get("regular_price") or ()),
         )
 
 
@@ -349,6 +353,226 @@ def state_products(
     return products
 
 
+# --------------------------------------------------------------------------- regular prices
+
+MAX_STATEMENT_MATCHES = 50  # pattern matches read per page; recommendations repeat a shape
+_DEVALUE_FORMS = {"Set", "Map", "null"}
+
+
+@dataclass(frozen=True)
+class RegularStatement:
+    """The page says a price was reduced from ``regular``.
+
+    ``price`` is the current price it belongs with (None: it belongs to the page's one
+    product, whatever its price); ``sku`` names the variant when the page says which.
+    Amounts are raw page values, read with the product's currency when matched;
+    ``minor_units`` scales amounts given in fillér or cents.
+    """
+
+    regular: Any
+    price: Any = None
+    sku: str | None = None
+    minor_units: int = 0
+
+
+def devalue(payload: list[Any]) -> Any:
+    """Hydrate a Nuxt 3 ``__NUXT_DATA__`` payload (the ``devalue`` format).
+
+    The payload is a flat array: index 0 is the root, objects and arrays hold the
+    indexes of their values, a negative index is a special value (undefined, NaN...)
+    and an array that starts with a type name (``["Reactive", 3]``) wraps a value.
+    """
+    done: dict[int, Any] = {}
+
+    def value(index: Any, depth: int = 0) -> Any:
+        if not isinstance(index, int) or isinstance(index, bool) or not 0 <= index < len(payload):
+            return None
+        if index in done:
+            return done[index]
+        item = payload[index]
+        if depth > 200:
+            return None
+        if isinstance(item, list) and item and isinstance(item[0], str):
+            if item[0] in _DEVALUE_FORMS:
+                result: Any = (
+                    [value(part, depth + 1) for part in item[1:]] if item[0] == "Set" else {}
+                )
+                done[index] = result
+                if item[0] != "Set":
+                    pairs = item[1:]
+                    for key, part in zip(pairs[::2], pairs[1::2], strict=False):
+                        name = value(key, depth + 1) if item[0] == "Map" else key
+                        result[str(name)] = value(part, depth + 1)
+                return result
+            done[index] = None  # a value that refers back to its own wrapper
+            done[index] = value(item[1], depth + 1) if len(item) > 1 else None
+            return done[index]
+        if isinstance(item, list):
+            result = done[index] = []
+            result.extend(value(part, depth + 1) for part in item)
+            return result
+        if isinstance(item, dict):
+            result = done[index] = {}
+            result.update({key: value(part, depth + 1) for key, part in item.items()})
+            return result
+        done[index] = item
+        return item
+
+    return value(0)
+
+
+def _decode(raw: str, config: Mapping[str, Any]) -> Any:
+    try:
+        data = json.loads(raw, parse_float=Decimal)
+    except (json.JSONDecodeError, ValueError):
+        return None
+    if config.get("decode") == "devalue":
+        return devalue(data) if isinstance(data, list) else None
+    return data
+
+
+_ATTRIBUTE_NAME = re.compile(r"[a-zA-Z][\w.-]*")
+
+
+def _configured_payloads(
+    document: lxml_html.HtmlElement, text: str, config: Mapping[str, Any]
+) -> list[tuple[Any, str | None]]:
+    """The decoded values one ``regular_price`` entry points at, each with the SKU
+    its element names in ``sku_attribute`` (attribute entries only)."""
+    if config.get("script_id"):
+        scripts = document.xpath("//script[@id=$id]", id=config["script_id"])
+        return [(_decode(script.text or "", config), None) for script in scripts[:1]]
+    if config.get("attribute"):
+        name, sku_name = str(config["attribute"]), config.get("sku_attribute")
+        if not _ATTRIBUTE_NAME.fullmatch(name):
+            return []
+        elements = document.xpath(f"//*[@{name}]")[:MAX_STATEMENT_MATCHES]
+        return [
+            (_decode(element.get(name) or "", config), element.get(sku_name) if sku_name else None)
+            for element in elements
+        ]
+    payloads: list[tuple[Any, str | None]] = []
+    decoder = json.JSONDecoder(parse_float=Decimal)
+    for match in list(re.finditer(config["script_pattern"], text))[:MAX_STATEMENT_MATCHES]:
+        start = match.end()
+        while text[start : start + 1].isspace():
+            start += 1
+        try:
+            payloads.append((decoder.raw_decode(text, start)[0], None))
+        except (json.JSONDecodeError, ValueError):
+            if text[start : start + 1] == "{":
+                payloads.append((js_object(text, start), None))
+    return payloads
+
+
+def _configured_statements(
+    document: lxml_html.HtmlElement, text: str, configs: Iterable[Mapping[str, Any]]
+) -> list[RegularStatement]:
+    statements = []
+    for config in configs:
+        scale = int(config.get("minor_units") or 0)
+        for payload, element_sku in _configured_payloads(document, text, config):
+            found = _path(payload, config["items"]) if config.get("items") else payload
+            for entry in found if isinstance(found, list) else [found]:
+                if entry is None:
+                    continue
+                regular = _path(entry, config.get("regular") or "")
+                if regular in (None, "") or isinstance(regular, dict | list | bool):
+                    continue
+                price = _path(entry, config["price"]) if config.get("price") else None
+                sku = _path(entry, config["sku"]) if config.get("sku") else element_sku
+                statements.append(
+                    RegularStatement(
+                        regular=regular,
+                        price=price,
+                        sku=str(sku).strip() if isinstance(sku, str | int) and sku != "" else None,
+                        minor_units=scale,
+                    )
+                )
+    return statements
+
+
+def regular_statements(
+    document: lxml_html.HtmlElement,
+    text: str,
+    meta: Mapping[str, list[str]],
+    settings: ExtractionSettings,
+) -> list[RegularStatement]:
+    """Every place a product page says what its product cost before the reduction.
+
+    Generic: OpenGraph ``product:sale_price:amount`` beside ``product:price:amount``
+    (or ``product:original_price:amount``), as New Balance publishes for its sized
+    variants, and a GA4 ``view_item`` event whose item names a ``discount`` (Geox).
+    Per shop: the source definition's ``extraction.regular_price`` entries, each a
+    script ``id``, a ``script_pattern`` that ends where a JSON value starts, or an
+    HTML ``attribute`` holding JSON, with ``items``, ``price``, ``regular`` and
+    ``sku`` paths inside it; an attribute entry may name the variant in another
+    attribute of the same element (``sku_attribute``).
+    """
+
+    def one(name: str) -> str | None:
+        values = meta.get(name)
+        return values[0] if values else None
+
+    statements = []
+    sale = one("product:sale_price:amount")
+    regular = one("product:original_price:amount") or (
+        one("product:price:amount") if sale else None
+    )
+    current = sale or (one("product:price:amount") if regular else None)
+    if regular and current:
+        statements.append(RegularStatement(regular=regular, price=current))
+    found = view_item(text)
+    if found is not None and found.get("original_price") is not None:
+        statements.append(RegularStatement(regular=found["original_price"], price=found["price"]))
+    statements += _configured_statements(document, text, settings.regular_price)
+    return statements
+
+
+def _same_page(url: str, page_url: str) -> bool:
+    """The product is the page's own: a variant of its URL, not a linked product."""
+    own, page = urlsplit(url), urlsplit(page_url)
+    return (own.hostname, own.path.rstrip("/")) == (page.hostname, page.path.rstrip("/"))
+
+
+def _stated_amount(value: Any, currency: str | None, scale: int) -> Decimal | None:
+    parsed = _decimal(value, currency)
+    return parsed[0].scaleb(-scale) if parsed else None
+
+
+def stated_regular(
+    statements: Iterable[RegularStatement],
+    price: Decimal,
+    currency: str | None,
+    skus: set[str],
+    *,
+    alone: bool,
+) -> Decimal | None:
+    """The regular price the page states for a product priced ``price``, or None.
+
+    A statement counts when it names this product's variant (``sku``) or, naming
+    none, pairs with exactly this price; a price-less statement counts only when
+    the page shows a single product. Every counted statement must agree, so a
+    recommended product priced the same but reduced from elsewhere makes it
+    ambiguous instead of borrowed. The regular price must be higher.
+    """
+    found = set()
+    for statement in statements:
+        if statement.sku is not None and skus and statement.sku not in skus:
+            continue
+        if statement.price is None:
+            if not alone:
+                continue
+        elif _stated_amount(statement.price, currency, statement.minor_units) != price:
+            continue
+        regular = _stated_amount(statement.regular, currency, statement.minor_units)
+        if regular is not None:
+            found.add(regular)
+    if len(found) == 1 and (regular := found.pop()) > price:
+        return regular
+    return None
+
+
 # --------------------------------------------------------------------------- mapping
 
 
@@ -610,10 +834,16 @@ def build_products(
     breadcrumbs: list[str] | None = None,
     listing_category: str | None = None,
     method: str = "jsonld",
+    statements: list[RegularStatement] | None = None,
 ) -> tuple[list[dict[str, Any]], list[str]]:
-    """Group the units of structured product nodes into one product dict per offer URL."""
+    """Group the units of structured product nodes into one product dict per offer URL.
+
+    ``statements`` (product pages only) fill a missing regular price of the page's
+    own products from what the rest of the page says about them.
+    """
     groups: dict[str, list[tuple[dict[str, Any], dict[str, Any], dict[str, Any]]]] = {}
     rejected: list[str] = []
+    variant_skus: dict[str, set[str]] = {}
     for node in nodes:
         for unit in _units(node, settings.type_aliases):
             by_url: dict[str, list[dict[str, Any]]] = {}
@@ -677,6 +907,13 @@ def build_products(
         if chosen is not None and chosen.get("regular_price") is not None:
             parsed = _decimal(chosen["regular_price"], chosen["currency"])
             regular = str(parsed[0]) if parsed else None
+        if chosen is not None:
+            # The variants this offer stands for: the chosen one, then its siblings.
+            variant_skus[url] = {
+                str(value).strip()
+                for value in (chosen.get("sku"), *(unit["sku"] for unit in units))
+                if value not in (None, "")
+            }
         colours: list[str] = []
         sizes: list[str] = []
         images: list[Any] = []
@@ -726,6 +963,19 @@ def build_products(
                 "_source_payload": _payload(members[0][0]),
             }
         )
+    if statements:
+        own = [product for product in products if _same_page(product["url"], page_url)]
+        for product in own:
+            if product["original_price"] is not None or product["price"] is None:
+                continue
+            regular_amount = stated_regular(
+                statements,
+                Decimal(product["price"]),
+                product["currency"],
+                variant_skus.get(product["url"], set()),
+                alone=len(own) == 1,
+            )
+            product["original_price"] = str(regular_amount) if regular_amount else None
     return products, rejected
 
 
@@ -905,6 +1155,7 @@ def extract(
         breadcrumbs=breadcrumbs if len(nodes) == 1 else [],
         listing_category=listing_category,
         method=method,
+        statements=regular_statements(document, text, meta, settings) if nodes else None,
     )
     result.rejected.extend(rejected)
     if nodes and len(products) == 1:

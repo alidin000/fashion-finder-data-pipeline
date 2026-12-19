@@ -77,6 +77,42 @@ refresh = { interval_hours = 24 }
         ('host = "shop.hu"\nmax_concurrency = 10', "max_concurrency"),
         ('host = "shop.hu"\nrefresh = { interval_hours = 0.1 }', "interval"),
         ('host = "shop.hu"\nproduct_pattern = "(["', "unterminated"),
+        (
+            'host = "shop.hu"\nextraction = { regular_price = [{ regular = "old" }] }',
+            "one script_id, script_pattern or attribute",
+        ),
+        (
+            'host = "shop.hu"\nextraction = { regular_price = [{ script_id = "a", old = "x" }] }',
+            "regular_price entries take",
+        ),
+        (
+            (
+                'host = "shop.hu"\n'
+                'extraction = { regular_price = [{ script_id = "a", regular = "b", decode = "xml" }] }'
+            ),
+            "decode",
+        ),
+        (
+            (
+                'host = "shop.hu"\n'
+                'extraction = { regular_price = [{ script_id = "a", regular = "b", minor_units = 9 }] }'
+            ),
+            "minor_units",
+        ),
+        (
+            (
+                'host = "shop.hu"\nextraction = { regular_price = '
+                '[{ script_id = "a", regular = "b", sku_attribute = "data-pid" }] }'
+            ),
+            "sku_attribute needs an attribute",
+        ),
+        (
+            (
+                'host = "shop.hu"\nextraction = { regular_price = '
+                '[{ attribute = "x] | //y[@z", regular = "" }] }'
+            ),
+            "HTML attribute name",
+        ),
     ],
 )
 def test_invalid_definitions_fail_loudly(tmp_path, snippet, message) -> None:

@@ -45,7 +45,22 @@ EXTRACTION_KEYS = {
     "brand",
     "currency",
     "offer",
+    "regular_price",
 }
+# Where a product page states its regular price (structured_data.regular_statements).
+REGULAR_PRICE_KEYS = {
+    "script_id",
+    "script_pattern",
+    "attribute",
+    "decode",
+    "items",
+    "price",
+    "regular",
+    "sku",
+    "sku_attribute",
+    "minor_units",
+}
+REGULAR_PRICE_FORMATS = ("json", "devalue")
 REFRESH_KEYS = {"strategy", "interval_hours"}
 REFRESH_STRATEGIES = ("product", "listing")
 RENDERINGS = ("http", "browser")
@@ -225,6 +240,32 @@ def _https(url: Any, name: str) -> str:
     return url
 
 
+def _regular_price_entry(key: str, entry: Any) -> None:
+    if not isinstance(entry, dict) or set(entry) - REGULAR_PRICE_KEYS:
+        raise ValueError(
+            f"{key}: extraction.regular_price entries take {sorted(REGULAR_PRICE_KEYS)}"
+        )
+    places = [name for name in ("script_id", "script_pattern", "attribute") if entry.get(name)]
+    if len(places) != 1:
+        raise ValueError(
+            f"{key}: a regular_price entry names one script_id, script_pattern or attribute"
+        )
+    if not isinstance(entry.get("regular"), str):
+        raise TypeError(f"{key}: a regular_price entry needs a regular path")
+    if entry.get("decode", "json") not in REGULAR_PRICE_FORMATS:
+        raise ValueError(f"{key}: regular_price decode must be one of {REGULAR_PRICE_FORMATS}")
+    if entry.get("script_pattern"):
+        re.compile(entry["script_pattern"])
+    for name in ("attribute", "sku_attribute"):
+        if name in entry and not re.fullmatch(r"[a-zA-Z][\w.-]*", str(entry[name])):
+            raise ValueError(f"{key}: regular_price {name} must be an HTML attribute name")
+    if entry.get("sku_attribute") and not entry.get("attribute"):
+        raise ValueError(f"{key}: regular_price sku_attribute needs an attribute entry")
+    units = entry.get("minor_units", 0)
+    if not isinstance(units, int) or not 0 <= units <= 4:
+        raise ValueError(f"{key}: regular_price minor_units must be an integer from 0 to 4")
+
+
 def _source(key: str, raw: dict[str, Any]) -> Source:
     if not _KEY.fullmatch(key):
         raise ValueError(f"invalid source key {key!r}")
@@ -260,6 +301,8 @@ def _source(key: str, raw: dict[str, Any]) -> Source:
         re.compile(extraction["title_suffix"])
     if extraction.get("offer") not in (None, "first"):
         raise ValueError(f'{key}: extraction.offer must be "first"')
+    for entry in extraction.get("regular_price") or []:
+        _regular_price_entry(key, entry)
     removal = dict(values.get("removal") or {})
     if set(removal) - REMOVAL_KEYS:
         raise ValueError(f"{key}: unknown removal fields {sorted(removal)}")
