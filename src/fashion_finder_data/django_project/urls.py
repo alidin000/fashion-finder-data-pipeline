@@ -10,6 +10,7 @@ urlpatterns = [
     path("api/v1/events", views.event),
     path("api/v1/search", views.search),
     path("api/v1/offers/<int:offer_id>", views.offer),
+    path("api/v1/offers/<int:offer_id>/recheck", views.recheck_offer),
     path("api/v1/search/image", views.search_image),
     path("api/v1/search/look", views.search_look),
     path("api/v1/demo/images/<str:sku>", views.demo_image),

@@ -18,6 +18,7 @@ from django.http import FileResponse, JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from PIL import Image, UnidentifiedImageError
 
+from fashion_finder_data import live_check
 from fashion_finder_data.analytics import record_metric
 from fashion_finder_data.catalogue.models import RetailerOffer
 from fashion_finder_data.demo_images import demo_image_bytes, demo_index_ready, search_demo_image
@@ -136,6 +137,8 @@ def health(request):
             else "unavailable",
             "analytics_enabled": os.environ.get("FASHION_FINDER_ANALYTICS_ENABLED") == "1",
             "demo_mode": os.environ.get("FASHION_FINDER_DEMO_MODE") == "1",
+            "live_recheck": "available" if live_check.enabled() else "off",
+            "recheck_after_hours": live_check.recheck_after().total_seconds() / 3600,
         }
     )
 
@@ -256,6 +259,21 @@ def offer(request, offer_id: int):
         return _error("method not allowed", 405)
     database, policy_path = _config()
     result = public_offer(database, offer_id, load_policies(policy_path))
+    return JsonResponse(result) if result is not None else _error("offer unavailable", 404)
+
+
+@csrf_exempt
+@_busy_as_503
+def recheck_offer(request, offer_id: int):
+    """Read a shown offer's product page again when its last check is old.
+
+    POST with no body, so a browser sends it without a CORS preflight. It changes
+    stored prices, which is why it is not a GET; the offer must already be public.
+    """
+    if request.method != "POST":
+        return _error("method not allowed", 405)
+    database, policy_path = _config()
+    result = live_check.recheck(database, offer_id, load_policies(policy_path))
     return JsonResponse(result) if result is not None else _error("offer unavailable", 404)
 
 
