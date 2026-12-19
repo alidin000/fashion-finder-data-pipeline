@@ -4,12 +4,19 @@
 export const CATEGORIES = ["jackets", "coats", "dresses", "sweaters", "shirts", "blouses", "tops", "trousers", "jeans", "skirts", "shorts", "shoes", "bags", "accessories"] as const;
 export const SORTS = ["relevance", "price-asc", "price-desc", "recent", "discount"] as const;
 export type Sort = (typeof SORTS)[number];
+// Who the clothes are for; the API reads these from words like "men's" or "női" too.
+export const GENDERS = ["women", "men", "kids"] as const;
+export type Gender = (typeof GENDERS)[number];
 
 export type SearchState = {
   query: string;
   category: string;
   colour: string;
   size: string;
+  // "" or one of GENDERS.
+  gender: string;
+  // Whole forints as digits, or "" for no limit.
+  minPrice: string;
   maxPrice: string;
   source: string;
   // Only offers on sale: the shop's own sale price, or a drop our price history saw.
@@ -19,7 +26,7 @@ export type SearchState = {
   look: boolean;
 };
 
-export const EMPTY_SEARCH: SearchState = { query: "", category: "", colour: "", size: "", maxPrice: "", source: "", onSale: false, sort: null, look: false };
+export const EMPTY_SEARCH: SearchState = { query: "", category: "", colour: "", size: "", gender: "", minPrice: "", maxPrice: "", source: "", onSale: false, sort: null, look: false };
 
 // The Deals tab: everything on sale. A plain search, so it has an address too.
 export const DEALS_SEARCH: SearchState = { ...EMPTY_SEARCH, onSale: true };
@@ -51,6 +58,8 @@ export function searchToUrl(state: SearchState): string {
   if (state.category) params.set("category", state.category);
   if (state.colour.trim()) params.set("colour", state.colour.trim());
   if (state.size.trim()) params.set("size", state.size.trim());
+  if (state.gender) params.set("gender", state.gender);
+  if (state.minPrice) params.set("min_price", state.minPrice);
   if (state.maxPrice) params.set("max_price", state.maxPrice);
   if (state.source) params.set("source", state.source);
   if (state.onSale) params.set("on_sale", "1");
@@ -59,20 +68,25 @@ export function searchToUrl(state: SearchState): string {
   return params.toString();
 }
 
+const forints = (value: string | null) => (/^\d{1,9}$/.test(value ?? "") ? String(Number(value)) : "");
+
 // Null when the address holds nothing to search for, so the page stays on its start state.
+// Addresses from before gender and min_price existed still open: missing values mean "any".
 export function searchFromUrl(search: string): SearchState | null {
   const params = new URLSearchParams(search);
   const state: SearchState = {
     query: text(params.get("q")),
     category: oneOf(CATEGORIES, params.get("category")) ?? "",
     colour: text(params.get("colour")),
-    size: text(params.get("size")),
-    maxPrice: /^\d{1,9}$/.test(params.get("max_price") ?? "") ? (params.get("max_price") as string) : "",
+    size: text(params.get("size")).slice(0, 40),
+    gender: oneOf(GENDERS, params.get("gender")) ?? "",
+    minPrice: forints(params.get("min_price")),
+    maxPrice: forints(params.get("max_price")),
     source: /^[a-z0-9_-]{1,40}$/.test(params.get("source") ?? "") ? (params.get("source") as string) : "",
     onSale: params.get("on_sale") === "1",
     sort: oneOf(SORTS, params.get("sort")),
     look: params.get("look") === "1",
   };
-  const hasSearch = state.query || state.category || state.colour || state.size || state.maxPrice || state.source || state.onSale;
+  const hasSearch = state.query || state.category || state.colour || state.size || state.gender || state.minPrice || state.maxPrice || state.source || state.onSale;
   return hasSearch ? state : null;
 }

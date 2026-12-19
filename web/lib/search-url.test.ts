@@ -3,8 +3,20 @@ import test from "node:test";
 import { DEALS_SEARCH, EMPTY_SEARCH, effectiveSort, searchFromUrl, searchToUrl } from "./search-url.ts";
 
 test("a shared address brings back the same search, Hungarian text included", () => {
-  const search = { query: "fekete kabát", category: "coats", colour: "fekete", size: "M", maxPrice: "20000", source: "reserved", onSale: true, sort: "price-asc" as const, look: true };
+  const search = { query: "fekete kabát", category: "coats", colour: "fekete", size: "M", gender: "women", minPrice: "5000", maxPrice: "20000", source: "reserved", onSale: true, sort: "price-asc" as const, look: true };
   assert.deepEqual(searchFromUrl(`?${searchToUrl(search)}`), search);
+});
+
+test("who it is for and a lowest price are in the address, and alone are a search", () => {
+  const search = { ...EMPTY_SEARCH, query: "football shoes", size: "42", gender: "men", minPrice: "8000" };
+  assert.equal(searchToUrl(search), "q=football+shoes&size=42&gender=men&min_price=8000");
+  assert.deepEqual(searchFromUrl("?q=football+shoes&size=42&gender=men&min_price=8000"), search);
+  assert.deepEqual(searchFromUrl("?gender=kids"), { ...EMPTY_SEARCH, gender: "kids" });
+  assert.deepEqual(searchFromUrl("?min_price=3000"), { ...EMPTY_SEARCH, minPrice: "3000" });
+});
+
+test("addresses saved before gender and min_price existed open as before", () => {
+  assert.deepEqual(searchFromUrl("?q=kab%C3%A1t&size=M&max_price=15000&on_sale=1"), { ...EMPTY_SEARCH, query: "kabát", size: "M", maxPrice: "15000", onSale: true });
 });
 
 test("the same search always writes the same address, without empty fields", () => {
@@ -12,7 +24,7 @@ test("the same search always writes the same address, without empty fields", () 
 });
 
 test("values the form cannot show are dropped, not searched", () => {
-  const state = searchFromUrl("?q=jacket&category=../admin&max_price=12e3&sort=evil&source=%3Cscript%3E&look=yes");
+  const state = searchFromUrl("?q=jacket&category=../admin&max_price=12e3&min_price=-5&gender=unisex&sort=evil&source=%3Cscript%3E&look=yes");
   assert.deepEqual(state, { ...EMPTY_SEARCH, query: "jacket" });
 });
 
