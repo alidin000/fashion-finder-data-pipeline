@@ -213,7 +213,8 @@ input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--coral-de
 .match-pill{position:absolute;left:var(--space-100);bottom:var(--space-100);padding:var(--space-50) var(--space-75);border-radius:var(--rounded-full);background:var(--plate);color:var(--green)}
 .variant-pill{position:absolute;top:var(--space-100);right:var(--space-100);padding:var(--space-50) var(--space-75);border-radius:var(--rounded-full);background:var(--ink);color:var(--on-ink)}
 .offer-info{display:flex;flex:1;flex-direction:column;min-width:0;padding:var(--space-200) var(--space-75) var(--space-75)}
-.offer-source{color:var(--coral-deep);text-transform:uppercase;letter-spacing:var(--tracking-widest)}
+/* The shop: the first thing read under the photo, on a mint highlight so it stands out from the title. */
+.offer-source{align-self:flex-start;max-width:100%;padding:var(--space-25) var(--space-75);border-radius:var(--rounded);background:var(--mint);color:var(--green);overflow-wrap:anywhere}
 .offer-info h3{min-height:48px;margin:var(--space-50) 0 var(--space-200);overflow-wrap:anywhere}
 .offer-bottom{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--space-75);margin-top:auto}
 /* The price as a small swing tag: a point on the left, a punched hole, the amount and a quieter "Ft". */

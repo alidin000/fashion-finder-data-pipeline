@@ -130,7 +130,7 @@ function OfferCard({ item, stagger, searchType, onOpen, now }: { item: Offer; st
         {variants && <span className="variant-pill caption-4" title={item.variant_colours?.length ? `Also in: ${item.variant_colours.join(", ")}` : "Similar listings of this product from the same shop"}>{variants}<span className="visually-hidden">{item.variant_colours?.length ? `: also in ${item.variant_colours.join(", ")}` : " similar listings of this product"}</span></span>}
       </div>
       <div className="offer-info">
-        <span className="offer-source caption-3">{sourceName(item.source_key)}</span>
+        <span className="offer-source body-4">{sourceName(item.source_key)}</span>
         <h3 lang="hu" className="title-3">{item.title}</h3>
         <div className="offer-bottom">
           <strong className="price-tag title-1">{formatHuf(item.price_amount)}<span className="price-unit"> Ft</span></strong>
