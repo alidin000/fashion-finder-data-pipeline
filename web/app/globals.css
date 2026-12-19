@@ -129,10 +129,6 @@ select.field{-webkit-appearance:none;appearance:none;padding-right:var(--space-5
 .field-hint{margin:var(--space-75) 0 var(--space-200);color:var(--muted)}
 .look-toggle{display:flex;align-items:center;gap:var(--space-75);margin-bottom:var(--space-200);color:var(--green)}
 input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--coral-deep)}
-.filter-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:var(--space-200) var(--space-100)}
-.with-photo .filter-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
-/* Phones fold the filters behind one button; it shows how many are set. */
-.filters-toggle{display:none}
 .filter-count{display:inline-grid;place-items:center;min-width:var(--space-300);height:var(--space-300);padding:0 var(--space-50);border-radius:var(--rounded-full);background:var(--ink);color:var(--on-ink)}
 .photo-toggle .icon{color:var(--green)}
 .photo-toggle[aria-expanded=true]{background:var(--mint);border-color:var(--mint-line);color:var(--green)}
@@ -142,8 +138,6 @@ input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--coral-de
 .photo-panel .jump-link{margin-top:var(--space-50)}
 .try-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-75);margin-top:var(--space-200);padding-top:var(--space-200);border-top:1px solid var(--line)}
 .try-label{margin-right:var(--space-25);color:var(--muted);text-transform:uppercase;letter-spacing:var(--tracking-widest)}
-.filter-grid label{display:flex;flex-direction:column;gap:var(--space-75);min-width:0;color:var(--ink-soft)}
-.filter-grid .check-field{flex-direction:row;align-items:center;align-self:end;min-height:var(--touch-target)}
 
 /* Photo panel */
 .photo-panel{position:relative;display:flex;flex-direction:column;align-items:flex-start;min-width:0;padding:var(--space-300);border:1px solid var(--mint-card);border-radius:var(--rounded-3xl);background:var(--mint)}
@@ -195,6 +189,69 @@ input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--coral-de
 .results-head .btn .icon{color:var(--green)}
 .results-meta{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--space-75) var(--space-200);margin:var(--space-200) 0 var(--space-300)}
 .results-summary{min-width:0;color:var(--ink-soft);overflow-wrap:anywhere}
+/* The words the search left out because nothing matched them all. */
+.dropped-note{display:flex;align-items:flex-start;gap:var(--space-75);margin:calc(var(--space-100) * -1) 0 var(--space-300);color:var(--amber-ink);overflow-wrap:anywhere}
+.dropped-note .icon{margin-top:var(--space-25)}
+
+/* Live filters: the controls above the list. Every change searches again at once; on phones they
+   open in a bottom sheet from the "Filters" button, and the order stays beside it. */
+.live-filters{display:flex;flex-direction:column;gap:var(--space-200);margin-top:var(--space-200)}
+.filter-panel{display:flex;flex-direction:column;gap:var(--space-200);padding:var(--space-200);border:1px solid var(--line);border-radius:var(--rounded-2xl);background:var(--surface)}
+.filter-row{display:flex;flex-wrap:wrap;align-items:flex-start;gap:var(--space-200) var(--space-400)}
+.filter-group{display:flex;flex-direction:column;gap:var(--space-75);min-width:0;margin:0;padding:0;border:0}
+.size-group{flex:1}
+.size-input{flex:1;max-width:280px}
+.filter-label,.filter-fields label{color:var(--ink-soft)}
+.chip-set{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-75)}
+.filter-chip{display:inline-flex;align-items:center;gap:var(--space-75);min-height:calc(var(--space-400) + var(--space-50));padding:var(--space-50) var(--space-100);border:1px solid var(--field-border);border-radius:var(--rounded-full);background:var(--surface);color:var(--ink);white-space:nowrap;cursor:pointer;transition:background-color var(--duration-color) var(--ease),border-color var(--duration-color) var(--ease),color var(--duration-color) var(--ease),transform var(--duration-color) var(--ease)}
+.filter-chip:hover:not(:disabled,[aria-pressed=true]){border-color:var(--ink-soft);background:var(--surface-muted)}
+.filter-chip:active:not(:disabled){transform:scale(.98)}
+.filter-chip[aria-pressed=true]{border-color:var(--ink);background:var(--ink);color:var(--on-ink)}
+.filter-chip:disabled{border-style:dashed;color:var(--muted);cursor:not-allowed}
+.chip-count{color:var(--muted)}
+.filter-chip[aria-pressed=true] .chip-count{color:var(--on-ink)}
+.filter-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.4fr) auto;align-items:end;gap:var(--space-200) var(--space-100)}
+.filter-fields.photo-fields{grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1fr)}
+.filter-fields label{display:flex;flex-direction:column;gap:var(--space-75);min-width:0}
+.price-field{display:flex;flex-direction:column;gap:var(--space-75);min-width:0}
+.price-inputs{display:flex;align-items:center;gap:var(--space-75)}
+.price-box{flex:1;min-width:0}
+.price-dash{color:var(--muted)}
+.price-error{color:var(--error)}
+.sale-toggle{align-self:end;min-height:var(--touch-target)}
+/* The bar under the controls: chosen filters, each removable, and the order. */
+.filter-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-100) var(--space-200)}
+.filters-open{display:none}
+.filters-open .icon{color:var(--green)}
+.active-filters{display:flex;flex:1;flex-wrap:wrap;align-items:center;gap:var(--space-75);min-width:0}
+.active-chip{display:inline-flex;align-items:center;gap:var(--space-50);min-height:var(--space-400);max-width:100%;padding:var(--space-50) var(--space-75) var(--space-50) var(--space-100);border:1px solid var(--mint-line);border-radius:var(--rounded-full);background:var(--mint);color:var(--green);overflow-wrap:anywhere;text-align:left;cursor:pointer;transition:background-color var(--duration-color) var(--ease),color var(--duration-color) var(--ease),transform var(--duration-color) var(--ease)}
+.active-chip:hover,.active-chip:focus-visible{background:var(--green);color:var(--on-ink)}
+.active-chip:active{transform:scale(.98)}
+.sort-field{display:flex;align-items:center;gap:var(--space-75);margin-left:auto;color:var(--ink-soft)}
+.sort-field .field{width:auto;max-width:100%}
+/* While the next results load the old cards stay, dimmed, so nothing jumps. */
+.offer-grid{transition:opacity var(--duration-color) var(--ease)}
+.offer-grid.is-updating{opacity:.45}
+.size-note{color:var(--amber-ink)}
+.rescue-row{display:flex;flex-wrap:wrap;justify-content:center;gap:var(--space-75);margin-top:var(--space-200)}
+.empty-state .rescue-row+.btn{margin-top:var(--space-100)}
+
+/* The phone sheet: a modal <dialog> rising from the bottom edge; the page behind is inert and does not scroll. */
+html:has(.filter-sheet[open]){overflow:hidden}
+.filter-sheet{position:fixed;inset:auto 0 0;width:100%;max-width:none;max-height:85dvh;margin:0;padding:0;border:0;border-radius:var(--rounded-3xl) var(--rounded-3xl) 0 0;background:var(--surface);color:var(--ink);box-shadow:var(--shadow-float)}
+.filter-sheet[open]{display:flex;flex-direction:column;animation:sheet-in var(--duration-layout) var(--ease) both}
+.filter-sheet::backdrop{background:var(--scrim)}
+@keyframes sheet-in{from{opacity:0;transform:translateY(var(--space-600))}to{opacity:1;transform:none}}
+.sheet-head{display:flex;align-items:center;justify-content:space-between;gap:var(--space-200);padding:var(--space-200) var(--space-200) var(--space-100)}
+.sheet-close{min-width:var(--touch-target);min-height:var(--touch-target)}
+.sheet-body{display:flex;flex:1;flex-direction:column;gap:var(--space-300);min-height:0;padding:var(--space-100) var(--space-200) var(--space-200);overflow-y:auto;overscroll-behavior:contain}
+.sheet-body .filter-row{flex-direction:column;gap:var(--space-300)}
+.sheet-body .size-input{max-width:none}
+.sheet-body .filter-fields,.sheet-body .filter-fields.photo-fields{grid-template-columns:minmax(0,1fr);gap:var(--space-200)}
+.sheet-body .price-field{grid-column:auto}
+.sheet-body .sale-toggle{justify-self:start}
+.sheet-foot{display:flex;align-items:center;justify-content:space-between;gap:var(--space-200);padding:var(--space-100) var(--space-200) calc(var(--space-100) + env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+.sheet-foot .btn-primary{flex:1;max-width:240px}
 .results-meta .results-count{margin-left:auto}
 .results-count{display:inline-flex;align-items:center;padding:var(--space-50) var(--space-100);border:1px solid var(--line);border-radius:var(--rounded-full);background:var(--surface);color:var(--ink-soft);white-space:nowrap}
 .interpreted{display:flex;flex-direction:column;gap:var(--space-75);margin-bottom:var(--space-300);color:var(--ink-soft)}
@@ -287,14 +344,17 @@ input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--coral-de
 .price-tag,.results-count,.offer-meta,input[type=number]{font-variant-numeric:tabular-nums}
 
 /* Touch screens: every small control grows to the touch target, with the 8px gaps already set. */
-@media(pointer:coarse){.btn-sm,.chip-button,.text-button,.offer-link,.jump-link,.header-tab{min-height:var(--touch-target)}.chip-button,.text-button{min-width:var(--touch-target)}.text-button,.jump-link{display:inline-flex;align-items:center}}
+@media(pointer:coarse){.btn-sm,.chip-button,.text-button,.offer-link,.jump-link,.header-tab,.filter-chip,.active-chip{min-height:var(--touch-target)}.chip-button,.text-button{min-width:var(--touch-target)}.text-button,.jump-link{display:inline-flex;align-items:center}}
 
 /* Layout breakpoints */
-@media(max-width:1000px){.site-shell{padding-inline:var(--space-400)}.not-found{grid-template-columns:minmax(0,1fr)}.hero-art{display:none}.filter-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:1000px){.site-shell{padding-inline:var(--space-400)}.not-found{grid-template-columns:minmax(0,1fr)}.hero-art{display:none}.filter-fields{grid-template-columns:repeat(3,minmax(0,1fr))}.price-field{grid-column:span 2}}
 @media(max-width:800px){.search-layout.with-photo{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:700px){.site-shell{padding-inline:var(--space-200)}.search-hero{padding:var(--space-300) 0}.hero-lede{margin-top:var(--space-200)}.search-intro{margin-bottom:var(--space-200)}.search-panel,.photo-panel{padding:var(--space-200)}.filters-toggle{display:inline-flex}.filter-grid:not(.is-open){display:none}.filter-grid,.with-photo .filter-grid{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:var(--space-200)}.offer-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-200)}.offer-image{height:220px}.footer-inner{flex-direction:column;gap:var(--space-100)}.footer-notes{text-align:left}.not-found{padding:var(--space-700) 0}}
+@media(max-width:700px){.site-shell{padding-inline:var(--space-200)}.search-hero{padding:var(--space-300) 0}.hero-lede{margin-top:var(--space-200)}.search-intro{margin-bottom:var(--space-200)}.search-panel,.photo-panel{padding:var(--space-200)}.offer-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-200)}.offer-image{height:220px}.footer-inner{flex-direction:column;gap:var(--space-100)}.footer-notes{text-align:left}.not-found{padding:var(--space-700) 0}}
 @media(max-width:480px){.results-lead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}.header-bar{gap:var(--space-200)}.brand-name,.market-label{letter-spacing:var(--tracking-wide)}.search-row{flex-wrap:wrap}.search-row .field{flex-basis:100%}.search-row .btn-primary{flex:1}.photo-preview.has-photo{height:340px}.understood{padding:var(--space-100)}.offer-grid{grid-template-columns:minmax(0,1fr)}.offer-image{height:280px}.offer-info h3{min-height:0}}
 
+/* Phones: the filters fold into the sheet; the Filters button and the order share one row, the chosen filters wrap below. */
+@media(max-width:640px){.filters-open{display:inline-flex}.filter-toolbar .active-filters{order:3;flex-basis:100%}.sort-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}.active-chip,.filter-chip{min-height:var(--touch-target)}}
+
 /* Reduced motion: movement becomes a plain opacity change, or nothing. */
-@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.brand-mark{transition:none}.brand:hover .brand-mark{transform:none}.offer-card:hover .offer-image>img{transform:none}.reveal-pending{transform:none}.offer-card{animation-name:card-fade}.btn:active:not(:disabled),.chip-button:active:not(:disabled),.text-button:active:not(:disabled),.offer-link:active{transform:none}.skip-link{transition:none}.skeleton .offer-image::after,.skeleton .skeleton-line::after{animation:none;display:none}.photo-preview.scanning::after{height:100%;animation:none;opacity:.6}.recheck-dot{animation:none}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.brand-mark{transition:none}.brand:hover .brand-mark{transform:none}.offer-card:hover .offer-image>img{transform:none}.reveal-pending{transform:none}.offer-card{animation-name:card-fade}.btn:active:not(:disabled),.chip-button:active:not(:disabled),.text-button:active:not(:disabled),.offer-link:active{transform:none}.skip-link{transition:none}.skeleton .offer-image::after,.skeleton .skeleton-line::after{animation:none;display:none}.photo-preview.scanning::after{height:100%;animation:none;opacity:.6}.recheck-dot{animation:none}.filter-sheet[open]{animation-name:card-fade}.filter-chip:active:not(:disabled),.active-chip:active{transform:none}}
 @keyframes card-fade{from{opacity:0}to{opacity:1}}
