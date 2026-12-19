@@ -219,6 +219,10 @@ host = "sportano.hu"
 hosts = ["sportano.hu", "www.sportano.hu"]
 status = "auto"
 market_paths = ["/"]
+# The shop's own sale listing pages, from its links; each answered 200 on 2026-12-19.
+sale_urls = [
+  "https://sportano.hu/sale-zone",
+]
 # 2026-12-19: the index lists sitemap_hu-product-4-<n>.xml children (and other/category).
 sitemaps = ["https://sportano.hu/sitemap/sitemap_hu.xml"]
 sitemap_follow = 'product'
@@ -299,6 +303,12 @@ host = "sportsdirect.hu"
 hosts = ["sportsdirect.hu", "www.sportsdirect.hu"]
 status = "auto"
 market_paths = ["/"]
+# The shop's own sale listing pages, from its links; each answered 200 on 2026-12-19.
+sale_urls = [
+  "https://www.sportsdirect.hu/sale/all-outlet",
+  "https://www.sportsdirect.hu/sale/all-womens",
+  "https://www.sportsdirect.hu/sale/all-mens",
+]
 sitemaps = ["https://www.sportsdirect.hu/sitemap.xml"]
 sitemap_follow = 'sitemap-product'
 # The 2026-10-13 survey saw localised JSON-LD types ("Termék", "Ajánlat").
@@ -446,6 +456,12 @@ host = "bonprix.hu"
 hosts = ["www.bonprix.hu"]
 status = "auto"
 market_paths = ["/"]
+# The shop's own sale listing pages, from its links; each answered 200 on 2026-12-19.
+sale_urls = [
+  "https://www.bonprix.hu/sale/c-3794/",
+  "https://www.bonprix.hu/learazott-noi-divatcikkek/c-6/",
+  "https://www.bonprix.hu/learazott-ferfi-divatcikkek/c-3240/",
+]
 sitemaps = ["https://www.bonprix.hu/sitemap.xml"]
 notes = "robots.txt disallows /termek/ product pages."
 # The page's own analytics payload (2026-12-19): product_price and product_old_price.
@@ -467,6 +483,11 @@ host = "jdsports.hu"
 hosts = ["www.jdsports.hu", "jdsports.hu"]
 status = "auto"
 market_paths = ["/"]
+# The shop's own sale listing pages, from its links; each answered 200 on 2026-12-19.
+sale_urls = [
+  "https://www.jdsports.hu/termekek/great-deals",
+  "https://www.jdsports.hu/cipok/ferfi/great-deals",
+]
 # From https://www.jdsports.hu/robots.txt (also listed by sizeer.hu's robots.txt).
 sitemaps = ["https://www.jdsports.hu/files/sitemap/HUN_hu/sitemap.xml"]
 sitemap_follow = '/product\.xml$'
@@ -531,6 +552,13 @@ host = "ccc.eu"
 hosts = ["ccc.eu", "www.ccc.eu"]
 status = "auto"
 market_paths = ["/hu/"]
+# The shop's own sale listing pages, from its links; each answered 200 on 2026-12-19.
+sale_urls = [
+  "https://ccc.eu/hu/hu/c/noi/szezonkozi-learazas-cipok",
+  "https://ccc.eu/hu/hu/c/ferfi/szezonkozi-learazas-cipok",
+  "https://ccc.eu/hu/hu/c/gyerek/szezonkozi-learazas-cipok",
+  "https://ccc.eu/hu/hu/c/noi/szezonkozi-learazas--taskak-es-kiegeszitok",
+]
 notes = "robots.txt answered with an HTML challenge page."
 
 [sources.emag]
@@ -557,6 +585,12 @@ host = "tchibo.hu"
 hosts = ["www.tchibo.hu"]
 status = "auto"
 market_paths = ["/"]
+# The shop's own sale listing pages, from its links; each answered 200 on 2026-12-19.
+sale_urls = [
+  "https://www.tchibo.hu/categories/outlet/noi-divat",
+  "https://www.tchibo.hu/categories/outlet/ferfi-divat",
+  "https://www.tchibo.hu/categories/outlet",
+]
 sitemaps = ["https://www.tchibo.hu/sitemap.xml"]
 sitemap_follow = 'products/nonfood'
 notes = "Non-food mixes clothing with household goods."
@@ -656,6 +690,12 @@ host = "geox.com"
 hosts = ["www.geox.com"]
 status = "auto"
 market_paths = ["/hu-HU/", "/en-HU/"]
+# The shop's own sale listing pages, from its links; each answered 200 on 2026-12-19.
+sale_urls = [
+  "https://www.geox.com/en-HU/sale/sale_woman/",
+  "https://www.geox.com/en-HU/sale/sale_man/",
+  "https://www.geox.com/en-HU/sale/sale_kids/",
+]
 notes = "/hu-HU/ redirected to /en-HU/ on 2026-12-19."
 
 [sources.tamaris]
@@ -706,6 +746,11 @@ host = "takko.com"
 hosts = ["www.takko.com"]
 status = "auto"
 market_paths = ["/hu-hu/"]
+# The shop's own sale listing pages, from its links; each answered 200 on 2026-12-19.
+sale_urls = [
+  "https://www.takko.com/hu-hu/leertekelt-termekek/leertekelt-termekek-n%C5%91i/",
+  "https://www.takko.com/hu-hu/leertekelt-termekek/leertekelt-termekek-gyermekek/",
+]
 # The product detail box names its list price and variant (2026-12-19):
 # data-list-price="8995.0" data-pid="82527671030302", the JSON-LD sku.
 extraction = { regular_price = [
@@ -734,6 +779,10 @@ host = "newbalance.hu"
 hosts = ["newbalance.hu", "www.newbalance.hu"]
 status = "auto"
 market_paths = ["/"]
+# The shop's own sale listing pages, from its links; each answered 200 on 2026-12-19.
+sale_urls = [
+  "https://newbalance.hu/akcio",
+]
 notes = "robots.txt listed no sitemap on 2026-12-19."
 
 [sources.retrojeans]
