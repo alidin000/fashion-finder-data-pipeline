@@ -243,19 +243,30 @@ def test_public_queries_filter_approved_source_and_category_in_sql(tmp_path) -> 
     database = open_database(db_path)
     now = datetime.now(UTC)
     add_offer(database, "approved", "10000", now)
+    add_offer(database, "approved-2", "11000", now)
     add_offer(database, "unapproved", "8000", now, source="zara")
     path = policy_file(tmp_path)
+    params = {"source": "reserved", "category": "jackets", "limit": "1"}
     with ApiRequester(db_path, path) as client:
         with CaptureQueriesContext(connections[database.alias]) as queries:
-            response = client.get(
-                "/api/v1/search", params={"source": "reserved", "category": "jackets"}
-            )
-        assert [item["source_product_id"] for item in response.json()["items"]] == ["approved"]
+            first = client.get("/api/v1/search", params).json()
+        assert [item["source_product_id"] for item in first["items"]] == ["approved"]
+        # The first page counts every listed shop for the live filters, but only those.
         offer_queries = [
             query["sql"] for query in queries if 'FROM "retailer_offer"' in query["sql"]
         ]
         assert len(offer_queries) == 1
         assert '"retailer"."source_key"' in offer_queries[0]
+        assert [shop["value"] for shop in first["facets"]["sources"]] == ["reserved"]
+        # Later pages need no counts, so the shop and category narrow the query itself.
+        with CaptureQueriesContext(connections[database.alias]) as queries:
+            second = client.get("/api/v1/search", {**params, "cursor": first["next_cursor"]})
+        assert [item["source_product_id"] for item in second.json()["items"]] == ["approved-2"]
+        assert second.json()["facets"] is None
+        offer_queries = [
+            query["sql"] for query in queries if 'FROM "retailer_offer"' in query["sql"]
+        ]
+        assert len(offer_queries) == 1
         assert '"retailer_offer"."category"' in offer_queries[0]
         with CaptureQueriesContext(connections[database.alias]) as denied_queries:
             denied = client.get("/api/v1/search", params={"source": "zara"})

@@ -16,11 +16,18 @@ from django.db.models import Count, Q
 
 from .deals import TrackedDrop, deal_for, tracked_drops
 from .schema import is_hungarian_source_url
+from .sizes import offer_size_labels, size_fit, size_order
+from .smart_query import (
+    GENDER_CHOICES,
+    basic_colours,
+    made_for,
+    offer_genders,
+    relax,
+    understand,
+)
 from .source_policy import SourcePolicy
 from .storage import Database, offer_rows
 from .text_match import (
-    matches_colour,
-    matches_size,
     matches_terms,
     query_terms,
     relevance,
@@ -242,55 +249,116 @@ def search_public_catalogue(
     category: str | None = None,
     colour: str | None = None,
     size: str | None = None,
+    min_price: Decimal | None = None,
     max_price: Decimal | None = None,
     source: str | None = None,
+    gender: str | None = None,
     on_sale: bool = False,
     sort: str = "price-asc",
     limit: int = 20,
     cursor: str | None = None,
     now: datetime | None = None,
 ) -> dict[str, Any]:
+    """One page of offers, what the words were read as, and live-filter counts.
+
+    ``facets`` come with the first page only. Each list counts the results that choosing
+    one of its values would give, keeping every other filter, so picking a shop still shows
+    how many the other shops have.
+    """
     if sort not in SORTS:
         raise ValueError("unsupported sort order")
     if not 1 <= limit <= 50:
         raise ValueError("limit must be between 1 and 50")
-    if max_price is not None and (not max_price.is_finite() or max_price < 0):
-        raise ValueError("max price must be finite and nonnegative")
+    for name, amount in (("min price", min_price), ("max price", max_price)):
+        if amount is not None and (not amount.is_finite() or amount < 0):
+            raise ValueError(f"{name} must be finite and nonnegative")
+    if gender and gender not in GENDER_CHOICES:
+        raise ValueError("gender must be women, men or kids")
     filters = [query, category, colour, size, str(max_price), source, sort]
     if on_sale:
         filters.append("on-sale")
+    if min_price is not None or gender:
+        filters += [str(min_price), gender]
     fingerprint = hashlib.sha256(json.dumps(filters).encode()).hexdigest()[:16]
     current = now or datetime.now(UTC)
-    terms = query_terms(query)
+    understood = understand(query)
+    gender = gender or understood.gender
+    size = size or understood.size
+    want_facets = cursor is None
+    if source and not _approved_pairs(policies, source):
+        # A shop nobody may list: no rows to read, and nothing to count.
+        empty = _FacetCounts().as_dict() if want_facets else None
+        return {
+            "items": [],
+            "next_cursor": None,
+            "understood": understood.as_dict([]),
+            "facets": empty,
+        }
     tracked = tracked_drops(engine, now=current)
-    matches: list[tuple[dict[str, Any], SourcePolicy]] = []
-    for row in _rows(engine, policies, source=source, category=category):
-        policy = _visible(row, policies, current)
-        if policy is None:
-            continue
-        if source and row["source_key"] != source:
-            continue
-        if category and row["category"] != category:
-            continue
+    # The facets count across every shop and category, so read them all on the first page.
+    rows = _rows(
+        engine,
+        policies,
+        source=None if want_facets else source,
+        category=None if want_facets else category,
+    )
+    visible = [(row, policy) for row in rows if (policy := _visible(row, policies, current))]
+    terms = [term for _, term in understood.words]
+    dropped: list[str] = []
+    if terms:
+        texts = [row_text(row) for row, _ in visible]
+        hits = [matches_terms(terms, text) for text in texts]
+        if not any(hits) and len(terms) > 1:
+            terms, dropped = relax(understood.words, texts)
+            hits = [matches_terms(terms, text) for text in texts]
+        visible = [pair for pair, hit in zip(visible, hits, strict=True) if hit]
+    colour_terms = query_terms(colour) if colour else None
+    counts = _FacetCounts() if want_facets else None
+    matches: list[tuple[tuple, dict[str, Any], SourcePolicy]] = []
+    for row, policy in visible:
         price = Decimal(row["price_amount"])
-        if max_price is not None and price > max_price:
-            continue
-        colours = json.loads(row["colour_names"])
-        sizes = json.loads(row["size_options"])
-        if colour and not matches_colour(colour, colours):
-            continue
-        if size and not matches_size(size, sizes):
-            continue
-        if terms and not matches_terms(terms, row_text(row)):
-            continue
-        deal = deal_for(row, tracked) if on_sale or sort == "discount" else None
-        if on_sale and deal is None:
+        sizes = tuple(json.loads(row["size_options"]))
+        genders, unisex = offer_genders(row)
+        fit = size_fit(size, sizes) if size else 0
+        wants_deal = on_sale or sort == "discount" or counts is not None
+        deal = deal_for(row, tracked) if wants_deal else None
+        failed = [
+            name
+            for name, ok in (
+                ("source", not source or row["source_key"] == source),
+                ("category", not category or row["category"] == category),
+                (
+                    "price",
+                    (min_price is None or price >= min_price)
+                    and (max_price is None or price <= max_price),
+                ),
+                ("size", fit is not None),
+                (
+                    "colour",
+                    not colour_terms
+                    or any(
+                        matches_terms(colour_terms, name)
+                        for name in json.loads(row["colour_names"])
+                    ),
+                ),
+                ("gender", not gender or made_for(gender, genders, unisex)),
+                ("on_sale", not on_sale or deal is not None),
+            )
+            if not ok
+        ]
+        if counts is not None and len(failed) <= 1:
+            counts.add(row, failed[0] if failed else None, price, sizes, genders, unisex, deal)
+        if failed:
             continue
         # Accent folding dominates the cost, so score only when the order uses it. An
         # empty query scores 0, as relevance() does, so paging cursors stay the same.
-        score = relevance(terms, row) if terms and sort == "relevance" else 0
+        score = 0.0
+        if sort == "relevance" and terms:
+            score = relevance(terms, row) + (GENDER_BOOST if gender in genders else 0.0)
         percent = deal["percent"] if deal else 0
-        matches.append((sort_key(sort, row, score, percent), row, policy))
+        key = sort_key(sort, row, score, percent)
+        # Offers that list the size come before those whose shop lists no sizes.
+        matches.append(((fit, *key) if size else key, row, policy))
     matches.sort(key=lambda item: item[0])
     start = 0
     if cursor:
@@ -298,7 +366,7 @@ def search_public_catalogue(
             payload = json.loads(base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4)))
             if payload["f"] != fingerprint:
                 raise ValueError("cursor does not match filters")
-            after = _decode_key(sort, payload["k"])
+            after = _decode_key(sort, payload["k"], tiered=bool(size))
         except (ValueError, KeyError, TypeError, InvalidOperation, binascii.Error) as exc:
             raise ValueError("invalid or expired cursor") from exc
         # Keyset paging: continue after the last key shown, even if that offer has
@@ -312,7 +380,77 @@ def search_public_catalogue(
     return {
         "items": [_public_offer(row, policy, tracked) for _, row, policy in page],
         "next_cursor": next_cursor,
+        "understood": understood.as_dict(dropped),
+        "facets": counts.as_dict() if counts is not None else None,
     }
+
+
+# An offer that names the gender asked for ranks above one that names nobody.
+GENDER_BOOST = 1.5
+FACET_SIZES = 40
+
+
+class _FacetCounts:
+    """Counts for the live filters; ``skip`` is the one filter this offer fails, if any."""
+
+    def __init__(self) -> None:
+        self.sources: dict[str, int] = {}
+        self.categories: dict[str, int] = {}
+        self.sizes: dict[str, int] = {}
+        self.colours: dict[str, int] = {}
+        self.genders = dict.fromkeys(GENDER_CHOICES, 0)
+        self.on_sale = 0
+        self.low: Decimal | None = None
+        self.high: Decimal | None = None
+
+    def add(self, row, skip, price, sizes, genders, unisex, deal) -> None:
+        if skip in (None, "source"):
+            self.sources[row["source_key"]] = self.sources.get(row["source_key"], 0) + 1
+        if skip in (None, "category") and row["category"]:
+            self.categories[row["category"]] = self.categories.get(row["category"], 0) + 1
+        if skip in (None, "size"):
+            for label in offer_size_labels(sizes):
+                self.sizes[label] = self.sizes.get(label, 0) + 1
+        if skip in (None, "colour"):
+            for name in basic_colours(row["colour_names"]):
+                self.colours[name] = self.colours.get(name, 0) + 1
+        if skip in (None, "gender"):
+            for choice in GENDER_CHOICES:
+                self.genders[choice] += made_for(choice, genders, unisex)
+        if skip in (None, "on_sale") and deal is not None:
+            self.on_sale += 1
+        if skip in (None, "price"):
+            self.low = price if self.low is None else min(self.low, price)
+            self.high = price if self.high is None else max(self.high, price)
+
+    def as_dict(self) -> dict[str, Any]:
+        def by_count(counts: dict[str, int]) -> list[tuple[str, int]]:
+            return sorted(counts.items(), key=lambda item: (-item[1], item[0]))
+
+        top_sizes = by_count(self.sizes)[:FACET_SIZES]
+        return {
+            "sources": [
+                {"value": key, "label": shop_name(key), "count": count}
+                for key, count in by_count(self.sources)
+            ],
+            "categories": [
+                {"value": key, "count": count} for key, count in by_count(self.categories)
+            ],
+            "sizes": [
+                {"value": label, "count": count}
+                for label, count in sorted(top_sizes, key=lambda item: size_order(item[0]))
+            ],
+            "genders": [{"value": key, "count": count} for key, count in self.genders.items()],
+            "colours": [{"value": key, "count": count} for key, count in by_count(self.colours)],
+            "on_sale": self.on_sale,
+            "price": None
+            if self.low is None
+            else {"min": _money(self.low), "max": _money(self.high)},
+        }
+
+
+def _money(value: Decimal) -> str:
+    return format(value.normalize(), "f")
 
 
 SORTS = {"price-asc", "price-desc", "recent", "relevance", "discount"}
@@ -336,7 +474,7 @@ def _encode_key(key: tuple) -> list:
     return [str(value) if isinstance(value, Decimal) else value for value in key]
 
 
-def _decode_key(sort: str, values: list) -> tuple:
+def _decode_key(sort: str, values: list, *, tiered: bool = False) -> tuple:
     types = {
         "recent": (float, int),
         "price-desc": (Decimal, int),
@@ -344,6 +482,8 @@ def _decode_key(sort: str, values: list) -> tuple:
         "discount": (int, Decimal, int),
         "price-asc": (Decimal, int),
     }[sort]
+    if tiered:
+        types = (int, *types)
     if not isinstance(values, list) or len(values) != len(types):
         raise ValueError("cursor key has the wrong shape")
     return tuple(kind(value) for kind, value in zip(types, values, strict=True))

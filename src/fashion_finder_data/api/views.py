@@ -178,15 +178,20 @@ def search(request):
         "colour": 80,
         "size": 40,
         "source": 40,
+        "min_price": 40,
+        "max_price": 40,
         "cursor": 500,
     }.items():
         if len(params.get(key, "")) > maximum:
             return _error(f"{key} is too long", 400)
     if params.get("on_sale", "") not in {"", "0", "1"}:
         return _error("on_sale must be 0 or 1", 400)
+    if params.get("gender", "") not in {"", "women", "men", "kids"}:
+        return _error("gender must be women, men or kids", 400)
     try:
         limit = int(params.get("limit", "20"))
-        max_price = Decimal(params["max_price"]) if "max_price" in params else None
+        max_price = Decimal(params["max_price"]) if params.get("max_price") else None
+        min_price = Decimal(params["min_price"]) if params.get("min_price") else None
         database, policy_path = _config()
         result = search_public_catalogue(
             database,
@@ -195,8 +200,10 @@ def search(request):
             category=params.get("category"),
             colour=params.get("colour"),
             size=params.get("size"),
+            min_price=min_price,
             max_price=max_price,
             source=params.get("source"),
+            gender=params.get("gender") or None,
             on_sale=params.get("on_sale") == "1",
             sort=params.get("sort", "price-asc"),
             limit=limit,

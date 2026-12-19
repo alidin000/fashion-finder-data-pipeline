@@ -39,6 +39,28 @@ TRANSLATIONS = {
     "shoe": ("cipo",),
     "bag": ("taska",),
     "blouse": ("bluz",),
+    "boot": ("csizma", "bakancs"),
+    "tshirt": ("polo",),  # "póló" is the Hungarian T-shirt; see _T_SHIRT
+    "tee": ("polo",),
+    "hoodie": ("kapucnis",),
+    "trainer": ("sportcipo", "edzocipo"),
+    "flipflop": ("papucs",),
+    # Sports. Checked against the catalogue on 2026-12-19: "stoplis" (studded) is in 110
+    # football boot descriptions; "futófelület" (outsole) is in 216 shoe descriptions,
+    # so running asks for the garment compounds, not any word starting "futó".
+    "football": ("foci", "futball", "stoplis"),
+    "soccer": ("foci", "futball", "stoplis"),
+    "running": ("futocipo", "futonadrag", "futopolo", "futoruha"),
+    "hiking": ("turacipo", "turabakancs", "turazas"),
+    "trekking": ("turacipo", "turabakancs"),
+    "tennis": ("tenisz",),
+    "yoga": ("joga",),
+    "training": ("edzo",),
+    "gym": ("edzo", "fitnesz"),
+    "fitness": ("fitnesz", "edzo"),
+    "basketball": ("kosarlabda",),
+    "ski": ("sikabat", "sinadrag", "sidzseki", "siruha", "sialso", "sisapka", "sikesztyu"),
+    "swimwear": ("furdoruha", "bikini"),
     # Colours.
     "black": ("fekete",),
     "white": ("feher",),
@@ -56,6 +78,11 @@ TRANSLATIONS = {
     "orange": ("narancs",),
     "cream": ("krem",),
     "burgundy": ("bordo",),
+}
+# Whole-word cues: football boot titles name their stud type, "Predator League FG".
+WHOLE_TRANSLATIONS = {
+    "football": ("fg", "ag", "sg", "tf"),
+    "soccer": ("fg", "ag", "sg", "tf"),
 }
 # Hungarian → English, for Hungarian queries against English titles (Zara /hu/en/)
 # and for text-to-photo search, whose model only understands English.
@@ -83,6 +110,12 @@ def _derived() -> dict[str, tuple[str, ...]]:
 
 
 DERIVED = _derived()
+# Every English word the tables know, singular and plural; never part of a Hungarian compound.
+_ENGLISH_WORDS = frozenset(
+    form
+    for english in {*TRANSLATIONS, *DERIVED, *REVERSE.values()}
+    for form in (english, english + "s", english + "es")
+)
 # Endings a short Hungarian word may carry and still count as that whole word.
 WHOLE_WORD_ENDINGS = frozenset(
     ("k", "t", "ok", "ek", "ak", "ot", "et", "at", "ja", "je", "ra", "re", "val", "vel", "ban")
@@ -100,6 +133,33 @@ FIELD_WEIGHTS = {
 _WORD = re.compile(r"\w+")
 # English possessive in a query ("women's coat"); left alone, the "s" would become a word.
 _POSSESSIVE = re.compile(r"(?<=\w)['’]s\b")
+# "T-shirt" splits into "t" and "shirt", and no title has the word "t".
+_T_SHIRT = re.compile(r"\bt[\s-]?shirts?\b", re.IGNORECASE)
+# English words that ask for nothing: "shoes for men" must not require the word "for".
+ENGLISH_FILLERS = frozenset(
+    [
+        "a",
+        "an",
+        "the",
+        "for",
+        "with",
+        "and",
+        "or",
+        "of",
+        "in",
+        "on",
+        "to",
+        "my",
+        "me",
+        "i",
+        "want",
+        "need",
+        "some",
+        "any",
+        "looking",
+        "please",
+    ]
+)
 
 # An option is (text, whole): `whole` options must equal a word (English plurals
 # allowed); the others may also start or end a word, which covers Hungarian
@@ -125,39 +185,79 @@ def _hungarian_stems(word: str) -> tuple[str, ...]:
     )
 
 
-def query_terms(query: str | None) -> list[Term]:
-    """Return, for each query word, the options that can satisfy it.
+def is_gender_word(word: str) -> bool:
+    """A folded word that says who an item is for: "men", "női", "gyerek"."""
+    lemma = lemma_of(word)
+    return word in ENGLISH_GENDERS or bool(lemma and SENSES[lemma].kind == "gender")
 
-    Who an item is for ("női", "men's") is never required: offers carry no gender field and
-    most shop titles leave it out, so "női kabát" would otherwise match nothing. Look search
-    still reads it as a ranking hint.
+
+def query_terms(query: str | None) -> list[Term]:
+    """Return, for each query word, the options that can satisfy it."""
+    return [term for _, term in query_words(query)]
+
+
+def query_words(query: str | None) -> list[tuple[str, Term]]:
+    """Each query word that must match, with the options that can satisfy it.
+
+    Who an item is for ("női", "men's") is never a required word: offers carry no gender
+    field and most shop titles leave it out, so "női kabát" would otherwise match nothing.
+    ``smart_query`` reads it as a filter that only drops items made for someone else.
+    English fillers ("shoes for men") are left out too.
+
+    Hungarian writes compounds as one word ("focicipő" for football shoes), so two
+    neighbouring words also accept their joined forms: "football shoes" finds "focicipő".
     """
-    terms = []
-    for word in _words(_POSSESSIVE.sub("", query or "")):
-        lemma = lemma_of(word)
-        if word in ENGLISH_GENDERS or (lemma and SENSES[lemma].kind == "gender"):
+    found = []
+    for word in _words(_POSSESSIVE.sub("", _T_SHIRT.sub("tshirt", query or ""))):
+        # A lone letter ("H&M" gives "h" and "m") is never a word a title has.
+        if len(word) < 2 or word in ENGLISH_FILLERS or is_gender_word(word):
             continue
-        # Short words such as "red" or "bag" must be whole words.
-        options: set[Option] = {(word, len(word) < 4)}
-        for stem in (word, word.removesuffix("es"), word.removesuffix("s")):
-            options.update((hungarian, False) for hungarian in TRANSLATIONS.get(stem, ()))
-            # Short derived words ("öv", belt) must be whole, or "bor" would hit "bordó".
-            options.update((hungarian, len(hungarian) < 5) for hungarian in DERIVED.get(stem, ()))
-        for stem in _hungarian_stems(word):
-            if stem in REVERSE:
-                options.add((REVERSE[stem], True))
-        # A Hungarian ending ("kabátot") also matches the dictionary form and its English.
-        lemma = lemma_of(word)
-        if lemma and SENSES[lemma].kind not in {"filler", "connector"}:
-            if lemma != word:
-                options.add((lemma, len(lemma) < 4))
-            english = SENSES[lemma].english
-            if english and " " not in english and "-" not in english:
-                options.add((english.removesuffix("'s"), True))
-            if lemma in REVERSE:
-                options.add((REVERSE[lemma], True))
-        terms.append(tuple(sorted(options)))
-    return terms
+        found.append((word, _options(word)))
+    joined = [set(term) for _, term in found]
+    for index in range(len(found) - 1):
+        compounds = {
+            (head + tail, False)
+            for head in _hungarian_forms(found[index][0], found[index][1])
+            for tail in _hungarian_forms(found[index + 1][0], found[index + 1][1])
+            if head not in tail and tail not in head
+        }
+        joined[index] |= compounds
+        joined[index + 1] |= compounds
+    return [(word, tuple(sorted(options))) for (word, _), options in zip(found, joined)]
+
+
+def _hungarian_forms(word: str, options: Term) -> set[str]:
+    """The Hungarian forms among a word's options, the only ones written as compounds."""
+    english = {word, word[:-1], word.removesuffix("es")} if word in _ENGLISH_WORDS else set()
+    english |= {text for text, _ in options if text in _ENGLISH_WORDS}
+    return {text for text, _ in options if len(text) >= 3 and text not in english}
+
+
+def _options(word: str) -> Term:
+    # Short words such as "red" or "bag" must be whole words.
+    options: set[Option] = {(word, len(word) < 4)}
+    # "boots" also matches a title's "boot"; "dress" keeps its double s.
+    if word.endswith("s") and not word.endswith("ss") and len(word) >= 5:
+        options.add((word[:-1], False))
+    for stem in (word, word.removesuffix("es"), word.removesuffix("s")):
+        options.update((hungarian, False) for hungarian in TRANSLATIONS.get(stem, ()))
+        options.update((cue, True) for cue in WHOLE_TRANSLATIONS.get(stem, ()))
+        # Short derived words ("öv", belt) must be whole, or "bor" would hit "bordó".
+        options.update((hungarian, len(hungarian) < 5) for hungarian in DERIVED.get(stem, ()))
+    for stem in _hungarian_stems(word):
+        if stem in REVERSE:
+            options.add((REVERSE[stem], True))
+    # A Hungarian ending ("kabátot") also matches the dictionary form and its English.
+    lemma = lemma_of(word)
+    if lemma and SENSES[lemma].kind not in {"filler", "connector"}:
+        if lemma != word:
+            options.add((lemma, len(lemma) < 4))
+        english = SENSES[lemma].english
+        if english and " " not in english and "-" not in english:
+            options.add((english.removesuffix("'s"), True))
+        if lemma in REVERSE:
+            options.add((REVERSE[lemma], True))
+    return tuple(sorted(options))
 
 
 def _quality(options: Term, words: tuple[str, ...]) -> float:
@@ -199,12 +299,3 @@ def english_query(text: str) -> str:
 def matches_colour(wanted: str, colours: list[str]) -> bool:
     terms = query_terms(wanted)
     return any(matches_terms(terms, colour) for colour in colours)
-
-
-def matches_size(wanted: str, sizes: list[str]) -> bool:
-    """``M`` matches a combined size such as ``M/L``."""
-    target = fold(wanted).strip()
-    return any(
-        target == fold(size).strip() or target in (part.strip() for part in fold(size).split("/"))
-        for size in sizes
-    )

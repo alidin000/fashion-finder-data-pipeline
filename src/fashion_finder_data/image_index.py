@@ -30,13 +30,13 @@ from .look_query import TRANSLATE_MODES, understand
 from .product_text import load_product_text
 from .public_catalogue import _public_offer, _safe_image_url, _visible
 from .query_understanding import COLOURS, understand_photo
+from .sizes import matches_size
 from .source_policy import SourcePolicy
 from .storage import Database, offer_rows
 from .taxonomy import fold
 from .text_match import (
     TRANSLATIONS,
     matches_colour,
-    matches_size,
     matches_terms,
     query_terms,
 )

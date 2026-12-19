@@ -16,10 +16,10 @@ from typing import Any
 
 from .look_query import LookQuery
 from .product_text import ProductText
+from .sizes import matches_size
 from .text_match import (
     Term,
     _words,
-    matches_size,
     matches_terms,
     query_terms,
     relevance,
