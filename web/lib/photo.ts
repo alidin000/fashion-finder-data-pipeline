@@ -73,6 +73,16 @@ export function understandingLabel(query: PhotoQuery | null): { text: string; un
   return { text: parts.join(" · "), unsure };
 }
 
+export type MatchType = "same_item" | "close_alternative" | "style_inspiration";
+
+const MATCH_LABELS: Record<MatchType, string> = { same_item: "Same item", close_alternative: "Close match", style_inspiration: "Similar style" };
+
+/** The card's match badge in plain words, for photo searches only: a word search says nothing about likeness. */
+export function matchLabel(searchType: "text" | "photo", matchType: string): string | null {
+  if (searchType !== "photo") return null;
+  return MATCH_LABELS[matchType as MatchType] ?? null;
+}
+
 /** "+2 colours" when the collapsed offers name other colours, otherwise "+2 more". */
 export function variantLabel(count: number, colours: string[] = []): string | null {
   if (!Number.isInteger(count) || count < 1) return null;

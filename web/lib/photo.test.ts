@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { categoryName, parsePhotoQuery, priceFreshness, understandingLabel, variantLabel } from "./photo.ts";
+import { categoryName, matchLabel, parsePhotoQuery, priceFreshness, understandingLabel, variantLabel } from "./photo.ts";
 
 const response = {
   crop_source: "auto",
@@ -56,4 +56,13 @@ test("says how fresh a price is and flags a missed 12-hour refresh", () => {
   assert.deepEqual(priceFreshness("2026-10-21T12:00:00Z", now), { text: "Price checked 3 days ago", stale: true });
   assert.equal(priceFreshness(undefined, now), null);
   assert.equal(priceFreshness("yesterday", now), null);
+});
+
+test("badges photo matches in plain words and leaves word-search cards unbadged", () => {
+  assert.equal(matchLabel("photo", "style_inspiration"), "Similar style");
+  assert.equal(matchLabel("photo", "close_alternative"), "Close match");
+  assert.equal(matchLabel("photo", "same_item"), "Same item");
+  // Every text result is sent as style_inspiration; a badge there would only be noise.
+  assert.equal(matchLabel("text", "style_inspiration"), null);
+  assert.equal(matchLabel("photo", "something_new"), null);
 });
