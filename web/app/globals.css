@@ -25,7 +25,7 @@
 *,*::before,*::after{box-sizing:border-box}
 html{scroll-behavior:smooth;-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:var(--space-900)}
 /* With results, focus and anchors also clear the results bar that sticks under the header. */
-html:has(.results-head){scroll-padding-top:calc(var(--space-800) + var(--space-700) + var(--space-200))}
+html:has(.results-section:not([hidden])){scroll-padding-top:calc(var(--space-800) + var(--space-700) + var(--space-200))}
 body{margin:0;min-height:100vh;min-height:100dvh;background:var(--cream);color:var(--ink);font:var(--body-3);-webkit-font-smoothing:antialiased}
 button,input,select{font:inherit;color:inherit}
 button{cursor:pointer}
