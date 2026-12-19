@@ -58,8 +58,9 @@ strong,b{font-weight:600}
 .site-header{position:sticky;top:var(--space-200);z-index:50;display:flex;justify-content:center;margin-top:var(--space-200);padding-inline:var(--space-200);pointer-events:none}
 .header-bar{display:flex;align-items:center;gap:var(--space-300);padding:var(--space-75) var(--space-200) var(--space-75) var(--space-75);border:1px solid var(--glass-line);border-radius:var(--rounded-2xl);background:var(--glass);-webkit-backdrop-filter:blur(16px) saturate(1.4);backdrop-filter:blur(16px) saturate(1.4);box-shadow:var(--shadow-float);pointer-events:auto}
 .brand{display:flex;align-items:center;gap:var(--space-100);border-radius:var(--rounded-lg);text-decoration:none}
-.brand-mark{display:flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:var(--rounded-lg);background:var(--ink);color:var(--on-ink);letter-spacing:var(--tracking-tight)}
-.brand-mark span{color:var(--coral)}
+/* The swing-tag mark (brand-mark.tsx); it tilts like a tag on a string when the brand link is hovered. */
+.brand-mark{display:block;flex:none;transform-origin:50% 22%;transition:transform var(--duration-layout) var(--ease)}
+@media(hover:hover) and (pointer:fine){.brand:hover .brand-mark{transform:rotate(-8deg)}}
 .brand-name{text-transform:uppercase;letter-spacing:var(--tracking-widest);white-space:nowrap}
 .market-label{color:var(--muted);text-transform:uppercase;letter-spacing:var(--tracking-widest);white-space:nowrap}
 
@@ -228,5 +229,5 @@ input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--coral-de
 @media(max-width:480px){.header-bar{gap:var(--space-200)}.brand-name,.market-label{letter-spacing:var(--tracking-wide)}.search-row{flex-direction:column}.filter-grid{grid-template-columns:minmax(0,1fr)}.photo-preview.has-photo{height:340px}.understood{padding:var(--space-100)}.offer-grid{grid-template-columns:minmax(0,1fr)}.offer-image{height:280px}.offer-info h3{min-height:0}}
 
 /* Reduced motion: movement becomes a plain opacity change, or nothing. */
-@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.reveal-pending{transform:none}.offer-card{animation-name:card-fade}.btn:active:not(:disabled),.chip-button:active:not(:disabled),.text-button:active:not(:disabled),.text-link:active,.offer-link:active{transform:none}.text-link:hover .icon{transform:none}.skip-link{transition:none}.skeleton .offer-image,.skeleton .skeleton-line{animation:none}.photo-preview.scanning::after{height:100%;animation:none;opacity:.6}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.brand-mark{transition:none}.brand:hover .brand-mark{transform:none}.reveal-pending{transform:none}.offer-card{animation-name:card-fade}.btn:active:not(:disabled),.chip-button:active:not(:disabled),.text-button:active:not(:disabled),.text-link:active,.offer-link:active{transform:none}.text-link:hover .icon{transform:none}.skip-link{transition:none}.skeleton .offer-image,.skeleton .skeleton-line{animation:none}.photo-preview.scanning::after{height:100%;animation:none;opacity:.6}}
 @keyframes card-fade{from{opacity:0}to{opacity:1}}
