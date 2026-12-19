@@ -470,8 +470,10 @@ export default function Home() {
     void runSearch("search", params);
   }
 
+  // A busy Search stays focusable (aria-disabled), so a second press is ignored here instead.
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy) return;
     runTextSearch({ ...currentSearch(), ...parseSearchInput(query, maxPrice) }, true);
   }
 
@@ -655,7 +657,9 @@ export default function Home() {
   const visibleItems = useMemo(() => (shown === null ? items : items.slice(0, shown)), [items, shown]);
   const resultCount = `${visibleItems.length} ${visibleItems.length === 1 ? "offer" : "offers"} shown`;
   const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
-  const textBusy = busy && status === "loading" && !photoBusy;
+  // Load more keeps the cards on screen; a new search empties them first.
+  const textBusy = busy && status === "loading" && !photoBusy && items.length === 0;
+  const loadingMore = busy && status === "loading" && items.length > 0;
   // A visible way down to the results beside the control that started the search: on a phone they
   // sit a long scroll below it. Photo results set `shown`; text results leave it null.
   const textOutcome = shown !== null ? null : status === "error" ? "Search failed: see why" : status === "ready" ? (items.length ? `See ${plural(items.length, "offer", "offers")}` : "No offers found: see what to try") : null;
@@ -690,7 +694,7 @@ export default function Home() {
             <div className="search-layout">
               <form className="search-panel" onSubmit={submit}>
                 <label className="field-label title-4" htmlFor="query">What are you looking for?</label>
-                <div className="search-row"><input id="query" className="field body-3" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="e.g. black jacket under 15 000 Ft" /><button className="btn btn-primary button-md" type="submit" disabled={busy} aria-busy={textBusy}>{textBusy ? "Searching…" : <>Search<Icon name="arrow-right" /></>}</button></div>
+                <div className="search-row"><input id="query" className="field body-3" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="e.g. black jacket under 15 000 Ft" /><button className="btn btn-primary button-md" type="submit" aria-disabled={busy || undefined} aria-busy={textBusy || undefined}>{textBusy ? "Searching…" : <>Search<Icon name="arrow-right" /></>}</button></div>
                 {textOutcome && <a className="jump-link button-sm" href="#results">{textOutcome}<Icon name="arrow-down" size={16} /></a>}
                 <p className="field-hint caption-2">English or Hungarian both work. A budget in your words, like <span lang="hu">“10 000 Ft alatt”</span>, fills the price field.</p>
                 {lookCapability && <label className="look-toggle body-5"><input type="checkbox" checked={matchByLook} onChange={(event) => setMatchByLook(event.target.checked)} /> Match by look: rank product photos by your description</label>}
@@ -727,7 +731,7 @@ export default function Home() {
                   {cropOverlay && <div className="crop-box" style={{ left: cropOverlay.left, top: cropOverlay.top, width: cropOverlay.width, height: cropOverlay.height }} tabIndex={cropMode && crop ? 0 : undefined} role={cropMode && crop ? "group" : undefined} aria-label={cropMode ? cropLabel : undefined} aria-describedby={cropMode && crop ? "crop-hint" : undefined} onKeyDown={cropMode ? nudgeCrop : undefined} />}
                 </div>
                 {preview && <p className="photo-hint caption-5" id="crop-hint">{cropMode ? "Drag across the garment or pick a preset. Arrow keys move the box; Shift+arrows resize it." : crop ? "Only the boxed area is compared." : autoBox ? "We compared the boxed garment. Use Crop to choose another area." : "We look for the main garment. Use Crop to choose it yourself."}</p>}
-                {photo && <button className="photo-search btn btn-secondary button-md" type="button" disabled={busy} onClick={() => void searchPhoto()}>{photoBusy ? "Looking…" : <>Find similar styles<Icon name="arrow-right" /></>}</button>}
+                {photo && <button className="photo-search btn btn-secondary button-md" type="button" aria-disabled={busy || undefined} aria-busy={photoBusy || undefined} onClick={() => { if (!busy) void searchPhoto(); }}>{photoBusy ? "Looking…" : <>Find similar styles<Icon name="arrow-right" /></>}</button>}
                 {photoMessage && <p className="photo-message body-5">{photoMessage}</p>}
                 {photoOutcome && <a className="jump-link button-sm" href="#results">{photoOutcome}<Icon name="arrow-down" size={16} /></a>}
                 {sawSomething && !photoBusy && (
@@ -773,7 +777,7 @@ export default function Home() {
             {status === "error" && <div className="empty-state error-state" role="alert"><span className="empty-icon" aria-hidden="true"><Icon name="warning-circle" size={24} /></span><h3 className="heading-6">Search failed</h3><p className="body-6">{error}</p><button className="btn btn-secondary button-md" type="button" disabled={busy} onClick={() => retryRequest.current?.()}>Try the search again<Icon name="magnifying-glass" /></button></div>}
             {status === "ready" && items.length === 0 && <div className="empty-state"><span className="empty-icon" aria-hidden="true"><Icon name="magnifying-glass" size={24} /></span><h3 className="heading-6">{emptyTitle}</h3><p className="body-6">{shown !== null ? "No permitted offer looks close enough. Try a wider budget, fewer filters, or crop the garment." : demoMode ? "Try a wider budget or another category." : "Try a wider budget or category. Only approved, recently checked offers appear here."}</p>{filtersUsed && <button className="btn btn-secondary button-md" type="button" disabled={busy} onClick={clearFilters}>Clear filters and search again</button>}</div>}
             {visibleItems.length > 0 && <OfferGrid items={visibleItems} firstNew={firstNew} onOpen={openOffer} now={resultsAt} />}
-            {status === "ready" && nextCursor && <button className="load-more btn btn-secondary button-md" type="button" disabled={busy} onClick={loadMore}>Load more finds<Icon name="arrow-down" /></button>}
+            {nextCursor && items.length > 0 && shown === null && (status === "ready" || loadingMore) && <button className="load-more btn btn-secondary button-md" type="button" aria-disabled={busy || undefined} aria-busy={loadingMore || undefined} onClick={() => { if (!busy) loadMore(); }}>{loadingMore ? "Loading more finds…" : <>Load more finds<Icon name="arrow-down" /></>}</button>}
             {status === "ready" && shown !== null && shown < items.length && <button className="load-more btn btn-secondary button-md" type="button" onClick={() => { setFirstNew(shown); setShown(items.length); }}>Show {items.length - shown} more similar styles<Icon name="arrow-down" /></button>}
           </section>
         </div>

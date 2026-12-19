@@ -1,6 +1,8 @@
 /* Design tokens. Every size, space, radius and curve below resolves to one of these. */
 /* Colour: the ink and coral brand, with greys and borders darkened where WCAG AA needs it. */
 :root{--ink:#152840;--ink-soft:#405163;--muted:#586776;--coral:#ef765f;--coral-hover:#ec6c54;--coral-deep:#a85343;--coral-tint:#fdeee9;--cream:#f8f6f1;--surface:#fff;--surface-muted:#eef0ec;--line:#e2e6e3;--field-border:#87939f;--green:#274c43;--green-soft:#5f7066;--mint:#e9f0eb;--mint-line:#6b8a7b;--mint-card:#cfdcd3;--amber-bg:#fff5e7;--amber-line:#dfb783;--amber-ink:#76512a;--error:#9a3d2b;--error-bg:#fdf1ee;--error-line:#e4a6a0;--focus:var(--coral-deep);--on-ink:#fff;--glass:rgba(255,255,255,.72);--glass-line:rgba(21,40,64,.08);--plate:rgba(255,255,255,.92);--mint-hover:#f4f8f5;--mint-photo:#dfe7e1;--green-hover:#1e3c35;--scrim:rgba(20,32,28,.35);--coral-wash:rgba(239,118,95,.08);--green-wash:rgba(39,76,67,.12);--scan:rgba(255,255,255,.5);--art-bg:#e8e9e0;--art-card:#fbf9f3;--art-label:#5c6b68;--art-coat:#d9b59f;--art-coat-shape:#846653;--art-coat-seam:#e3c5b3;--art-shirt:#9cabb1;--art-shirt-shape:#e8eee9;--art-jeans:#c9d3dc;--art-jeans-shape:#4a6283;--shadow-card:0 1px 2px rgba(21,40,64,.05),0 12px 32px rgba(21,40,64,.06);--shadow-float:0 8px 24px rgba(21,40,64,.08);--drop-art:drop-shadow(0 12px 16px rgba(37,61,65,.16))}
+/* Touch: the smallest box a finger has to hit (WCAG 2.5.5). */
+:root{--touch-target:44px}
 /* Spacing: the only values used for padding, margin and gap. */
 :root{--space-0:0;--space-25:2px;--space-50:4px;--space-75:8px;--space-100:12px;--space-200:16px;--space-300:24px;--space-400:32px;--space-500:40px;--space-600:48px;--space-700:64px;--space-800:80px;--space-900:96px}
 /* Corner radius: Tailwind's scale. Nested shapes use outer radius minus the gap when the gap is under 32px. */
@@ -22,7 +24,7 @@
 /* Base */
 *,*::before,*::after{box-sizing:border-box}
 html{scroll-behavior:smooth;-webkit-text-size-adjust:100%;text-size-adjust:100%}
-body{margin:0;min-height:100vh;background:var(--cream);color:var(--ink);font:var(--body-3);-webkit-font-smoothing:antialiased}
+body{margin:0;min-height:100vh;min-height:100dvh;background:var(--cream);color:var(--ink);font:var(--body-3);-webkit-font-smoothing:antialiased}
 button,input,select{font:inherit;color:inherit}
 button{cursor:pointer}
 a{color:inherit}
@@ -42,17 +44,20 @@ strong,b{font-weight:600}
 
 /* Buttons: hover shifts colour, press scales down, focus shows the ring. */
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--space-75);padding:var(--space-75) var(--space-100);border:1px solid transparent;border-radius:var(--rounded-lg);text-decoration:none;white-space:nowrap;cursor:pointer;transition:background-color var(--duration-color) var(--ease),border-color var(--duration-color) var(--ease),color var(--duration-color) var(--ease),transform var(--duration-color) var(--ease)}
-.btn:active:not(:disabled){transform:scale(.98)}
-.btn:disabled{opacity:.6;cursor:wait}
+.btn{min-height:var(--touch-target)}
+.btn:active:not(:disabled,[aria-disabled=true]){transform:scale(.98)}
+/* Disabled cannot be used; busy is working on the last press and says so in its label. */
+.btn:disabled,.btn[aria-disabled=true]{opacity:.6;cursor:not-allowed}
+.btn[aria-busy=true]{opacity:1;cursor:progress}
 .btn-primary{background:var(--coral);color:var(--ink)}
-.btn-primary:hover:not(:disabled){background:var(--coral-hover)}
+.btn-primary:hover:not(:disabled,[aria-disabled=true]){background:var(--coral-hover)}
 .btn-secondary{background:var(--surface);border-color:var(--field-border);color:var(--ink)}
-.btn-secondary:hover:not(:disabled){background:var(--surface-muted);border-color:var(--ink-soft)}
-.btn-sm{padding:var(--space-50) var(--space-100);gap:var(--space-50)}
+.btn-secondary:hover:not(:disabled,[aria-disabled=true]){background:var(--surface-muted);border-color:var(--ink-soft)}
+.btn-sm{min-height:0;padding:var(--space-50) var(--space-100);gap:var(--space-50)}
 .text-button{padding:var(--space-50) var(--space-25);border:0;border-radius:var(--rounded);background:none;color:var(--green);text-decoration:underline;text-underline-offset:var(--space-50);cursor:pointer;transition:color var(--duration-color) var(--ease),transform var(--duration-color) var(--ease)}
 .text-button:hover:not(:disabled){color:var(--ink)}
 .text-button:active:not(:disabled){transform:translateY(1px)}
-.text-button:disabled{opacity:.6;cursor:wait}
+.text-button:disabled{opacity:.6;cursor:not-allowed}
 
 /* Floating header: a compact translucent bar, centred and sized to its content. */
 .site-header{position:sticky;top:var(--space-200);z-index:50;display:flex;justify-content:center;margin-top:var(--space-200);padding-inline:var(--space-200);pointer-events:none}
@@ -113,7 +118,7 @@ strong,b{font-weight:600}
 .field-label{display:block;color:var(--ink)}
 .search-row{display:flex;gap:var(--space-75);margin-top:var(--space-75)}
 .search-row .field{flex:1}
-.field{width:100%;min-width:0;padding:var(--space-75) var(--space-100);border:1px solid var(--field-border);border-radius:var(--rounded-lg);background:var(--surface);color:var(--ink);transition:border-color var(--duration-color) var(--ease)}
+.field{width:100%;min-width:0;min-height:var(--touch-target);padding:var(--space-75) var(--space-100);border:1px solid var(--field-border);border-radius:var(--rounded-lg);background:var(--surface);color:var(--ink);transition:border-color var(--duration-color) var(--ease)}
 .field:hover{border-color:var(--ink-soft)}
 .field::placeholder{color:var(--muted);opacity:1}
 /* Caret: Phosphor "caret-down", regular weight (MIT). */
@@ -136,7 +141,7 @@ input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--coral-de
 .photo-intro{margin:var(--space-75) 0 var(--space-300);color:var(--green-soft)}
 .photo-panel input[type=file]{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
 .photo-panel .btn-secondary{border-color:var(--mint-line);color:var(--green)}
-.photo-panel .btn-secondary:hover:not(:disabled){background:var(--mint-hover);border-color:var(--green)}
+.photo-panel .btn-secondary:hover:not(:disabled,[aria-disabled=true]){background:var(--mint-hover);border-color:var(--green)}
 .photo-panel:has(#photo:focus-visible) .upload-button{outline:2px solid var(--focus);outline-offset:2px}
 .photo-preview{position:relative;display:grid;place-items:center;width:100%;height:120px;margin-top:var(--space-200);overflow:hidden;border:1px dashed var(--mint-line);border-radius:var(--rounded-2xl);color:var(--green-soft);text-align:center}
 .preview-empty{display:flex;flex-direction:column;align-items:center;gap:var(--space-75)}
@@ -167,7 +172,7 @@ input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--coral-de
 .chip-button{display:inline-flex;align-items:center;gap:var(--space-50);min-height:32px;padding:var(--space-50) var(--space-100);border:1px solid var(--mint-line);border-radius:var(--rounded-full);background:var(--mint-hover);color:var(--green);cursor:pointer;transition:background-color var(--duration-color) var(--ease),border-color var(--duration-color) var(--ease),color var(--duration-color) var(--ease),transform var(--duration-color) var(--ease)}
 .chip-button:hover:not(:disabled),.chip-button:focus-visible{background:var(--green);border-color:var(--green);color:var(--on-ink)}
 .chip-button:active:not(:disabled){transform:scale(.98)}
-.chip-button:disabled{opacity:.6;cursor:wait}
+.chip-button:disabled{opacity:.6;cursor:not-allowed}
 
 /* Results */
 .results-section{min-height:300px;padding-bottom:var(--space-800);scroll-margin-top:var(--space-900)}
@@ -233,6 +238,12 @@ input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--coral-de
 .reveal-pending{opacity:0;transform:translateY(var(--space-400));transition:opacity var(--duration-reveal) var(--ease),transform var(--duration-reveal) var(--ease)}
 .reveal-pending.is-revealed{opacity:1;transform:none}
 @media print{.reveal-pending{opacity:1;transform:none}}
+
+/* Numbers that sit in columns or change in place keep one width per digit. */
+.offer-bottom strong,.results-count,.offer-meta,input[type=number]{font-variant-numeric:tabular-nums}
+
+/* Touch screens: every small control grows to the touch target, with the 8px gaps already set. */
+@media(pointer:coarse){.btn-sm,.chip-button,.text-button,.offer-link,.text-link,.jump-link{min-height:var(--touch-target)}.chip-button,.text-button{min-width:var(--touch-target)}.text-button,.jump-link{display:inline-flex;align-items:center}}
 
 /* Layout breakpoints */
 @media(max-width:1000px){.site-shell{padding-inline:var(--space-400)}.hero{grid-template-columns:minmax(0,1fr)}.hero-art{display:none}.filter-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
