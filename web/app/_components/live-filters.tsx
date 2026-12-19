@@ -184,7 +184,7 @@ export function LiveFilters({ state, facets, kind, demoMode, shops, shopName, co
               <div className="chip-set">
                 {sizeChips.shown.map((size) => {
                   const pressed = state.size.trim() === size.value;
-                  return <button key={size.value} type="button" className="filter-chip button-sm" aria-pressed={pressed} title={`${money.format(size.count)} ${size.count === 1 ? "offer lists" : "offers list"} this size`} onClick={() => change({ size: pressed ? "" : size.value })}>{size.label}<Count value={size.count} unit={size.count === 1 ? "offer lists it" : "offers list it"} /></button>;
+                  return <button key={size.value} type="button" className="filter-chip button-sm" aria-pressed={pressed} title={size.count > 0 ? `${money.format(size.count)} ${size.count === 1 ? "offer lists" : "offers list"} this size` : "No offer here lists this size; shops that list no sizes are shown"} onClick={() => change({ size: pressed ? "" : size.value })}>{size.label}{size.count > 0 && <Count value={size.count} unit={size.count === 1 ? "offer lists it" : "offers list it"} />}</button>;
                 })}
                 {sizeList.hidden > 0 && <button type="button" className="text-button button-sm" aria-expanded={moreSizes} onClick={() => setMoreSizes((open) => !open)}>{moreSizes ? "Fewer sizes" : `More sizes (${sizeList.hidden})`}</button>}
               </div>
