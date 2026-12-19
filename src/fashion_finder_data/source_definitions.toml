@@ -503,6 +503,7 @@ host = "snipes.com"
 hosts = ["www.snipes.com"]
 status = "auto"
 market_paths = ["/hu-hu/"]
+notes = "/hu-hu/ answered 404 on 2026-12-19; no Hungarian shop path known."
 
 [sources.decathlon]
 name = "Decathlon"
@@ -845,6 +846,7 @@ host = "abodi.hu"
 hosts = ["www.abodi.hu"]
 status = "auto"
 market_paths = ["/"]
+notes = "2026-12-19: abodi.hu is three history articles, not a shop."
 
 [sources.jesuisbelle]
 name = "Je Suis Belle"
