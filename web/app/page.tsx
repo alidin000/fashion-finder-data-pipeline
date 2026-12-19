@@ -2,7 +2,7 @@
 
 /* eslint-disable @next/next/no-img-element -- Do not proxy retailer images; previews are local blob URLs. */
 
-import { CSSProperties, FormEvent, KeyboardEvent as ReactKeyboardEvent, memo, PointerEvent as ReactPointerEvent, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { CSSProperties, FormEvent, KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, memo, PointerEvent as ReactPointerEvent, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { EXAMPLE_SEARCHES, exampleSearch } from "./_components/example-searches";
 import { Icon } from "./_components/icons";
 import { SiteFooter } from "./_components/site-footer";
@@ -12,6 +12,7 @@ import { Box, boxFromPoints, containedRect, CROP_PRESETS, fitSide, imagePoint, k
 import { Alternative, categoryName, MatchType, matchLabel, parsePhotoQuery, PhotoQuery, priceFreshness, understandingLabel, variantLabel } from "../lib/photo";
 import { lookReading, LookReading, parseInterpretation } from "../lib/look";
 import { parseSearchInput } from "../lib/query";
+import { filterSummary, resultsHeading } from "../lib/results";
 import { CATEGORIES, EMPTY_SEARCH, isSort, SearchState, searchFromUrl, searchToUrl, Sort } from "../lib/search-url";
 
 type Offer = {
@@ -185,6 +186,9 @@ export default function Home() {
   // The photo search opens from the camera button beside Search; the filters fold away on phones.
   const [photoOpen, setPhotoOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  // Which kind of search the results area shows, and a counter that asks for the jump to it.
+  const [searchKind, setSearchKind] = useState<SearchType>("text");
+  const [jumpRequest, setJumpRequest] = useState(0);
   const [cropMode, setCropMode] = useState(false);
   const [crop, setCrop] = useState<Box | null>(null);
   const [draftCrop, setDraftCrop] = useState<Box | null>(null);
@@ -264,6 +268,19 @@ export default function Home() {
     }
     return () => observer.disconnect();
   }, []);
+
+  // A search the shopper starts takes them to its results: the results bar scrolls to where it
+  // sticks under the header, without motion if asked, and focus moves to its heading.
+  useEffect(() => {
+    if (!jumpRequest) return;
+    const section = document.getElementById("results");
+    const bar = section?.querySelector<HTMLElement>(".results-head");
+    if (!section || !bar) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const top = section.getBoundingClientRect().top + window.scrollY - (parseFloat(getComputedStyle(bar).top) || 0);
+    window.scrollTo({ top: Math.max(0, top), behavior: reduce ? "instant" : "smooth" });
+    resultsTitle.current?.focus({ preventScroll: true });
+  }, [jumpRequest]);
 
   // On a phone the photo panel opens below the form: bring it on screen, without motion if asked.
   useEffect(() => {
@@ -430,6 +447,8 @@ export default function Home() {
     if (record && address !== window.location.search) window.history.pushState(null, "", `${address}#results`);
     appliedSearch.current = window.location.search;
     setSearched(chosen);
+    setSearchKind("text");
+    if (record) setJumpRequest((count) => count + 1);
     const params = filterParams(chosen);
     params.set("limit", "20");
     if (chosen.look && lookCapability) {
@@ -482,8 +501,10 @@ export default function Home() {
     if (window.location.search === appliedSearch.current) return;
     appliedSearch.current = window.location.search;
     const chosen = searchFromUrl(window.location.search);
-    if (chosen) runTextSearch(chosen, false);
-    else if (!first) showStart();
+    if (chosen) {
+      runTextSearch(chosen, false);
+      if (first && window.location.hash === "#results") setJumpRequest((count) => count + 1);
+    } else if (!first) showStart();
   });
 
   useEffect(() => {
@@ -530,6 +551,8 @@ export default function Home() {
     }
     lastPhotoSearch.current = { box, manual };
     setSearched(chosen);
+    setSearchKind("photo");
+    setJumpRequest((count) => count + 1);
     const { signal, stale } = begin();
     setPhotoBusy(true);
     // What the last search saw no longer describes this one, even if this one fails.
@@ -607,6 +630,22 @@ export default function Home() {
     void searchPhoto(lastPhotoSearch.current.box, lastPhotoSearch.current.manual, cleared);
   }
 
+  // From the results bar back to the form, with focus where this kind of search is changed.
+  function changeSearch() {
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.scrollTo({ top: 0, behavior: reduce ? "instant" : "smooth" });
+    if (searchKind === "photo") {
+      setPhotoOpen(true);
+      requestAnimationFrame(() => document.getElementById("photo")?.focus({ preventScroll: true }));
+    } else document.getElementById("query")?.focus({ preventScroll: true });
+  }
+
+  // The "See N offers" links beside the controls jump the same way as a new search.
+  function jumpToResults(event: ReactMouseEvent<HTMLAnchorElement>) {
+    event.preventDefault();
+    setJumpRequest((count) => count + 1);
+  }
+
   function searchAlternative(alternative: Alternative) {
     chooseCrop(alternative.crop);
     setCropMode(false);
@@ -638,8 +677,12 @@ export default function Home() {
   const photoOutcome = shown !== null && status === "ready" && visibleItems.length ? `See ${plural(visibleItems.length, "match", "matches")}` : null;
   const activeFilters = [category, colour.trim(), size.trim(), maxPrice, source].filter(Boolean).length;
   const filtersUsed = Boolean(searched && (searched.category || searched.colour.trim() || searched.size.trim() || searched.maxPrice || searched.source));
-  const emptyTitle = demoMode ? "No sample items found." : "No current offers found.";
+  const heading = resultsHeading(searchKind, searched?.query ?? "");
+  const filtersText = searched ? filterSummary(searched, sourceName) : "";
   const reading = understandingLabel(photoQuery);
+  const readText = searchKind === "photo" && reading ? `We searched for ${reading.text}${reading.unsure ? " (not sure)" : ""}` : "";
+  const summary = [readText, filtersText].filter(Boolean).join(" · ");
+  const emptyTitle = demoMode ? "No sample items found." : "No current offers found.";
   const sawSomething = photoQuery && (reading || photoQuery.cropSource !== "none" || photoQuery.alternatives.length > 0);
   // One always-mounted live region; screen readers announce changes to its text.
   const understoodText = reading ? ` We searched for ${reading.text}${reading.unsure ? ", but we are not sure" : ""}.` : "";
@@ -667,7 +710,7 @@ export default function Home() {
                   <button className="btn btn-primary button-md" type="submit" aria-disabled={busy || undefined} aria-busy={textBusy || undefined}>{textBusy ? "Searching…" : <>Search<Icon name="arrow-right" /></>}</button>
                   <button className="photo-toggle btn btn-secondary button-md" type="button" aria-expanded={photoOpen} aria-controls="photo-panel" onClick={() => setPhotoOpen((open) => !open)}><Icon name="camera" />Photo<span className="visually-hidden"> search</span></button>
                 </div>
-                {textOutcome && <a className="jump-link button-sm" href="#results">{textOutcome}<Icon name="arrow-down" size={16} /></a>}
+                {textOutcome && <a className="jump-link button-sm" href="#results" onClick={jumpToResults}>{textOutcome}<Icon name="arrow-down" size={16} /></a>}
                 <p className="field-hint caption-2">English or Hungarian. A budget like <span lang="hu">“10 000 Ft alatt”</span> sets the price limit.</p>
                 {lookCapability && <label className="look-toggle body-5"><input type="checkbox" checked={matchByLook} onChange={(event) => setMatchByLook(event.target.checked)} /> Search by look: find clothes whose photos fit your words</label>}
                 <button className="filters-toggle btn btn-secondary btn-sm button-sm" type="button" aria-expanded={filtersOpen} aria-controls="filters" onClick={() => setFiltersOpen((open) => !open)}>Filters and sort{activeFilters > 0 && <span className="filter-count caption-3">{activeFilters}<span className="visually-hidden"> set</span></span>}</button>
@@ -705,7 +748,7 @@ export default function Home() {
                 {preview && <p className="photo-hint caption-5" id="crop-hint">{cropMode ? "Drag across the garment or pick a preset. Arrow keys move the box; Shift+arrows resize it." : crop ? "Only the boxed area is compared." : autoBox ? "We compared the boxed garment. Use Crop to choose another area." : "We look for the main garment. Use Crop to choose it yourself."}</p>}
                 {photo && <button className="photo-search btn btn-secondary button-md" type="button" aria-disabled={busy || undefined} aria-busy={photoBusy || undefined} onClick={() => { if (!busy) void searchPhoto(); }}>{photoBusy ? "Looking…" : <>Find similar styles<Icon name="arrow-right" /></>}</button>}
                 {photoMessage && <p className="photo-message body-5">{photoMessage}</p>}
-                {photoOutcome && <a className="jump-link button-sm" href="#results">{photoOutcome}<Icon name="arrow-down" size={16} /></a>}
+                {photoOutcome && <a className="jump-link button-sm" href="#results" onClick={jumpToResults}>{photoOutcome}<Icon name="arrow-down" size={16} /></a>}
                 {sawSomething && !photoBusy && (
                   <div className="understood" role="group" aria-label="What the photo search saw">
                     <div className="understood-row">
@@ -731,7 +774,14 @@ export default function Home() {
           </section>
 
           <section className="results-section" id="results" aria-labelledby="results-title" aria-busy={status === "loading"} hidden={status === "idle" && items.length === 0}>
-            <div className="section-heading"><h2 id="results-title" ref={resultsTitle} tabIndex={-1} className="heading-5 md:heading-3">Your finds</h2><span className="results-count caption-4">{status === "ready" ? resultCount : "Searching…"}</span></div>
+            <div className="results-head">
+              <h2 id="results-title" ref={resultsTitle} tabIndex={-1} className="heading-6 md:heading-5">{heading.lead && <span className="results-lead">{heading.lead} </span>}{heading.subject}</h2>
+              <button className="btn btn-secondary btn-sm button-sm" type="button" onClick={changeSearch}><Icon name="magnifying-glass" size={16} />Change search</button>
+            </div>
+            <div className="results-meta">
+              {summary && <p className="results-summary caption-2">{summary}</p>}
+              <span className="results-count caption-4">{status === "ready" ? resultCount : "Searching…"}</span>
+            </div>
             {look && status === "ready" && (
               <div className="interpreted body-6" role="group" aria-label="How we read your search">
                 <p>Searching for: <strong>{look.searchingFor}</strong>{look.from && <> (from &apos;<span lang="hu">{look.from}</span>&apos;)</>}</p>
