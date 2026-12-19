@@ -135,7 +135,11 @@ stored in this repository.
    - a budget (`fekete kabát 30000 Ft alatt`, `under 15 000 Ft`) sets the price limit
      (read by the page, `web/lib/query.ts`);
    - sport words add their cues: `men's football shoes` also finds boots sold as
-     *stoplis* or with stud types such as FG, AG or TF.
+     *stoplis* or with stud types such as FG, AG or TF;
+   - a kind of item (`shoes`, `kabát`) keeps out offers whose title names another
+     kind, so `football shoes` no longer lists the football shop's balls, shin guards
+     and goalkeeper gloves, and `shoes` no longer lists shoe polish. Close kinds count
+     as one: coat and jacket, shirt and top, trousers and jeans.
 
    When no offer has every word, the search drops the words that match nothing, then
    the most common one, and says which it left out. It never drops them all.
@@ -145,8 +149,12 @@ stored in this repository.
    how many offers it would leave. Offers that list your size come first; offers from
    shops that list no sizes follow them instead of disappearing. **For** works the same
    way: offers marked for that person (or unisex) come first, then those whose title
-   names nobody, and its counts are the marked offers. Typing a new search starts
-   with no filters.
+   names nobody, and its counts are the marked offers. Under **Best match** the
+   closest match comes first and For and Size only break ties, so a sneaker marked
+   for men never jumps above football boots that match the words better. Typing a new
+   search starts with no filters. A product that a shop lists as one page per size
+   (New Balance, About You) is one card with all its sizes; with a size chosen, its
+   link opens that size.
 3. **Open Deals** to see what is on sale, biggest discount first. An offer counts as
    on sale when the shop shows a crossed-out regular price, or when our own price
    history saw it drop in the last 30 days below every price of the 30 days before
@@ -277,7 +285,8 @@ flowchart LR
 ```
 
 An optional pinned offline translator (opus-mt-hu-en) handles words the dictionary
-does not know. Colour, category and gender boost results; price and size filter them.
+does not know. Colour, category and gender boost results; price filters them. A size
+rules out only offers whose size list lacks it, as in word search.
 
 ### Measured results
 
@@ -673,8 +682,8 @@ item is for and a size out of the words, adds English sport and clothing words
 (`football`, `hoodie`, `trainers`) to the Hungarian ones, and drops words that match
 nothing; see [What a shopper can do](#what-a-shopper-can-do).
 
-Search pages use a keyset cursor: **Load more** continues after the last result
-shown, even if that item has since sold out or changed price.
+Search pages use a keyset cursor: scrolling to the end loads the page after the last
+result shown, even if that item has since sold out or changed price.
 
 Search returns JSONL with source links, prices, category, image URLs, and last-seen time. The default currency is HUF; use `--currency` for another stored currency. Budget comparisons and price sorting use exact decimal values within one currency. Results reflect the last collection, so unknown stock remains `unknown`.
 

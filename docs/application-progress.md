@@ -13,7 +13,10 @@
 - **Search:** the words are read for who an item is for, a size and sport cues; words
   that match nothing are dropped and named. Results have a live filter toolbar with
   counts (For, Size, Shop, Category, Colour, price range, On sale only, Sort), a
-  bottom sheet on phones, and size tiers that keep shops without size lists.
+  bottom sheet on phones, and size tiers that keep shops without size lists. A kind
+  of item in the words keeps out titles that name another kind (no balls or shoe
+  polish for "shoes"), Best match ranks the closer match first, size pages of one
+  product show as one card, and photo search keeps shops without size lists too.
 - **Deals:** a Deals tab and deal badges, from the shop's crossed-out price or our own
   30-day price history. Stale prices on screen are re-checked live (after 6 hours).
 - **Look:** the shopper page was redrawn as a calm shop layout: a plain header with
