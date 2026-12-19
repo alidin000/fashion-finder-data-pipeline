@@ -440,7 +440,7 @@ host = "zalando.hu"
 hosts = ["zalando.hu", "www.zalando.hu"]
 status = "auto"
 market_paths = ["/"]
-notes = "Did not answer the 2026-12-19 probe."
+notes = "Akamai Bot Manager: our user agent with its contact URL gets no answer or 403 (2026-12-19)."
 
 [sources.fashiondays]
 name = "Fashion Days"
@@ -545,6 +545,10 @@ host = "deichmann.com"
 hosts = ["www.deichmann.com"]
 status = "auto"
 market_paths = ["/hu-hu/"]
+# The shared sitemap.xml lists 21 countries first; this is Hungary's own index
+# (linked from https://www.deichmann.com/sitemap.xml, 14,796 products on 2026-12-19).
+sitemaps = ["https://www.deichmann.com/hu-hu/hu-hu-sitemap-index.xml"]
+sitemap_follow = 'sitemap_products'
 
 [sources.ccc]
 name = "CCC"

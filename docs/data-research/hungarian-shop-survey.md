@@ -44,6 +44,28 @@ carried a `tdm-reservation` header.
 - SHEIN: its terms ban "robots, spiders or other automated devices" (Swiss/German
   terms, translated; EU text not confirmed); no `/hu/` sitemap.
 
+## Re-check on 2026-12-19
+
+About 22:20–22:45 UTC, one request per shop from the local development network,
+with the collector's user agent. Offer counts are from the live `/api/v1/shops`.
+
+| Shop | Live offers | What answered | Result |
+|---|---|---|---|
+| ABOUT YOU, CCC | 522, 2,528 | Cloudflare, 200 | collected already |
+| Sports Direct | 184 | 200 earlier the same day | collected already |
+| Deichmann | 19 | Cloudflare, 200, Product JSON-LD | the shared sitemap lists 21 countries before Hungary; now reads `/hu-hu/hu-hu-sitemap-index.xml` (14,796 products) |
+| Footshop | 3 | Cloudflare, 200 | 10 of 10 sampled products collected with the browser; 21,292 products in its sitemap |
+| Zalando | 0 | Akamai Bot Manager (`_abck`, `bm_sz`) | the bare token `FashionFinderBot/0.1` got 200; the full user agent with its contact URL got 403 or no answer |
+| Stradivarius, Mango, Bershka, Zara, Pull&Bear, H&M | 0 | Akamai, 403 | blocked |
+| Decathlon, Sportisimo | 0 | Cloudflare challenge, 403 | blocked |
+| Answear | 0 | 403 | blocked |
+| Fashion Days | 0 | Tencent EdgeOne CAPTCHA | blocked |
+| SHEIN | 0 | redirect to a CAPTCHA host; no Hungarian path | blocked |
+
+Blocked shops stay blocked: the collector identifies itself honestly and does not
+change its identity, rotate addresses or solve challenges to get past a block.
+Their route is an affiliate or partner feed ([affiliate feeds](affiliate-feeds.md)).
+
 ## Top five to add
 
 1. **Answear**: configuration only (owner decision, see above).
