@@ -225,5 +225,9 @@ def test_loaded_index_holds_each_embedding_once_and_refuses_a_corrupt_one(tmp_pa
     length = len(matrix[0])
     for bad in ([math.nan] * length, [0.5] * (length - 1)):
         document["entries"][1]["features"] = pack_features(bad)
-        target.write_text(json.dumps(document), encoding="utf-8")
+        # Swapped in whole, as every writer does: an in-place rewrite of the same size in
+        # the same clock tick would look unchanged to the loaded-index cache.
+        swap = tmp_path / "corrupt.json"
+        swap.write_text(json.dumps(document), encoding="utf-8")
+        swap.replace(target)
         assert not image_index_ready(database, policies)
