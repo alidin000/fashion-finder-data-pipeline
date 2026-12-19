@@ -354,11 +354,15 @@ def search_public_catalogue(
         # empty query scores 0, as relevance() does, so paging cursors stay the same.
         score = 0.0
         if sort == "relevance" and terms:
-            score = relevance(terms, row) + (GENDER_BOOST if gender in genders else 0.0)
+            score = relevance(terms, row)
         percent = deal["percent"] if deal else 0
         key = sort_key(sort, row, score, percent)
-        # Offers that list the size come before those whose shop lists no sizes.
-        matches.append(((fit, *key) if size else key, row, policy))
+        # Offers that say they are for the chosen person come before those that name
+        # nobody; then offers that list the size come before those whose shop lists none.
+        tiers = ((0 if unisex or gender in genders else 1,) if gender else ()) + (
+            (fit,) if size else ()
+        )
+        matches.append(((*tiers, *key), row, policy))
     matches.sort(key=lambda item: item[0])
     start = 0
     if cursor:
@@ -366,7 +370,7 @@ def search_public_catalogue(
             payload = json.loads(base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4)))
             if payload["f"] != fingerprint:
                 raise ValueError("cursor does not match filters")
-            after = _decode_key(sort, payload["k"], tiered=bool(size))
+            after = _decode_key(sort, payload["k"], tiers=bool(gender) + bool(size))
         except (ValueError, KeyError, TypeError, InvalidOperation, binascii.Error) as exc:
             raise ValueError("invalid or expired cursor") from exc
         # Keyset paging: continue after the last key shown, even if that offer has
@@ -385,8 +389,6 @@ def search_public_catalogue(
     }
 
 
-# An offer that names the gender asked for ranks above one that names nobody.
-GENDER_BOOST = 1.5
 FACET_SIZES = 40
 
 
@@ -414,9 +416,11 @@ class _FacetCounts:
         if skip in (None, "colour"):
             for name in basic_colours(row["colour_names"]):
                 self.colours[name] = self.colours.get(name, 0) + 1
+        # Like sizes, a person counts the offers that say they are for them; offers that
+        # name nobody still show when one is chosen, after those.
         if skip in (None, "gender"):
             for choice in GENDER_CHOICES:
-                self.genders[choice] += made_for(choice, genders, unisex)
+                self.genders[choice] += unisex or choice in genders
         if skip in (None, "on_sale") and deal is not None:
             self.on_sale += 1
         if skip in (None, "price"):
@@ -474,7 +478,7 @@ def _encode_key(key: tuple) -> list:
     return [str(value) if isinstance(value, Decimal) else value for value in key]
 
 
-def _decode_key(sort: str, values: list, *, tiered: bool = False) -> tuple:
+def _decode_key(sort: str, values: list, *, tiers: int = 0) -> tuple:
     types = {
         "recent": (float, int),
         "price-desc": (Decimal, int),
@@ -482,8 +486,7 @@ def _decode_key(sort: str, values: list, *, tiered: bool = False) -> tuple:
         "discount": (int, Decimal, int),
         "price-asc": (Decimal, int),
     }[sort]
-    if tiered:
-        types = (int, *types)
+    types = (int,) * tiers + types
     if not isinstance(values, list) or len(values) != len(types):
         raise ValueError("cursor key has the wrong shape")
     return tuple(kind(value) for kind, value in zip(types, values, strict=True))

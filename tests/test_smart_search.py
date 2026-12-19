@@ -149,11 +149,42 @@ def test_mens_football_shoes_42_finds_boots_for_men_listed_in_42_first(tmp_path)
     facets = first["facets"]
     # Size chips count offers that list the size, whatever size is chosen now.
     assert facets["sizes"] == [{"value": "42", "count": 2}, {"value": "44", "count": 1}]
-    # Choosing "women" instead would give the women's boot and the two that name nobody.
+    # Like sizes, each person counts the offers that say they are for them.
     assert facets["genders"] == [
-        {"value": "women", "count": 3},
-        {"value": "men", "count": 3},
-        {"value": "kids", "count": 2},
+        {"value": "women", "count": 1},
+        {"value": "men", "count": 1},
+        {"value": "kids", "count": 0},
+    ]
+
+
+def test_choosing_men_on_deals_puts_offers_marked_for_men_first_across_pages(tmp_path):
+    path = tmp_path / "catalogue.sqlite3"
+    database = open_database(path)
+    # Most titles name nobody; before, "Men" kept them all in discount order, so the
+    # page looked unchanged.
+    put(database, "plain-70", "Kapucnis parkadzseki", "3000", was="10000")
+    put(database, "mens-20", "Férfi steppelt kabát", "8000", was="10000")
+    put(database, "unisex-30", "Unisex pulóver", "7000", was="10000")
+    put(database, "womens-80", "Női ruha", "2000", was="10000")
+    put(database, "plain-50", "Ingdzseki", "5000", was="10000")
+
+    with ApiRequester(path, policies(tmp_path, "reserved")) as api:
+        params = {"on_sale": "1", "sort": "discount", "gender": "men", "limit": "2"}
+        first = page = api.get("/api/v1/search", params).json()
+        shown = []
+        while True:
+            shown += [item["source_product_id"] for item in page["items"]]
+            if not page["next_cursor"]:
+                break
+            page = api.get("/api/v1/search", {**params, "cursor": page["next_cursor"]}).json()
+
+    # Marked for men (or unisex) first, biggest discount first; then the ones that name
+    # nobody; the women's dress is gone.
+    assert shown == ["unisex-30", "mens-20", "plain-70", "plain-50"]
+    assert first["facets"]["genders"] == [
+        {"value": "women", "count": 2},
+        {"value": "men", "count": 2},
+        {"value": "kids", "count": 1},
     ]
 
 
