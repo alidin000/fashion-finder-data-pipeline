@@ -151,36 +151,6 @@ const OfferGrid = memo(function OfferGrid({ items, firstNew, searchType, onOpen,
   return <div className="offer-grid">{items.map((item, index) => <OfferCard key={item.id} item={item} stagger={Math.max(index - firstNew, 0)} searchType={searchType} onOpen={onOpen} now={now} />)}</div>;
 });
 
-// Decorative: three swing tags on a clothes rail, sorted cheapest first as a budget search would be.
-// The Hungarian names and forint prices are examples, and the panel says so.
-const RAIL_TAGS = [
-  { word: "ing", gloss: "shirt", shape: "shirt", price: "6 990 Ft" },
-  { word: "farmer", gloss: "jeans", shape: "jeans", price: "10 990 Ft" },
-  { word: "kabát", gloss: "coat", shape: "coat", price: "29 990 Ft" },
-];
-
-function HeroRail() {
-  return (
-    <div className="hero-art" aria-hidden="true">
-      <span className="rail" />
-      <div className="rail-tags">
-        {RAIL_TAGS.map((tag, index) => (
-          <div className={`swing-tag${index === 0 ? " is-cheapest" : ""}`} key={tag.word}>
-            <div className="tag-body">
-              <span className="tag-hole" />
-              <span className="tag-word heading-6" lang="hu">{tag.word}</span>
-              <span className="tag-gloss caption-4">{tag.gloss}</span>
-              <span className={`art-silhouette ${tag.shape}`} />
-              <span className="tag-price body-1">{tag.price}</span>
-            </div>
-          </div>
-        ))}
-      </div>
-      <p className="rail-note caption-3">Example · cheapest first</p>
-    </div>
-  );
-}
-
 // Shaped like an offer card: photo, shop, title and price.
 function LoadingGrid() {
   return <div className="offer-grid loading-grid" aria-hidden="true">{[0, 1, 2, 3].map((key) => <div className="offer-card skeleton" key={key}><div className="offer-image" /><div className="offer-info"><span className="skeleton-line" /><span className="skeleton-line" /><span className="skeleton-line" /></div></div>)}</div>;
@@ -212,6 +182,9 @@ export default function Home() {
   const [photoCapability, setPhotoCapability] = useState(false);
   const [lookCapability, setLookCapability] = useState(false);
   const [matchByLook, setMatchByLook] = useState(false);
+  // The photo search opens from the camera button beside Search; the filters fold away on phones.
+  const [photoOpen, setPhotoOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [cropMode, setCropMode] = useState(false);
   const [crop, setCrop] = useState<Box | null>(null);
   const [draftCrop, setDraftCrop] = useState<Box | null>(null);
@@ -291,6 +264,13 @@ export default function Home() {
     }
     return () => observer.disconnect();
   }, []);
+
+  // On a phone the photo panel opens below the form: bring it on screen, without motion if asked.
+  useEffect(() => {
+    if (!photoOpen) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    document.getElementById("photo-panel")?.scrollIntoView({ block: "nearest", behavior: reduce ? "instant" : "smooth" });
+  }, [photoOpen]);
 
   function pointerPoint(event: ReactPointerEvent<HTMLDivElement>): Point | null {
     const measured = measure(previewImage.current);
@@ -656,6 +636,7 @@ export default function Home() {
   // sit a long scroll below it. Photo results set `shown`; text results leave it null.
   const textOutcome = shown !== null ? null : status === "error" ? "Search failed: see why" : status === "ready" ? (items.length ? `See ${plural(items.length, "offer", "offers")}` : "No offers found: see what to try") : null;
   const photoOutcome = shown !== null && status === "ready" && visibleItems.length ? `See ${plural(visibleItems.length, "match", "matches")}` : null;
+  const activeFilters = [category, colour.trim(), size.trim(), maxPrice, source].filter(Boolean).length;
   const filtersUsed = Boolean(searched && (searched.category || searched.colour.trim() || searched.size.trim() || searched.maxPrice || searched.source));
   const emptyTitle = demoMode ? "No sample items found." : "No current offers found.";
   const reading = understandingLabel(photoQuery);
@@ -673,40 +654,38 @@ export default function Home() {
           <p className="visually-hidden" role="status" aria-live="polite">{announcement}</p>
           {demoMode && <div className="demo-banner body-6"><Icon name="info" size={16} /><p><strong className="body-4">LOCAL DEMO</strong> · Made-up products and prices. No shop links or live stock.</p></div>}
 
-          <section className="hero" aria-labelledby="hero-title">
-            <div className="hero-copy">
-              <h1 id="hero-title" className="hero-title heading-3 md:heading-1">Fashion, priced <span className="hero-accent">in forint.</span></h1>
-              <p className="hero-lede title-2">{demoMode ? "Synthetic sample items, priced in forint, to test search, filters and budgets locally." : "One search across Hungarian fashion shops. Describe the piece and your budget, or start from a photo, then compare the offers side by side."}</p>
-              <a className="text-link button-sm" href="#search">Start a search<Icon name="arrow-down" size={16} /></a>
+          <section className="search-hero" id="search" aria-labelledby="hero-title">
+            <div className="search-intro">
+              <h1 id="hero-title" className="hero-title heading-5 md:heading-3">Fashion, priced <span className="hero-accent">in forint.</span></h1>
+              <p className="hero-lede body-3">{demoMode ? "Made-up sample items, priced in forint, for trying out search, filters and budgets." : "Search Hungarian fashion shops by words or with a photo, and compare prices in forint."}</p>
             </div>
-            <HeroRail />
-          </section>
-
-          <section className="search-section" id="search" aria-labelledby="search-title">
-            <div className="section-heading"><h2 id="search-title" className="heading-5 md:heading-3">Describe it, or show a photo</h2></div>
-            <div className="search-layout">
-              <form className="search-panel" onSubmit={submit}>
+            <div className={`search-layout${photoOpen ? " with-photo" : ""}`}>
+              <form className="search-panel" role="search" onSubmit={submit}>
                 <label className="field-label title-4" htmlFor="query">What are you looking for?</label>
-                <div className="search-row"><input id="query" className="field body-3" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="e.g. black jacket under 15 000 Ft" /><button className="btn btn-primary button-md" type="submit" aria-disabled={busy || undefined} aria-busy={textBusy || undefined}>{textBusy ? "Searching…" : <>Search<Icon name="arrow-right" /></>}</button></div>
+                <div className="search-row">
+                  <input id="query" className="field body-3" enterKeyHint="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="e.g. black jacket under 15 000 Ft" />
+                  <button className="btn btn-primary button-md" type="submit" aria-disabled={busy || undefined} aria-busy={textBusy || undefined}>{textBusy ? "Searching…" : <>Search<Icon name="arrow-right" /></>}</button>
+                  <button className="photo-toggle btn btn-secondary button-md" type="button" aria-expanded={photoOpen} aria-controls="photo-panel" onClick={() => setPhotoOpen((open) => !open)}><Icon name="camera" />Photo<span className="visually-hidden"> search</span></button>
+                </div>
                 {textOutcome && <a className="jump-link button-sm" href="#results">{textOutcome}<Icon name="arrow-down" size={16} /></a>}
-                <p className="field-hint caption-2">English or Hungarian both work. A budget in your words, like <span lang="hu">“10 000 Ft alatt”</span>, fills the price field.</p>
+                <p className="field-hint caption-2">English or Hungarian. A budget like <span lang="hu">“10 000 Ft alatt”</span> sets the price limit.</p>
                 {lookCapability && <label className="look-toggle body-5"><input type="checkbox" checked={matchByLook} onChange={(event) => setMatchByLook(event.target.checked)} /> Search by look: find clothes whose photos fit your words</label>}
-                <div className="filter-grid">
+                <button className="filters-toggle btn btn-secondary btn-sm button-sm" type="button" aria-expanded={filtersOpen} aria-controls="filters" onClick={() => setFiltersOpen((open) => !open)}>Filters and sort{activeFilters > 0 && <span className="filter-count caption-3">{activeFilters}<span className="visually-hidden"> set</span></span>}</button>
+                <div id="filters" className={`filter-grid${filtersOpen ? " is-open" : ""}`}>
                   <label className="title-4">Category<select className="field body-3" value={category} onChange={(event) => setCategory(event.target.value)}><option value="">All categories</option>{CATEGORIES.map((value) => <option key={value} value={value}>{value[0].toUpperCase() + value.slice(1)}</option>)}</select></label>
-                  <label className="title-4">Colour<input className="field body-3" value={colour} onChange={(event) => setColour(event.target.value)} placeholder="Any colour, e.g. black or fekete" /></label>
-                  <label className="title-4">Maximum price · Ft<input className="field body-3" type="number" min="0" step="1" value={maxPrice} onChange={(event) => setMaxPrice(event.target.value)} placeholder="No limit" /></label>
+                  <label className="title-4">Colour<input className="field body-3" value={colour} onChange={(event) => setColour(event.target.value)} placeholder="Any colour" /></label>
+                  <label className="title-4">Max price · Ft<input className="field body-3" type="number" min="0" step="1" value={maxPrice} onChange={(event) => setMaxPrice(event.target.value)} placeholder="No limit" /></label>
                   <label className="title-4">Size<input className="field body-3" value={size} onChange={(event) => setSize(event.target.value)} placeholder="Any size" /></label>
                   <label className="title-4">Shop<select className="field body-3" value={source} onChange={(event) => setSource(event.target.value)}><option value="">{demoMode ? "All demo items" : "All shops"}</option>{demoMode ? <option value="demo">Local demo</option> : <><option value="reserved">Reserved</option><option value="sinsay">Sinsay</option><option value="mohito">Mohito</option><option value="house">House</option><option value="cropp">Cropp</option><option value="zara">Zara</option><option value="hm">H&amp;M</option><option value="pullandbear">Pull&amp;Bear</option><option value="aboutyou">ABOUT YOU</option><option value="answear">Answear</option></>}</select></label>
-                  <label className="title-4">Sort by<select className="field body-3" value={sort} onChange={(event) => setSortChoice(isSort(event.target.value) ? event.target.value : null)}><option value="relevance">Best match</option><option value="price-asc">Price: low to high</option><option value="price-desc">Price: high to low</option><option value="recent">Recently checked</option></select></label>
+                  <label className="title-4">Sort by<select className="field body-3" value={sort} onChange={(event) => setSortChoice(isSort(event.target.value) ? event.target.value : null)}><option value="relevance">Best match</option><option value="price-asc">Lowest price</option><option value="price-desc">Highest price</option><option value="recent">Freshest price</option></select></label>
                 </div>
                 <div className="try-row">
                   <span className="try-label caption-3" id="try-label">Try</span>
                   {EXAMPLE_SEARCHES.map((example) => <button className="chip-button button-xsm" type="button" key={example.text} lang={example.lang} aria-describedby="try-label" onClick={() => searchExample(example.text)}>{example.text}</button>)}
                 </div>
               </form>
-              <div className="photo-panel" aria-busy={photoBusy}>
-                <span className="photo-icon" aria-hidden="true"><Icon name="camera" size={24} /></span>
-                <h3 className="heading-5">Or start from a photo</h3>
+              <div id="photo-panel" className="photo-panel" hidden={!photoOpen} aria-busy={photoBusy}>
+                <h2 className="heading-6">Search with a photo</h2>
                 <p className="photo-intro body-6">{demoMode ? "Upload a photo to compare it with five sample photos." : photoCapability ? "Find clothes that look like your photo. We look at the main garment; you can crop it yourself." : "Preview your photo here. Photo search is not switched on yet."}</p>
                 <label className="upload-button btn btn-secondary button-md" htmlFor="photo"><Icon name="upload-simple" />{photo ? "Choose another photo" : "Choose a photo"}</label>
                 <input id="photo" type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => choosePhoto(event.target.files?.[0] ?? null)} />
@@ -751,8 +730,8 @@ export default function Home() {
             </div>
           </section>
 
-          <section className="results-section" id="results" aria-labelledby="results-title" aria-busy={status === "loading"}>
-            <div className="section-heading"><h2 id="results-title" ref={resultsTitle} tabIndex={-1} className="heading-5 md:heading-3">Your finds</h2><span className="results-count caption-4">{status === "ready" ? resultCount : demoMode ? "Demo catalogue" : "All shops"}</span></div>
+          <section className="results-section" id="results" aria-labelledby="results-title" aria-busy={status === "loading"} hidden={status === "idle" && items.length === 0}>
+            <div className="section-heading"><h2 id="results-title" ref={resultsTitle} tabIndex={-1} className="heading-5 md:heading-3">Your finds</h2><span className="results-count caption-4">{status === "ready" ? resultCount : "Searching…"}</span></div>
             {look && status === "ready" && (
               <div className="interpreted body-6" role="group" aria-label="How we read your search">
                 <p>Searching for: <strong>{look.searchingFor}</strong>{look.from && <> (from &apos;<span lang="hu">{look.from}</span>&apos;)</>}</p>
@@ -765,7 +744,6 @@ export default function Home() {
                 {look.notUnderstood && <p className="not-understood">Not understood: <span lang="hu">{look.notUnderstood}</span>. Try other words.</p>}
               </div>
             )}
-            {status === "idle" && <div className="empty-state"><span className="empty-rail" aria-hidden="true"><span className="mini-tag"><span /></span><span className="mini-tag"><span /></span><span className="mini-tag"><span /></span></span><h3 className="heading-6">Nothing on the rail yet.</h3><p className="body-6">{demoMode ? "Search the synthetic sample items by words or with a photo. They hang here with a forint price." : "Search by words or with a photo. Offers from Hungarian shops hang here with their forint price and the time it was checked."}</p></div>}
             {status === "loading" && items.length === 0 && <><p className="loading-note body-6">{photoBusy ? "Looking at your photo and finding similar styles…" : searchingText}</p><LoadingGrid /></>}
             {status === "error" && <div className="empty-state error-state" role="alert"><span className="empty-icon" aria-hidden="true"><Icon name="warning-circle" size={24} /></span><h3 className="heading-6">Search failed</h3><p className="body-6">{error}</p><button className="btn btn-secondary button-md" type="button" disabled={busy} onClick={() => { resultsTitle.current?.focus({ preventScroll: true }); retryRequest.current?.(); }}>Try the search again<Icon name="magnifying-glass" /></button></div>}
             {status === "ready" && items.length === 0 && <div className="empty-state"><span className="empty-icon" aria-hidden="true"><Icon name="magnifying-glass" size={24} /></span><h3 className="heading-6">{emptyTitle}</h3><p className="body-6">{shown !== null ? "Nothing looks close enough. Try a wider budget, fewer filters, or crop the garment." : demoMode ? "Try a wider budget or another category." : "Try a wider budget or category. Only recently checked offers appear here."}</p>{filtersUsed && <button className="btn btn-secondary button-md" type="button" disabled={busy} onClick={clearFilters}>Clear filters and search again</button>}</div>}
