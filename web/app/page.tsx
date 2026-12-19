@@ -671,7 +671,8 @@ export default function Home() {
   const sawSomething = photoQuery && (reading || photoQuery.cropSource !== "none" || photoQuery.alternatives.length > 0);
   // One always-mounted live region; screen readers announce changes to its text.
   const understoodText = reading ? ` We searched for ${reading.text}${reading.unsure ? ", but we are not sure" : ""}.` : "";
-  const announcement = photoMessage ? photoMessage + (photoBusy ? "" : understoodText) : status === "loading" ? "Finding your options…" : status === "error" ? `Search failed. ${error}` : status === "ready" ? (items.length ? `${resultCount}.` : emptyTitle) : "";
+  const searchingText = demoMode ? "Searching the sample items…" : "Searching approved shops…";
+  const announcement = photoMessage ? photoMessage + (photoBusy ? "" : understoodText) : status === "loading" ? searchingText : status === "error" ? `Search failed. ${error}` : status === "ready" ? (items.length ? `${resultCount}.` : emptyTitle) : "";
 
   return (
     <>
@@ -773,8 +774,8 @@ export default function Home() {
                 {look.notUnderstood && <p className="not-understood">Not understood: <span lang="hu">{look.notUnderstood}</span>. Try other words.</p>}
               </div>
             )}
-            {status === "idle" && <div className="empty-state"><span className="empty-art" aria-hidden="true"><span /><span><Icon name="sparkle" size={24} /></span><span /></span><h3 className="heading-6">Your next favourite starts here.</h3><p className="body-6">{demoMode ? "Search synthetic items by style, category, colour, or budget." : "Search by style, category, colour, or budget to see approved offers."}</p></div>}
-            {status === "loading" && items.length === 0 && <><p className="loading-note body-6">{photoBusy ? "Looking at your photo and finding similar styles…" : "Finding your options…"}</p><LoadingGrid /></>}
+            {status === "idle" && <div className="empty-state"><span className="empty-rail" aria-hidden="true"><span className="mini-tag"><span /></span><span className="mini-tag"><span /></span><span className="mini-tag"><span /></span></span><h3 className="heading-6">Nothing on the rail yet.</h3><p className="body-6">{demoMode ? "Search the synthetic sample items by words or with a photo. They hang here with a forint price." : "Search by words or with a photo. Offers from approved Hungarian shops hang here with their forint price and the time it was checked."}</p></div>}
+            {status === "loading" && items.length === 0 && <><p className="loading-note body-6">{photoBusy ? "Looking at your photo and finding similar styles…" : searchingText}</p><LoadingGrid /></>}
             {status === "error" && <div className="empty-state error-state" role="alert"><span className="empty-icon" aria-hidden="true"><Icon name="warning-circle" size={24} /></span><h3 className="heading-6">Search failed</h3><p className="body-6">{error}</p><button className="btn btn-secondary button-md" type="button" disabled={busy} onClick={() => retryRequest.current?.()}>Try the search again<Icon name="magnifying-glass" /></button></div>}
             {status === "ready" && items.length === 0 && <div className="empty-state"><span className="empty-icon" aria-hidden="true"><Icon name="magnifying-glass" size={24} /></span><h3 className="heading-6">{emptyTitle}</h3><p className="body-6">{shown !== null ? "No permitted offer looks close enough. Try a wider budget, fewer filters, or crop the garment." : demoMode ? "Try a wider budget or another category." : "Try a wider budget or category. Only approved, recently checked offers appear here."}</p>{filtersUsed && <button className="btn btn-secondary button-md" type="button" disabled={busy} onClick={clearFilters}>Clear filters and search again</button>}</div>}
             {visibleItems.length > 0 && <OfferGrid items={visibleItems} firstNew={firstNew} onOpen={openOffer} now={resultsAt} />}

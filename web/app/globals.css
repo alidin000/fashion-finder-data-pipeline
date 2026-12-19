@@ -185,10 +185,14 @@ input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--coral-de
 .empty-state p{max-width:440px;color:var(--muted)}
 .empty-state .btn{margin-top:var(--space-200)}
 .empty-icon{display:grid;place-items:center;width:48px;height:48px;margin-bottom:var(--space-75);border-radius:var(--rounded-full);background:var(--coral-tint);color:var(--coral-deep)}
-.empty-art{display:flex;gap:var(--space-75);margin-bottom:var(--space-200)}
-.empty-art>span{display:grid;place-items:center;width:48px;height:64px;border:1px solid var(--line);border-radius:var(--rounded-lg);background:var(--cream)}
-.empty-art>span:nth-child(2){border-color:var(--coral-tint);background:var(--coral-tint);color:var(--coral-deep)}
-.empty-art>span:nth-child(1){transform:rotate(-6deg) translateY(var(--space-50))}.empty-art>span:nth-child(3){transform:rotate(6deg) translateY(var(--space-50))}
+/* The start state: three empty swing tags on a short rail, the coral one in the middle. */
+.empty-rail{position:relative;display:flex;align-items:flex-start;gap:var(--space-200);margin-bottom:var(--space-200);padding:0 var(--space-200)}
+.empty-rail::before{content:"";position:absolute;left:0;right:0;top:0;height:var(--space-25);border-radius:var(--rounded-full);background:var(--field-border)}
+.mini-tag{--drop:var(--space-100);position:relative;margin-top:var(--drop);transform:rotate(-5deg);transform-origin:50% calc(var(--drop) * -1)}
+.mini-tag:nth-child(2){--drop:var(--space-200);transform:rotate(3deg)}.mini-tag:nth-child(3){--drop:var(--space-75);transform:rotate(6deg)}
+.mini-tag::before{content:"";position:absolute;z-index:1;left:50%;top:calc(var(--drop) * -1);width:1px;height:calc(var(--drop) + var(--space-100));background:var(--field-border)}
+.mini-tag>span{display:block;width:var(--space-500);height:var(--space-600);background:var(--surface-muted);clip-path:polygon(24% 0,76% 0,100% 18%,100% 100%,0 100%,0 18%)}
+.mini-tag:nth-child(2)>span{background:var(--coral-tint)}
 .error-state{border-color:var(--error-line);background:var(--error-bg)}
 .error-state h3{color:var(--error)}
 .error-state p{color:var(--ink-soft)}
