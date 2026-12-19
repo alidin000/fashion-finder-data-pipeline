@@ -23,9 +23,7 @@
 
 /* Base */
 *,*::before,*::after{box-sizing:border-box}
-html{scroll-behavior:smooth;-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:var(--space-900)}
-/* With results, focus and anchors also clear the results bar that sticks under the header. */
-html:has(.results-section:not([hidden])){scroll-padding-top:calc(var(--space-800) + var(--space-700) + var(--space-200))}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:calc(var(--space-700) + var(--space-200))}
 body{margin:0;min-height:100vh;min-height:100dvh;background:var(--cream);color:var(--ink);font:var(--body-3);-webkit-font-smoothing:antialiased}
 button,input,select{font:inherit;color:inherit}
 button{cursor:pointer}
@@ -51,8 +49,9 @@ strong,b{font-weight:600}
 /* Disabled cannot be used; busy is working on the last press and says so in its label. */
 .btn:disabled,.btn[aria-disabled=true]{opacity:.6;cursor:not-allowed}
 .btn[aria-busy=true]{opacity:1;cursor:progress}
-.btn-primary{background:var(--coral);color:var(--ink)}
-.btn-primary:hover:not(:disabled,[aria-disabled=true]){background:var(--coral-hover)}
+/* The one dark action per view; coral is kept for prices, deals and the brand accent. */
+.btn-primary{background:var(--ink);color:var(--on-ink)}
+.btn-primary:hover:not(:disabled,[aria-disabled=true]){background:var(--ink-soft)}
 .btn-secondary{background:var(--surface);border-color:var(--field-border);color:var(--ink)}
 .btn-secondary:hover:not(:disabled,[aria-disabled=true]){background:var(--surface-muted);border-color:var(--ink-soft)}
 .btn-sm{min-height:0;padding:var(--space-50) var(--space-100);gap:var(--space-50)}
@@ -61,22 +60,20 @@ strong,b{font-weight:600}
 .text-button:active:not(:disabled){transform:translateY(1px)}
 .text-button:disabled{opacity:.6;cursor:not-allowed}
 
-/* Floating header: a compact translucent bar, centred and sized to its content. */
-.site-header{position:sticky;top:var(--space-200);z-index:50;display:flex;justify-content:center;margin-top:var(--space-200);padding-inline:var(--space-200);pointer-events:none}
-.header-bar{display:flex;align-items:center;gap:var(--space-300);padding:var(--space-75) var(--space-200) var(--space-75) var(--space-75);border:1px solid var(--glass-line);border-radius:var(--rounded-2xl);background:var(--glass);-webkit-backdrop-filter:blur(16px) saturate(1.4);backdrop-filter:blur(16px) saturate(1.4);box-shadow:var(--shadow-float);pointer-events:auto}
+/* Header: a plain full-width strip that stays at the top, so nothing scrolls behind a floating shape. */
+.site-header{position:sticky;top:0;z-index:50;border-bottom:1px solid var(--line);background:var(--cream)}
+.header-bar{display:flex;align-items:center;gap:var(--space-300);padding-block:var(--space-100)}
 .brand{display:flex;align-items:center;gap:var(--space-100);border-radius:var(--rounded-lg);text-decoration:none}
 /* The swing-tag mark (brand-mark.tsx); it tilts like a tag on a string when the brand link is hovered. */
 .brand-mark{display:block;flex:none;transform-origin:50% 22%;transition:transform var(--duration-layout) var(--ease)}
 @media(hover:hover) and (pointer:fine){.brand:hover .brand-mark{transform:rotate(-8deg)}}
 .brand-name{text-transform:uppercase;letter-spacing:var(--tracking-widest);white-space:nowrap}
 .market-label{color:var(--muted);text-transform:uppercase;letter-spacing:var(--tracking-widest);white-space:nowrap}
-.header-nav{display:flex;align-items:center;margin-left:auto}
-.header-tab{display:inline-flex;align-items:center;min-height:32px;padding:var(--space-50) var(--space-100);border-radius:var(--rounded-full);color:var(--ink);text-decoration:none;transition:background var(--duration-color) var(--ease),color var(--duration-color) var(--ease)}
-.header-tab:hover,.header-tab:focus-visible{background:var(--coral-tint);color:var(--coral-deep)}
-.header-tab[aria-current=page]{background:var(--coral);color:var(--ink)}
-@media(max-width:480px){.header-bar{gap:var(--space-100);padding-right:var(--space-100)}.brand{gap:var(--space-75)}.header-tab{padding-inline:var(--space-75)}}
-@media(max-width:400px){.brand-name,.market-label{letter-spacing:normal}.brand-name{font-size:.8125rem}}
-@media(max-width:380px){.site-header{padding-inline:var(--space-100)}.header-bar{gap:var(--space-75)}.brand-mark{width:32px;height:32px}.brand-name{font-size:.75rem}.header-tab{padding-inline:var(--space-50)}}
+.header-nav{display:flex;align-items:center;gap:var(--space-50);margin-left:auto}
+.header-tab{display:inline-flex;align-items:center;min-height:calc(var(--space-400) + var(--space-50));padding:0 var(--space-100);border-radius:var(--rounded-full);color:var(--ink-soft);text-decoration:none;transition:background-color var(--duration-color) var(--ease),color var(--duration-color) var(--ease)}
+.header-tab:hover,.header-tab:focus-visible{background:var(--surface-muted);color:var(--ink)}
+.header-tab[aria-current=page]{background:var(--coral-tint);color:var(--coral-deep)}
+@media(max-width:480px){.header-bar{gap:var(--space-100)}.brand-name{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}.header-tab{padding-inline:var(--space-75)}.market-label{letter-spacing:var(--tracking-wide)}}
 
 /* Demo notice */
 .demo-banner{display:flex;align-items:flex-start;gap:var(--space-75);margin-top:var(--space-300);padding:var(--space-100) var(--space-200);border:1px solid var(--amber-line);border-radius:var(--rounded-xl);background:var(--amber-bg);color:var(--amber-ink)}
@@ -109,35 +106,45 @@ strong,b{font-weight:600}
 .jeans::before{left:28%;width:44%;background:var(--art-jeans-shape);clip-path:polygon(4% 0,96% 0,100% 100%,60% 100%,50% 28%,40% 100%,0 100%)}
 
 /* Sections */
-/* Start: the promise in one line, then the search. Panels keep their own height, so none is padded out with white. */
-.search-hero{padding:var(--space-500) 0 var(--space-400)}
-.search-intro .hero-lede{max-width:none;margin-top:var(--space-75)}
-.search-intro{margin-bottom:var(--space-300)}
+/* Start: the promise in one line, then one search bar. Once there are results the headline, hint
+   and examples fold away and the bar sits right above them. */
+.search-hero{padding:var(--space-600) 0 var(--space-500)}
+.search-hero.is-compact{padding:var(--space-300) 0 var(--space-100)}
+.search-hero.is-compact .search-intro{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.search-hero.is-compact .search-panel>.jump-link{display:none}
+.search-intro{max-width:760px;margin-bottom:var(--space-300)}
+.search-intro .hero-lede{max-width:none;margin-top:var(--space-100)}
 .search-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space-300);align-items:start}
 .search-layout.with-photo{grid-template-columns:minmax(0,1.75fr) minmax(280px,.85fr)}
 
-/* Search form */
-.search-panel{min-width:0;padding:var(--space-300);border:1px solid var(--line);border-radius:var(--rounded-3xl);background:var(--surface);box-shadow:var(--shadow-card)}
-.field-label{display:block;color:var(--ink)}
-.search-row{display:flex;gap:var(--space-75);margin-top:var(--space-75)}
-.search-row .field{flex:1}
+/* Search bar: one rounded field holding the icon, the words, the photo switch and the button. */
+.search-panel{min-width:0}
+.search-bar{display:flex;align-items:center;gap:var(--space-75);padding:var(--space-50) var(--space-50) var(--space-50) var(--space-200);border:1px solid var(--field-border);border-radius:var(--rounded-full);background:var(--surface);transition:border-color var(--duration-color) var(--ease)}
+.search-bar:hover{border-color:var(--ink-soft)}
+.search-bar:has(.search-input:focus-visible){border-color:var(--ink);outline:2px solid var(--focus);outline-offset:2px}
+.search-bar>.icon{color:var(--muted)}
+.search-input{flex:1;min-width:0;min-height:var(--touch-target);padding:0;border:0;background:none;color:var(--ink);-webkit-appearance:none;appearance:none}
+.search-input:focus-visible{outline:none}
+.search-input::placeholder{color:var(--muted);opacity:1}
+.search-input::-webkit-search-cancel-button{-webkit-appearance:none;appearance:none}
+.photo-toggle{display:inline-flex;align-items:center;gap:var(--space-50);min-height:var(--touch-target);padding:0 var(--space-100);border:0;border-radius:var(--rounded-full);background:none;color:var(--ink-soft);transition:background-color var(--duration-color) var(--ease),color var(--duration-color) var(--ease)}
+.photo-toggle:hover{background:var(--surface-muted);color:var(--ink)}
+.photo-toggle[aria-expanded=true]{background:var(--mint);color:var(--green)}
+.search-submit{border-radius:var(--rounded-full);padding-inline:var(--space-300)}
+.field-hint{margin:var(--space-100) 0 0 var(--space-200);color:var(--muted)}
 .field{width:100%;min-width:0;min-height:var(--touch-target);padding:var(--space-75) var(--space-100);border:1px solid var(--field-border);border-radius:var(--rounded-lg);background:var(--surface);color:var(--ink);transition:border-color var(--duration-color) var(--ease)}
 .field:hover{border-color:var(--ink-soft)}
 .field::placeholder{color:var(--muted);opacity:1}
 /* Caret: Phosphor "caret-down", regular weight (MIT). */
 select.field{-webkit-appearance:none;appearance:none;padding-right:var(--space-500);background:var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256' fill='%23405163'%3E%3Cpath d='M213.66,101.66l-80,80a8,8,0,0,1-11.32,0l-80-80A8,8,0,0,1,53.66,90.34L128,164.69l74.34-74.35a8,8,0,0,1,11.32,11.32Z'/%3E%3C/svg%3E") no-repeat right var(--space-100) center/16px 16px;cursor:pointer}
-.field-hint{margin:var(--space-75) 0 var(--space-200);color:var(--muted)}
-.look-toggle{display:flex;align-items:center;gap:var(--space-75);margin-bottom:var(--space-200);color:var(--green)}
+.look-toggle{display:flex;align-items:center;gap:var(--space-75);margin:var(--space-100) 0 0 var(--space-200);color:var(--green)}
 input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--coral-deep)}
 .filter-count{display:inline-grid;place-items:center;min-width:var(--space-300);height:var(--space-300);padding:0 var(--space-50);border-radius:var(--rounded-full);background:var(--ink);color:var(--on-ink)}
-.photo-toggle .icon{color:var(--green)}
-.photo-toggle[aria-expanded=true]{background:var(--mint);border-color:var(--mint-line);color:var(--green)}
-.photo-toggle[aria-expanded=true]:hover:not(:disabled,[aria-disabled=true]){background:var(--mint-hover);border-color:var(--green)}
-.jump-link{display:inline-flex;align-items:center;gap:var(--space-50);margin-top:var(--space-75);border-radius:var(--rounded);color:var(--green);text-decoration:underline;text-underline-offset:var(--space-50);transition:color var(--duration-color) var(--ease)}
+.jump-link{display:inline-flex;align-items:center;gap:var(--space-50);margin:var(--space-100) 0 0 var(--space-200);border-radius:var(--rounded);color:var(--green);text-decoration:underline;text-underline-offset:var(--space-50);transition:color var(--duration-color) var(--ease)}
 .jump-link:hover{color:var(--ink)}
-.photo-panel .jump-link{margin-top:var(--space-50)}
-.try-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-75);margin-top:var(--space-200);padding-top:var(--space-200);border-top:1px solid var(--line)}
-.try-label{margin-right:var(--space-25);color:var(--muted);text-transform:uppercase;letter-spacing:var(--tracking-widest)}
+.photo-panel .jump-link{margin:var(--space-50) 0 0}
+.try-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-75);margin-top:var(--space-300);padding-left:var(--space-200)}
+.try-label{margin-right:var(--space-50);color:var(--muted)}
 
 /* Photo panel */
 .photo-panel{position:relative;display:flex;flex-direction:column;align-items:flex-start;min-width:0;padding:var(--space-300);border:1px solid var(--mint-card);border-radius:var(--rounded-3xl);background:var(--mint)}
@@ -173,62 +180,62 @@ input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--coral-de
 .chip{display:inline-flex;align-items:center;gap:var(--space-50);min-height:28px;padding:var(--space-50) var(--space-100);border:1px solid var(--green);border-radius:var(--rounded-full);background:var(--green);color:var(--on-ink)}
 .chip-unsure{border-style:dashed;border-color:var(--mint-line);background:var(--surface);color:var(--green)}
 .chip-light{min-height:24px;border-color:var(--mint-card);background:var(--surface);color:var(--green)}
-.chip-button{display:inline-flex;align-items:center;text-decoration:none;gap:var(--space-50);min-height:32px;padding:var(--space-50) var(--space-100);border:1px solid var(--mint-line);border-radius:var(--rounded-full);background:var(--mint-hover);color:var(--green);cursor:pointer;transition:background-color var(--duration-color) var(--ease),border-color var(--duration-color) var(--ease),color var(--duration-color) var(--ease),transform var(--duration-color) var(--ease)}
-.chip-button:hover:not(:disabled),.chip-button:focus-visible{background:var(--green);border-color:var(--green);color:var(--on-ink)}
+.chip-button{display:inline-flex;align-items:center;text-decoration:none;gap:var(--space-50);min-height:calc(var(--space-400) + var(--space-50));padding:0 var(--space-200);border:1px solid var(--line);border-radius:var(--rounded-full);background:var(--surface);color:var(--ink-soft);cursor:pointer;transition:border-color var(--duration-color) var(--ease),color var(--duration-color) var(--ease),transform var(--duration-color) var(--ease)}
+.chip-button:hover:not(:disabled),.chip-button:focus-visible{border-color:var(--ink-soft);color:var(--ink)}
 .chip-button:active:not(:disabled){transform:scale(.98)}
 .chip-button:disabled{opacity:.6;cursor:not-allowed}
-.chip-deals{border-color:var(--coral);background:var(--coral-tint);color:var(--coral-deep)}
+.chip-deals{color:var(--coral-deep)}
+.chip-deals:hover:not(:disabled),.chip-deals:focus-visible{border-color:var(--coral-deep);color:var(--coral-deep)}
 
 /* Results */
+/* Results: what was searched and how many, the filters on one line, then the products. Nothing here
+   sticks, so no photo ever slides behind a heading. */
 .results-section{min-height:300px;padding-bottom:var(--space-800)}
-/* The results bar: what was searched and a way back to the form. It sticks just under the floating
-   header; the cream shadow above it closes the gap to the header. */
-.results-head{position:sticky;top:var(--space-800);z-index:40;display:flex;align-items:center;justify-content:space-between;gap:var(--space-200);padding:var(--space-75) 0;border-bottom:1px solid var(--line);background:var(--cream);box-shadow:0 calc(var(--space-75) * -1) 0 var(--cream)}
+.results-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--space-50) var(--space-200);padding-top:var(--space-200)}
+.results-head .sort-field{align-self:center}
+.clear-filters{margin-left:var(--space-50)}
 .results-head h2{min-width:0;overflow-wrap:anywhere}
-.results-head .btn{flex:none}
-.results-head .btn .icon{color:var(--green)}
-.results-meta{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--space-75) var(--space-200);margin:var(--space-200) 0 var(--space-300)}
-.results-summary{min-width:0;color:var(--ink-soft);overflow-wrap:anywhere}
+.results-lead{color:var(--muted)}
+.results-count{color:var(--muted);white-space:nowrap}
+.results-summary{margin-top:var(--space-200);color:var(--ink-soft);overflow-wrap:anywhere}
 /* The words the search left out because nothing matched them all. */
-.dropped-note{display:flex;align-items:flex-start;gap:var(--space-75);margin:calc(var(--space-100) * -1) 0 var(--space-300);color:var(--amber-ink);overflow-wrap:anywhere}
+.dropped-note{display:flex;align-items:flex-start;gap:var(--space-75);margin-top:var(--space-100);color:var(--amber-ink);overflow-wrap:anywhere}
 .dropped-note .icon{margin-top:var(--space-25)}
+.results-section>.offer-grid,.results-section>.empty-state,.results-section>.loading-note,.results-section>.interpreted{margin-top:var(--space-300)}
+.results-section>.loading-note+.offer-grid{margin-top:0}
 
-/* Live filters: the controls above the list. Every change searches again at once; on phones they
-   open in a bottom sheet from the "Filters" button, and the order stays beside it. */
-.live-filters{display:flex;flex-direction:column;gap:var(--space-200);margin-top:var(--space-200)}
-.filter-panel{display:flex;flex-direction:column;gap:var(--space-200);padding:var(--space-200);border:1px solid var(--line);border-radius:var(--rounded-2xl);background:var(--surface)}
-.filter-row{display:flex;flex-wrap:wrap;align-items:flex-start;gap:var(--space-200) var(--space-400)}
-.filter-group{display:flex;flex-direction:column;gap:var(--space-75);min-width:0;margin:0;padding:0;border:0}
-.size-group{flex:1}
-.size-input{flex:1;max-width:280px}
-.filter-label,.filter-fields label{color:var(--ink-soft)}
-.chip-set{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-75)}
-.filter-chip{display:inline-flex;align-items:center;gap:var(--space-75);min-height:calc(var(--space-400) + var(--space-50));padding:var(--space-50) var(--space-100);border:1px solid var(--field-border);border-radius:var(--rounded-full);background:var(--surface);color:var(--ink);white-space:nowrap;cursor:pointer;transition:background-color var(--duration-color) var(--ease),border-color var(--duration-color) var(--ease),color var(--duration-color) var(--ease),transform var(--duration-color) var(--ease)}
-.filter-chip:hover:not(:disabled,[aria-pressed=true]){border-color:var(--ink-soft);background:var(--surface-muted)}
-.filter-chip:active:not(:disabled){transform:scale(.98)}
-.filter-chip[aria-pressed=true]{border-color:var(--ink);background:var(--ink);color:var(--on-ink)}
-.filter-chip:disabled{border-style:dashed;color:var(--muted);cursor:not-allowed}
-.chip-count{color:var(--muted)}
-.filter-chip[aria-pressed=true] .chip-count{color:var(--on-ink)}
-.filter-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.4fr) auto;align-items:end;gap:var(--space-200) var(--space-100)}
-.filter-fields.photo-fields{grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1fr)}
-.filter-fields label{display:flex;flex-direction:column;gap:var(--space-75);min-width:0}
-.price-field{display:flex;flex-direction:column;gap:var(--space-75);min-width:0}
-.price-inputs{display:flex;align-items:center;gap:var(--space-75)}
-.price-box{flex:1;min-width:0}
+/* Live filters: one row of compact dropdowns and the order; every change searches again at once.
+   On phones a Filters button opens the same controls in a bottom sheet. */
+.live-filters{display:flex;flex-direction:column;gap:var(--space-100);margin-top:var(--space-200);padding-bottom:var(--space-200);border-bottom:1px solid var(--line)}
+.filter-bar{display:flex;align-items:flex-start;gap:var(--space-100) var(--space-200)}
+.filter-panel{display:flex;flex:1;flex-wrap:wrap;align-items:center;gap:var(--space-75);min-width:0}
+.pill-select,.pill-input,.price-field{display:flex;flex-direction:column;min-width:0}
+.pill-field{min-height:var(--space-500);max-width:240px;padding:0 var(--space-200);border:1px solid var(--field-border);border-radius:var(--rounded-full);background-color:var(--surface);color:var(--ink);transition:border-color var(--duration-color) var(--ease),background-color var(--duration-color) var(--ease)}
+select.pill-field{-webkit-appearance:none;appearance:none;padding-right:var(--space-500);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256' fill='%23405163'%3E%3Cpath d='M213.66,101.66l-80,80a8,8,0,0,1-11.32,0l-80-80A8,8,0,0,1,53.66,90.34L128,164.69l74.34-74.35a8,8,0,0,1,11.32,11.32Z'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right var(--space-200) center;background-size:14px 14px;cursor:pointer;field-sizing:content}
+.pill-field:hover{border-color:var(--ink-soft)}
+.pill-field::placeholder{color:var(--muted);opacity:1}
+/* A filter that is set reads at a glance: dark edge, tinted fill. */
+.is-set .pill-field{border-color:var(--ink);background-color:var(--surface-muted)}
+.size-input .pill-field{width:120px}
+.filter-label{margin-bottom:var(--space-75);color:var(--ink-soft)}
+.price-inputs{display:flex;align-items:center;gap:var(--space-50)}
+.price-box .pill-field{width:112px}
 .price-dash{color:var(--muted)}
-.price-error{color:var(--error)}
-.sale-toggle{align-self:end;min-height:var(--touch-target)}
-/* The bar under the controls: chosen filters, each removable, and the order. */
-.filter-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-100) var(--space-200)}
-.filters-open{display:none}
-.filters-open .icon{color:var(--green)}
-.active-filters{display:flex;flex:1;flex-wrap:wrap;align-items:center;gap:var(--space-75);min-width:0}
-.active-chip{display:inline-flex;align-items:center;gap:var(--space-50);min-height:var(--space-400);max-width:100%;padding:var(--space-50) var(--space-75) var(--space-50) var(--space-100);border:1px solid var(--mint-line);border-radius:var(--rounded-full);background:var(--mint);color:var(--green);overflow-wrap:anywhere;text-align:left;cursor:pointer;transition:background-color var(--duration-color) var(--ease),color var(--duration-color) var(--ease),transform var(--duration-color) var(--ease)}
-.active-chip:hover,.active-chip:focus-visible{background:var(--green);color:var(--on-ink)}
+.price-error{margin-top:var(--space-50);color:var(--error)}
+.sale-toggle{display:inline-flex;align-items:center;gap:var(--space-75);min-height:var(--space-500);padding:0 var(--space-200);border:1px solid var(--field-border);border-radius:var(--rounded-full);background:var(--surface);color:var(--ink);white-space:nowrap;cursor:pointer;transition:background-color var(--duration-color) var(--ease),border-color var(--duration-color) var(--ease),color var(--duration-color) var(--ease)}
+.sale-toggle:hover:not(:disabled){border-color:var(--ink-soft)}
+.sale-toggle[aria-pressed=true]{border-color:var(--coral-deep);background:var(--coral-tint);color:var(--coral-deep)}
+.sale-toggle:disabled{border-style:dashed;color:var(--muted);cursor:not-allowed}
+.chip-count{color:var(--muted)}
+.sale-toggle[aria-pressed=true] .chip-count{color:var(--coral-deep)}
+.sort-field{display:flex;flex:none;align-items:center;gap:var(--space-75);margin-left:auto;color:var(--muted)}
+.filters-open{display:inline-flex;align-items:center;gap:var(--space-75);min-height:var(--touch-target);padding:0 var(--space-200);border:1px solid var(--field-border);border-radius:var(--rounded-full);background:var(--surface);color:var(--ink);cursor:pointer}
+.filters-open .icon{color:var(--ink-soft)}
+/* The chosen filters, each removable. */
+.active-filters{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-75)}
+.active-chip{display:inline-flex;align-items:center;gap:var(--space-50);min-height:var(--space-400);max-width:100%;padding:0 var(--space-100) 0 var(--space-200);border:0;border-radius:var(--rounded-full);background:var(--ink);color:var(--on-ink);overflow-wrap:anywhere;text-align:left;cursor:pointer;transition:background-color var(--duration-color) var(--ease),transform var(--duration-color) var(--ease)}
+.active-chip:hover,.active-chip:focus-visible{background:var(--ink-soft)}
 .active-chip:active{transform:scale(.98)}
-.sort-field{display:flex;align-items:center;gap:var(--space-75);margin-left:auto;color:var(--ink-soft)}
-.sort-field .field{width:auto;max-width:100%}
 /* While the next results load the old cards stay, dimmed, so nothing jumps. */
 .offer-grid{transition:opacity var(--duration-color) var(--ease)}
 .offer-grid.is-updating{opacity:.45}
@@ -243,17 +250,14 @@ html:has(.filter-sheet[open]){overflow:hidden}
 .filter-sheet::backdrop{background:var(--scrim)}
 @keyframes sheet-in{from{opacity:0;transform:translateY(var(--space-600))}to{opacity:1;transform:none}}
 .sheet-head{display:flex;align-items:center;justify-content:space-between;gap:var(--space-200);padding:var(--space-200) var(--space-200) var(--space-100)}
-.sheet-close{min-width:var(--touch-target);min-height:var(--touch-target)}
+.sheet-close{display:grid;place-items:center;min-width:var(--touch-target);min-height:var(--touch-target);border:0;border-radius:var(--rounded-full);background:var(--surface-muted);color:var(--ink);cursor:pointer}
 .sheet-body{display:flex;flex:1;flex-direction:column;gap:var(--space-300);min-height:0;padding:var(--space-100) var(--space-200) var(--space-200);overflow-y:auto;overscroll-behavior:contain}
-.sheet-body .filter-row{flex-direction:column;gap:var(--space-300)}
-.sheet-body .size-input{max-width:none}
-.sheet-body .filter-fields,.sheet-body .filter-fields.photo-fields{grid-template-columns:minmax(0,1fr);gap:var(--space-200)}
-.sheet-body .price-field{grid-column:auto}
-.sheet-body .sale-toggle{justify-self:start}
+.sheet-body .pill-field{width:100%;max-width:none;min-height:var(--touch-target)}
+.sheet-body select.pill-field{field-sizing:fixed}
+.sheet-body .price-box{flex:1}
+.sheet-body .sale-toggle{align-self:flex-start;min-height:var(--touch-target)}
 .sheet-foot{display:flex;align-items:center;justify-content:space-between;gap:var(--space-200);padding:var(--space-100) var(--space-200) calc(var(--space-100) + env(safe-area-inset-bottom));border-top:1px solid var(--line)}
 .sheet-foot .btn-primary{flex:1;max-width:240px}
-.results-meta .results-count{margin-left:auto}
-.results-count{display:inline-flex;align-items:center;padding:var(--space-50) var(--space-100);border:1px solid var(--line);border-radius:var(--rounded-full);background:var(--surface);color:var(--ink-soft);white-space:nowrap}
 .interpreted{display:flex;flex-direction:column;gap:var(--space-75);margin-bottom:var(--space-300);color:var(--ink-soft)}
 .interpreted strong{color:var(--ink)}
 .ranked-for{color:var(--ink-soft)}
@@ -267,42 +271,46 @@ html:has(.filter-sheet[open]){overflow:hidden}
 .error-state h3{color:var(--error)}
 .error-state p{color:var(--ink-soft)}
 .error-state .empty-icon{background:var(--surface);color:var(--error)}
-.offer-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:var(--space-300)}
-.offer-card{display:flex;flex-direction:column;min-width:0;padding:var(--space-75);border:1px solid var(--line);border-radius:var(--rounded-2xl);background:var(--surface);transition:border-color var(--duration-color) var(--ease);animation:card-in var(--duration-layout) var(--ease) both;animation-delay:min(calc(var(--i,0) * 60ms),360ms)}
-.offer-card:not(.skeleton):hover{border-color:var(--mint-line)}
+/* Products: the photo leads; under it the shop, a two-line title, the price and one quiet line.
+   No box around each one: the photo is the card. The title link covers the whole card. */
+.offer-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:var(--space-500) var(--space-200)}
+.offer-card{position:relative;display:flex;flex-direction:column;min-width:0;animation:card-in var(--duration-layout) var(--ease) both;animation-delay:min(calc(var(--i,0) * 60ms),360ms)}
 @keyframes card-in{from{opacity:0;transform:translateY(var(--space-300))}to{opacity:1;transform:none}}
-.offer-image{position:relative;height:260px;overflow:hidden;border-radius:var(--rounded-lg);background:var(--surface-muted)}
+.offer-image{position:relative;aspect-ratio:3/4;overflow:hidden;border-radius:var(--rounded-lg);background:var(--surface-muted)}
 .offer-image>img{display:block;width:100%;height:100%;object-fit:cover;transition:transform var(--duration-layout) var(--ease)}
 /* With a mouse, the photo leans in a little; the card itself stays put. */
 @media(hover:hover) and (pointer:fine){.offer-card:hover .offer-image>img{transform:scale(1.03)}}
 .image-placeholder{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--space-75);height:100%;color:var(--muted)}
-.match-pill{position:absolute;left:var(--space-100);bottom:var(--space-100);padding:var(--space-50) var(--space-75);border-radius:var(--rounded-full);background:var(--plate);color:var(--green)}
-.variant-pill{position:absolute;top:var(--space-100);right:var(--space-100);padding:var(--space-50) var(--space-75);border-radius:var(--rounded-full);background:var(--ink);color:var(--on-ink)}
-.deal-pill{position:absolute;top:var(--space-100);left:var(--space-100);padding:var(--space-50) var(--space-75);border-radius:var(--rounded-full);background:var(--coral);color:var(--ink)}
-.deal-pill.tracked{background:var(--coral-tint);color:var(--coral-deep);box-shadow:inset 0 0 0 1px var(--coral-deep)}
-.offer-info{display:flex;flex:1;flex-direction:column;min-width:0;padding:var(--space-200) var(--space-75) var(--space-75)}
-/* The shop: the first thing read under the photo, on a mint highlight so it stands out from the title. */
-.offer-source{align-self:flex-start;max-width:100%;padding:var(--space-25) var(--space-75);border-radius:var(--rounded);background:var(--mint);color:var(--green);overflow-wrap:anywhere}
-.offer-info h3{min-height:48px;margin:var(--space-50) 0 var(--space-200);overflow-wrap:anywhere}
-.offer-bottom{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--space-75);margin-top:auto}
-/* The price as a small swing tag: a point on the left, a punched hole, the amount and a quieter "Ft". */
-.price-tag{position:relative;display:inline-flex;align-items:baseline;padding:var(--space-25) var(--space-100) var(--space-25) var(--space-300);background:var(--coral-tint);color:var(--ink);white-space:nowrap;clip-path:polygon(var(--space-100) 0,100% 0,100% 100%,var(--space-100) 100%,0 50%)}
-.price-tag::before{content:"";position:absolute;left:var(--space-100);top:calc(50% - var(--space-50) / 2);width:var(--space-50);height:var(--space-50);border-radius:var(--rounded-full);background:var(--surface)}
-.price-unit{color:var(--coral-deep)}
-.offer-link{display:inline-flex;align-items:center;gap:var(--space-50);padding:var(--space-50) var(--space-75);border-radius:var(--rounded-full);color:var(--green);text-decoration:none;white-space:nowrap;transition:background-color var(--duration-color) var(--ease),transform var(--duration-color) var(--ease)}
-.offer-link:hover{background:var(--mint)}
-.offer-link:active{transform:scale(.98)}
-.demo-item-label{padding:var(--space-50) var(--space-75);border-radius:var(--rounded-full);background:var(--amber-bg);color:var(--amber-ink);white-space:nowrap}
-.offer-meta{margin-top:var(--space-100);color:var(--muted)}
-.offer-meta+.offer-meta{margin-top:var(--space-25)}
-/* Live price re-check: a pulsing dot while the shop page is read, the old price under a new one, a dimmed card for a gone offer. */
-.price-stack{display:inline-flex;flex-direction:column;align-items:flex-start;gap:var(--space-25)}
-.price-was{padding-left:var(--space-300);color:var(--muted)}
-.recheck-note{display:flex;align-items:center;gap:var(--space-50);margin-top:var(--space-50);color:var(--muted)}
+.match-pill{position:absolute;left:var(--space-100);bottom:var(--space-100);padding:var(--space-25) var(--space-75);border-radius:var(--rounded);background:var(--plate);color:var(--green)}
+.variant-pill{position:absolute;top:var(--space-100);right:var(--space-100);padding:var(--space-25) var(--space-75);border-radius:var(--rounded);background:var(--plate);color:var(--ink)}
+.deal-pill{position:absolute;top:var(--space-100);left:var(--space-100);padding:var(--space-25) var(--space-75);border-radius:var(--rounded);background:var(--coral);color:var(--ink)}
+.deal-pill.tracked{background:var(--plate);color:var(--coral-deep);box-shadow:inset 0 0 0 1px var(--coral-deep)}
+.offer-info{display:flex;flex-direction:column;gap:var(--space-25);min-width:0;padding-top:var(--space-100)}
+.offer-source{color:var(--muted);text-transform:uppercase;letter-spacing:var(--tracking-wide);overflow-wrap:anywhere}
+.offer-title{display:-webkit-box;overflow:hidden;color:var(--ink);overflow-wrap:anywhere;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2}
+.offer-link{color:inherit;text-decoration:none}
+.offer-link::after{content:"";position:absolute;inset:0;z-index:1;border-radius:var(--rounded-lg)}
+.offer-link:hover{text-decoration:underline;text-underline-offset:var(--space-50)}
+.offer-link:focus-visible{outline:none}
+.offer-link:focus-visible::after{outline:2px solid var(--focus);outline-offset:var(--space-50)}
+.offer-price{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--space-25) var(--space-75);margin-top:var(--space-50)}
+.price-now{color:var(--ink);white-space:nowrap}
+.price-now.on-sale{color:var(--coral-deep)}
+.price-was{color:var(--muted);white-space:nowrap}
+.demo-item-label{color:var(--amber-ink)}
+.offer-meta{color:var(--muted)}
+/* The facts under a card: each starts with a dot; the row is pulled left by one dot's width and
+   clipped, so a fact that starts a line shows no dot. */
+.offer-meta:has(.meta-row){overflow:hidden}
+.meta-row{display:flex;flex-wrap:wrap;margin-left:-1.2em}
+.meta-part::before{content:"·" / "";display:inline-block;width:1.2em;text-align:center}
+.freshness.meta-part::before{margin-right:calc(var(--space-50) * -1)}
+/* Live price re-check: a pulsing dot while the shop page is read, the old price beside the new one, a dimmed card for a gone offer. */
+.recheck-note{display:flex;align-items:center;gap:var(--space-50);color:var(--muted)}
 .recheck-note.gone{color:var(--error)}
 .recheck-dot{width:var(--space-50);height:var(--space-50);border-radius:var(--rounded-full);background:var(--green);animation:recheck-pulse 1s var(--ease) infinite alternate}
 @keyframes recheck-pulse{from{opacity:.25}to{opacity:1}}
-.offer-card.is-gone .offer-image,.offer-card.is-gone .price-tag{opacity:.45}
+.offer-card.is-gone .offer-image,.offer-card.is-gone .price-now{opacity:.45}
 .freshness{display:inline-flex;align-items:center;gap:var(--space-50);white-space:nowrap}
 .freshness.stale{color:var(--error);font-weight:600}
 /* Loading: card-shaped placeholders with a light sheen sweeping across them. It moves by transform only, and stops under reduced motion. */
@@ -341,20 +349,20 @@ html:has(.filter-sheet[open]){overflow:hidden}
 @media print{.reveal-pending{opacity:1;transform:none}}
 
 /* Numbers that sit in columns or change in place keep one width per digit. */
-.price-tag,.results-count,.offer-meta,input[type=number]{font-variant-numeric:tabular-nums}
+.price-now,.price-was,.results-count,.offer-meta,.chip-count,input[type=number]{font-variant-numeric:tabular-nums}
 
 /* Touch screens: every small control grows to the touch target, with the 8px gaps already set. */
-@media(pointer:coarse){.btn-sm,.chip-button,.text-button,.offer-link,.jump-link,.header-tab,.filter-chip,.active-chip{min-height:var(--touch-target)}.chip-button,.text-button{min-width:var(--touch-target)}.text-button,.jump-link{display:inline-flex;align-items:center}}
+@media(pointer:coarse){.btn-sm,.chip-button,.text-button,.jump-link,.header-tab,.pill-field,.sale-toggle,.active-chip,.filters-open{min-height:var(--touch-target)}.chip-button,.text-button{min-width:var(--touch-target)}.text-button,.jump-link{display:inline-flex;align-items:center}}
 
 /* Layout breakpoints */
-@media(max-width:1000px){.site-shell{padding-inline:var(--space-400)}.not-found{grid-template-columns:minmax(0,1fr)}.hero-art{display:none}.filter-fields{grid-template-columns:repeat(3,minmax(0,1fr))}.price-field{grid-column:span 2}}
+@media(max-width:1000px){.site-shell{padding-inline:var(--space-400)}.not-found{grid-template-columns:minmax(0,1fr)}.hero-art{display:none}}
 @media(max-width:800px){.search-layout.with-photo{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:700px){.site-shell{padding-inline:var(--space-200)}.search-hero{padding:var(--space-300) 0}.hero-lede{margin-top:var(--space-200)}.search-intro{margin-bottom:var(--space-200)}.search-panel,.photo-panel{padding:var(--space-200)}.offer-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-200)}.offer-image{height:220px}.footer-inner{flex-direction:column;gap:var(--space-100)}.footer-notes{text-align:left}.not-found{padding:var(--space-700) 0}}
-@media(max-width:480px){.results-lead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}.header-bar{gap:var(--space-200)}.brand-name,.market-label{letter-spacing:var(--tracking-wide)}.search-row{flex-wrap:wrap}.search-row .field{flex-basis:100%}.search-row .btn-primary{flex:1}.photo-preview.has-photo{height:340px}.understood{padding:var(--space-100)}.offer-grid{grid-template-columns:minmax(0,1fr)}.offer-image{height:280px}.offer-info h3{min-height:0}}
+@media(max-width:700px){.site-shell{padding-inline:var(--space-200)}.search-hero{padding:var(--space-400) 0 var(--space-300)}.search-hero.is-compact{padding:var(--space-200) 0 0}.photo-panel{padding:var(--space-200)}.offer-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-400) var(--space-100)}.footer-inner{flex-direction:column;gap:var(--space-100)}.footer-notes{text-align:left}.not-found{padding:var(--space-700) 0}.field-hint,.try-row,.look-toggle,.jump-link{margin-left:0;padding-left:0}}
+@media(max-width:480px){.results-lead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}.photo-word{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}.search-bar{padding-left:var(--space-100)}.search-submit{padding-inline:var(--space-200)}.photo-preview.has-photo{height:340px}.understood{padding:var(--space-100)}}
 
-/* Phones: the filters fold into the sheet; the Filters button and the order share one row, the chosen filters wrap below. */
-@media(max-width:640px){.filters-open{display:inline-flex}.filter-toolbar .active-filters{order:3;flex-basis:100%}.sort-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}.active-chip,.filter-chip{min-height:var(--touch-target)}}
+/* Phones: the filters fold into the sheet; the Filters button and the order share one row. */
+@media(max-width:640px){.results-head .sort-field{display:none}.filter-bar{align-items:center}.sort-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}}
 
 /* Reduced motion: movement becomes a plain opacity change, or nothing. */
-@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.brand-mark{transition:none}.brand:hover .brand-mark{transform:none}.offer-card:hover .offer-image>img{transform:none}.reveal-pending{transform:none}.offer-card{animation-name:card-fade}.btn:active:not(:disabled),.chip-button:active:not(:disabled),.text-button:active:not(:disabled),.offer-link:active{transform:none}.skip-link{transition:none}.skeleton .offer-image::after,.skeleton .skeleton-line::after{animation:none;display:none}.photo-preview.scanning::after{height:100%;animation:none;opacity:.6}.recheck-dot{animation:none}.filter-sheet[open]{animation-name:card-fade}.filter-chip:active:not(:disabled),.active-chip:active{transform:none}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.brand-mark{transition:none}.brand:hover .brand-mark{transform:none}.offer-card:hover .offer-image>img{transform:none}.reveal-pending{transform:none}.offer-card{animation-name:card-fade}.btn:active:not(:disabled),.chip-button:active:not(:disabled),.text-button:active:not(:disabled),.offer-link:active{transform:none}.skip-link{transition:none}.skeleton .offer-image::after,.skeleton .skeleton-line::after{animation:none;display:none}.photo-preview.scanning::after{height:100%;animation:none;opacity:.6}.recheck-dot{animation:none}.filter-sheet[open]{animation-name:card-fade}.active-chip:active{transform:none}}
 @keyframes card-fade{from{opacity:0}to{opacity:1}}

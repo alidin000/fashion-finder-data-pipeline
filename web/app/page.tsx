@@ -5,7 +5,7 @@
 import { CSSProperties, FormEvent, KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, memo, PointerEvent as ReactPointerEvent, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { EXAMPLE_SEARCHES, exampleSearch } from "./_components/example-searches";
 import { Icon } from "./_components/icons";
-import { LiveFilters } from "./_components/live-filters";
+import { LiveFilters, SortSelect } from "./_components/live-filters";
 import { SiteFooter } from "./_components/site-footer";
 import { SiteHeader } from "./_components/site-header";
 import { clickEvent, errorEvent, MetricEvent, searchEvent, SearchType } from "../lib/analytics";
@@ -145,31 +145,37 @@ function OfferCard({ item, stagger, searchType, onOpen, now, note, sizeChosen }:
   const match = matchLabel(searchType, item.match_type);
   const deal = parseDeal(item.deal);
   const dealText = deal ? dealLabels(deal, formatHuf) : null;
+  // The older price, struck through: a live re-check's previous price, or the deal's reference price.
+  const was = (note?.kind === "changed" ? note.text : dealText?.was ?? "").replace(/^Was /, "");
+  const onSale = Boolean(dealText) || note?.kind === "changed";
+  // With policies open, every offer's credit is "Product data and photos: <shop>", which only
+  // repeats the shop line; a policy's own wording still shows.
+  const credit = item.attribution && item.attribution !== `Product data and photos: ${shop}` ? item.attribution : null;
   return (
     <article className={note?.kind === "gone" ? "offer-card is-gone" : "offer-card"} style={{ "--i": stagger } as CSSProperties}>
       <div className="offer-image">
-        {image ? <img src={image} alt={item.title} lang="hu" loading="lazy" referrerPolicy="no-referrer" onError={() => setImageFailed(true)} /> : <div className="image-placeholder"><Icon name="coat-hanger" size={32} /><small className="caption-4">Image not available</small></div>}
+        {image ? <img src={image} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setImageFailed(true)} /> : <div className="image-placeholder"><Icon name="coat-hanger" size={28} /><small className="caption-5">No photo</small></div>}
         {dealText && <span className={`deal-pill caption-3${deal?.basis === "tracked" ? " tracked" : ""}`} title={dealText.source}>{dealText.badge}<span className="visually-hidden">. {dealText.source}</span></span>}
         {match && <span className="match-pill caption-4">{match}</span>}
         {variants && <span className="variant-pill caption-4" title={item.variant_colours?.length ? `Also in: ${item.variant_colours.join(", ")}` : "Similar listings of this product from the same shop"}>{variants}<span className="visually-hidden">{item.variant_colours?.length ? `: also in ${item.variant_colours.join(", ")}` : " similar listings of this product"}</span></span>}
       </div>
       <div className="offer-info">
-        <span className="offer-source body-4">{shop}</span>
-        <h3 lang="hu" className="title-3">{item.title}</h3>
-        <div className="offer-bottom">
-          <span className="price-stack">
-            <strong className="price-tag title-1">{formatHuf(item.price_amount)}<span className="price-unit"> Ft</span></strong>
-            {note?.kind === "changed" ? <s className="price-was caption-4">{note.text}</s> : dealText && <s className="price-was caption-4" title={dealText.source}>{dealText.was}</s>}
-          </span>
-          {sample ? <span className="demo-item-label caption-3">{sample}</span> : <a className="offer-link button-sm" href={item.source_url} target="_blank" rel="noopener noreferrer" onClick={() => onOpen(item.source_key)}>View item<span className="visually-hidden">: <span lang="hu">{item.title}</span> at {shop}</span><Icon name="arrow-up-right" size={16} /></a>}
-        </div>
-        <p className="offer-meta caption-5">
-          {freshness ? <time className={freshness.stale ? "freshness stale" : "freshness"} dateTime={item.last_checked_at} title={`Checked ${checkedDate.format(new Date(item.last_checked_at ?? ""))}`}>{freshness.stale && <Icon name="warning" size={12} />}{freshness.text}{freshness.stale && <span className="visually-hidden">; the price may have changed</span>}</time> : null}
-          {freshness ? " · " : ""}{stock}
+        <span className="offer-source caption-3" title={item.attribution ?? undefined}>{shop}</span>
+        <h3 lang="hu" className="offer-title body-6">
+          {sample ? item.title : <a className="offer-link" href={item.source_url} target="_blank" rel="noopener noreferrer" onClick={() => onOpen(item.source_key)}>{item.title}<span className="visually-hidden" lang="en"> at {shop}, opens the shop&apos;s page</span></a>}
+        </h3>
+        <p className="offer-price">
+          <strong className={`price-now body-1${onSale ? " on-sale" : ""}`}>{formatHuf(item.price_amount)} Ft</strong>
+          {was && <span className="price-was caption-2" title={dealText?.source}><span className="visually-hidden">Was </span><s>{was}</s></span>}
         </p>
+        <p className="offer-meta caption-5"><span className="meta-row">
+          {freshness ? <time className={freshness.stale ? "meta-part freshness stale" : "meta-part freshness"} dateTime={item.last_checked_at} title={`Checked ${checkedDate.format(new Date(item.last_checked_at ?? ""))}`}>{freshness.stale && <Icon name="warning" size={12} />}{freshness.text}{freshness.stale && <span className="visually-hidden">; the price may have changed</span>}</time> : null}
+          <span className="meta-part">{freshness && <span className="visually-hidden">, </span>}{stock}</span>
+          {sample && <span className="meta-part demo-item-label"><span className="visually-hidden">, </span>{sample}</span>}
+        </span></p>
         {note && note.kind !== "changed" && <p className={`recheck-note caption-5 ${note.kind}`}>{note.kind === "checking" && <span className="recheck-dot" aria-hidden="true" />}{note.text}</p>}
-        {sizeChosen && !item.size_options?.length && <p className="offer-meta size-note caption-5">Size not listed — check the shop</p>}
-        {item.attribution && <p className="offer-meta caption-5">{item.attribution}</p>}
+        {sizeChosen && !item.size_options?.length && <p className="offer-meta size-note caption-5">Size not listed: check the shop</p>}
+        {credit && <p className="offer-meta caption-5">{credit}</p>}
       </div>
     </article>
   );
@@ -185,7 +191,7 @@ const OfferGrid = memo(function OfferGrid({ items, firstNew, searchType, onOpen,
 
 // Shaped like an offer card: photo, shop, title and price.
 function LoadingGrid() {
-  return <div className="offer-grid loading-grid" aria-hidden="true">{[0, 1, 2, 3].map((key) => <div className="offer-card skeleton" key={key}><div className="offer-image" /><div className="offer-info"><span className="skeleton-line" /><span className="skeleton-line" /><span className="skeleton-line" /></div></div>)}</div>;
+  return <div className="offer-grid loading-grid" aria-hidden="true">{[0, 1, 2, 3, 4].map((key) => <div className="offer-card skeleton" key={key}><div className="offer-image" /><div className="offer-info"><span className="skeleton-line" /><span className="skeleton-line" /><span className="skeleton-line" /></div></div>)}</div>;
 }
 
 export default function Home() {
@@ -327,16 +333,12 @@ export default function Home() {
     return () => observer.disconnect();
   }, []);
 
-  // A search the shopper starts takes them to its results: the results bar scrolls to where it
-  // sticks under the header, without motion if asked, and focus moves to its heading.
+  // A search the shopper starts takes them to its results: the page returns to where the short
+  // search bar sits just under the header, with the heading and filters below it, without motion if
+  // asked, and focus moves to the heading.
   useEffect(() => {
     if (!jumpRequest) return;
-    const section = document.getElementById("results");
-    const bar = section?.querySelector<HTMLElement>(".results-head");
-    if (!section || !bar) return;
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const top = section.getBoundingClientRect().top + window.scrollY - (parseFloat(getComputedStyle(bar).top) || 0);
-    window.scrollTo({ top: Math.max(0, top), behavior: reduce ? "instant" : "smooth" });
+    scrollToResultsTop();
     resultsTitle.current?.focus({ preventScroll: true });
   }, [jumpRequest]);
 
@@ -405,6 +407,16 @@ export default function Home() {
     drag.current = null;
     setDraftCrop(null);
     setCropMode((on) => !on);
+  }
+
+  // The top of the results: the search bar just under the sticky header, without motion if asked.
+  function scrollToResultsTop() {
+    const hero = document.querySelector<HTMLElement>(".search-hero");
+    const header = document.querySelector<HTMLElement>(".site-header");
+    if (!hero) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const top = hero.getBoundingClientRect().top + window.scrollY - (header?.offsetHeight ?? 0);
+    window.scrollTo({ top: Math.max(0, top), behavior: reduce ? "instant" : "smooth" });
   }
 
   // Text, look, photo and load-more share one controller: a newer request aborts the older one,
@@ -572,16 +584,13 @@ export default function Home() {
     void runSearch("search", params, undefined, context);
   }
 
-  // After a filter change the toolbar stays in sight: if the page was scrolled past it (a phone's
-  // sheet is used from anywhere), the results bar returns to where it sticks, without motion if asked.
+  // After a filter change the filters stay in sight: if the page was scrolled past them, it returns
+  // to the top of the results.
   function keepToolbarInView() {
-    const section = document.getElementById("results");
-    const bar = section?.querySelector<HTMLElement>(".results-head");
-    const toolbar = section?.querySelector<HTMLElement>(".live-filters");
-    if (!section || !bar || !toolbar || toolbar.getBoundingClientRect().top >= bar.getBoundingClientRect().bottom - 1) return;
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const top = section.getBoundingClientRect().top + window.scrollY - (parseFloat(getComputedStyle(bar).top) || 0);
-    window.scrollTo({ top: Math.max(0, top), behavior: reduce ? "instant" : "smooth" });
+    const toolbar = document.querySelector<HTMLElement>("#results .live-filters");
+    const header = document.querySelector<HTMLElement>(".site-header");
+    if (!toolbar || toolbar.getBoundingClientRect().top >= (header?.getBoundingClientRect().bottom ?? 0)) return;
+    scrollToResultsTop();
   }
 
   // A live filter changed: run the same search again at once, words and photo kept. A later change
@@ -610,8 +619,8 @@ export default function Home() {
   }
 
   // The Deals tab: a search like any other, so Back, reload and a shared link all work.
+  // A search still loading is replaced, as a newer request always is.
   function showDeals() {
-    if (busy) return;
     runTextSearch(DEALS_SEARCH, "push", "deals");
   }
 
@@ -890,6 +899,8 @@ export default function Home() {
   // sit a long scroll below it. Photo results set `shown`; text results leave it null.
   const textOutcome = shown !== null ? null : status === "error" ? "Search failed: see why" : status === "ready" ? (items.length ? `See ${plural(items.length, "offer", "offers")}` : "No offers found: see what to try") : null;
   const photoOutcome = shown !== null && status === "ready" && visibleItems.length ? `See ${plural(visibleItems.length, "match", "matches")}` : null;
+  // Once there are results, the headline and the examples fold away and the search bar sits above them.
+  const resultsShown = status !== "idle" || items.length > 0;
   const filterState = searched ?? EMPTY_SEARCH;
   // Photo searches show and send only the filters the photo endpoint reads.
   const filtersUsed = activeFilters(filterState, nameOf).some((chip) => searchKind === "text" || PHOTO_FILTERS.has(chip.key));
@@ -911,33 +922,34 @@ export default function Home() {
 
   return (
     <>
-      <SiteHeader current onDeals={showDeals} dealsCurrent={dealsShown} />
+      <SiteHeader current onDeals={showDeals} dealsCurrent={dealsShown} onSearch={changeSearch} />
       <main id="main" tabIndex={-1}>
         <div className="site-shell">
           <p className="visually-hidden" role="status" aria-live="polite">{announcement}</p>
           {demoMode && <div className="demo-banner body-6"><Icon name="info" size={16} /><p><strong className="body-4">LOCAL DEMO</strong> · Made-up products and prices. No shop links or live stock.</p></div>}
 
-          <section className="search-hero" id="search" aria-labelledby="hero-title">
+          <section className={`search-hero${resultsShown ? " is-compact" : ""}`} id="search" aria-labelledby="hero-title">
             <div className="search-intro">
               <h1 id="hero-title" className="hero-title heading-5 md:heading-3">Fashion, priced <span className="hero-accent">in forint.</span></h1>
               <p className="hero-lede body-3">{demoMode ? "Made-up sample items, priced in forint, for trying out search, filters and budgets." : "Search Hungarian fashion shops by words or with a photo, and compare prices in forint."}</p>
             </div>
             <div className={`search-layout${photoOpen ? " with-photo" : ""}`}>
               <form className="search-panel" role="search" onSubmit={submit}>
-                <label className="field-label title-4" htmlFor="query">What are you looking for?</label>
-                <div className="search-row">
-                  <input id="query" className="field body-3" enterKeyHint="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="e.g. black jacket under 15 000 Ft" />
-                  <button className="btn btn-primary button-md" type="submit" aria-disabled={searchLocked || undefined} aria-busy={textBusy || undefined}>{textBusy ? "Searching…" : <>Search<Icon name="arrow-right" /></>}</button>
-                  <button className="photo-toggle btn btn-secondary button-md" type="button" aria-expanded={photoOpen} aria-controls="photo-panel" onClick={() => setPhotoOpen((open) => !open)}><Icon name="camera" />Photo<span className="visually-hidden"> search</span></button>
+                <label className="visually-hidden" htmlFor="query">What are you looking for?</label>
+                <div className="search-bar">
+                  <Icon name="magnifying-glass" size={20} />
+                  <input id="query" className="search-input body-3" type="search" enterKeyHint="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={resultsShown ? "Search again" : "What are you looking for?"} />
+                  <button className="photo-toggle button-sm" type="button" aria-expanded={photoOpen} aria-controls="photo-panel" onClick={() => setPhotoOpen((open) => !open)}><Icon name="camera" size={20} /><span className="photo-word">Photo</span><span className="visually-hidden"> search</span></button>
+                  <button className="search-submit btn btn-primary button-sm" type="submit" aria-disabled={searchLocked || undefined} aria-busy={textBusy || undefined}>{textBusy ? "Searching…" : "Search"}</button>
                 </div>
                 {textOutcome && <a className="jump-link button-sm" href="#results" onClick={jumpToResults}>{textOutcome}<Icon name="arrow-down" size={16} /></a>}
-                <p className="field-hint caption-2">English or Hungarian. A budget like <span lang="hu">“10 000 Ft alatt”</span> sets the price limit.</p>
+                {!resultsShown && <p className="field-hint caption-2">English or Hungarian. A budget like <span lang="hu">“10 000 Ft alatt”</span> sets the price limit.</p>}
                 {lookCapability && <label className="look-toggle body-5"><input type="checkbox" checked={matchByLook} onChange={(event) => setMatchByLook(event.target.checked)} /> Search by look: find clothes whose photos fit your words</label>}
-                <div className="try-row">
+                {!resultsShown && <div className="try-row">
                   <span className="try-label caption-3" id="try-label">Try</span>
                   {!demoMode && <button className="chip-button chip-deals button-xsm" type="button" aria-describedby="try-label" onClick={showDeals}>Deals right now</button>}
                   {EXAMPLE_SEARCHES.map((example) => <button className="chip-button button-xsm" type="button" key={example.text} lang={example.lang} aria-describedby="try-label" onClick={() => searchExample(example.text)}>{example.text}</button>)}
-                </div>
+                </div>}
               </form>
               <div id="photo-panel" className="photo-panel" hidden={!photoOpen} aria-busy={photoBusy}>
                 <h2 className="heading-6">Search with a photo</h2>
@@ -988,13 +1000,11 @@ export default function Home() {
           <section className="results-section" id="results" aria-labelledby="results-title" aria-busy={status === "loading"} hidden={status === "idle" && items.length === 0}>
             <div className="results-head">
               <h2 id="results-title" ref={resultsTitle} tabIndex={-1} className="heading-6 md:heading-5">{heading.lead && <span className="results-lead">{heading.lead} </span>}{heading.subject}</h2>
-              <button className="btn btn-secondary btn-sm button-sm" type="button" onClick={changeSearch}><Icon name="magnifying-glass" size={16} />Change search</button>
+              {!(status === "error" && items.length === 0) && <span className="results-count caption-2">{status === "loading" && loadingPage === "first" ? (items.length ? "Updating…" : "Searching…") : resultCount}</span>}
+              {status !== "idle" && searchKind === "text" && <SortSelect state={filterState} onChange={changeFilters} />}
             </div>
             {status !== "idle" && <LiveFilters state={filterState} facets={searchKind === "text" ? facets : null} kind={searchKind} demoMode={demoMode} shops={shops} shopName={nameOf} countLabel={sheetButton} updating={updating} onChange={changeFilters} />}
-            <div className="results-meta">
-              {summary && <p className="results-summary caption-2">{summary}</p>}
-              {!(status === "error" && items.length === 0) && <span className="results-count caption-4">{status === "loading" && loadingPage === "first" ? (items.length ? "Updating…" : "Searching…") : resultCount}</span>}
-            </div>
+            {summary && <p className="results-summary caption-2">{summary}</p>}
             {droppedNote && <p className="dropped-note body-6"><Icon name="info" size={16} />{droppedNote}</p>}
             {look && status === "ready" && (
               <div className="interpreted body-6" role="group" aria-label="How we read your search">
