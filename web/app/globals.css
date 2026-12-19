@@ -70,6 +70,13 @@ strong,b{font-weight:600}
 @media(hover:hover) and (pointer:fine){.brand:hover .brand-mark{transform:rotate(-8deg)}}
 .brand-name{text-transform:uppercase;letter-spacing:var(--tracking-widest);white-space:nowrap}
 .market-label{color:var(--muted);text-transform:uppercase;letter-spacing:var(--tracking-widest);white-space:nowrap}
+.header-nav{display:flex;align-items:center;margin-left:auto}
+.header-tab{display:inline-flex;align-items:center;min-height:32px;padding:var(--space-50) var(--space-100);border-radius:var(--rounded-full);color:var(--ink);text-decoration:none;transition:background var(--duration-color) var(--ease),color var(--duration-color) var(--ease)}
+.header-tab:hover,.header-tab:focus-visible{background:var(--coral-tint);color:var(--coral-deep)}
+.header-tab[aria-current=page]{background:var(--coral);color:var(--ink)}
+@media(max-width:480px){.header-bar{gap:var(--space-100);padding-right:var(--space-100)}.brand{gap:var(--space-75)}.header-tab{padding-inline:var(--space-75)}}
+@media(max-width:400px){.brand-name,.market-label{letter-spacing:normal}.brand-name{font-size:.8125rem}}
+@media(max-width:380px){.site-header{padding-inline:var(--space-100)}.header-bar{gap:var(--space-75)}.brand-mark{width:32px;height:32px}.brand-name{font-size:.75rem}.header-tab{padding-inline:var(--space-50)}}
 
 /* Demo notice */
 .demo-banner{display:flex;align-items:flex-start;gap:var(--space-75);margin-top:var(--space-300);padding:var(--space-100) var(--space-200);border:1px solid var(--amber-line);border-radius:var(--rounded-xl);background:var(--amber-bg);color:var(--amber-ink)}
@@ -136,6 +143,7 @@ input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--coral-de
 .try-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-75);margin-top:var(--space-200);padding-top:var(--space-200);border-top:1px solid var(--line)}
 .try-label{margin-right:var(--space-25);color:var(--muted);text-transform:uppercase;letter-spacing:var(--tracking-widest)}
 .filter-grid label{display:flex;flex-direction:column;gap:var(--space-75);min-width:0;color:var(--ink-soft)}
+.filter-grid .check-field{flex-direction:row;align-items:center;align-self:end;min-height:var(--touch-target)}
 
 /* Photo panel */
 .photo-panel{position:relative;display:flex;flex-direction:column;align-items:flex-start;min-width:0;padding:var(--space-300);border:1px solid var(--mint-card);border-radius:var(--rounded-3xl);background:var(--mint)}
@@ -175,6 +183,7 @@ input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--coral-de
 .chip-button:hover:not(:disabled),.chip-button:focus-visible{background:var(--green);border-color:var(--green);color:var(--on-ink)}
 .chip-button:active:not(:disabled){transform:scale(.98)}
 .chip-button:disabled{opacity:.6;cursor:not-allowed}
+.chip-deals{border-color:var(--coral);background:var(--coral-tint);color:var(--coral-deep)}
 
 /* Results */
 .results-section{min-height:300px;padding-bottom:var(--space-800)}
@@ -212,6 +221,8 @@ input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--coral-de
 .image-placeholder{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--space-75);height:100%;color:var(--muted)}
 .match-pill{position:absolute;left:var(--space-100);bottom:var(--space-100);padding:var(--space-50) var(--space-75);border-radius:var(--rounded-full);background:var(--plate);color:var(--green)}
 .variant-pill{position:absolute;top:var(--space-100);right:var(--space-100);padding:var(--space-50) var(--space-75);border-radius:var(--rounded-full);background:var(--ink);color:var(--on-ink)}
+.deal-pill{position:absolute;top:var(--space-100);left:var(--space-100);padding:var(--space-50) var(--space-75);border-radius:var(--rounded-full);background:var(--coral);color:var(--ink)}
+.deal-pill.tracked{background:var(--coral-tint);color:var(--coral-deep);box-shadow:inset 0 0 0 1px var(--coral-deep)}
 .offer-info{display:flex;flex:1;flex-direction:column;min-width:0;padding:var(--space-200) var(--space-75) var(--space-75)}
 /* The shop: the first thing read under the photo, on a mint highlight so it stands out from the title. */
 .offer-source{align-self:flex-start;max-width:100%;padding:var(--space-25) var(--space-75);border-radius:var(--rounded);background:var(--mint);color:var(--green);overflow-wrap:anywhere}
@@ -276,7 +287,7 @@ input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--coral-de
 .price-tag,.results-count,.offer-meta,input[type=number]{font-variant-numeric:tabular-nums}
 
 /* Touch screens: every small control grows to the touch target, with the 8px gaps already set. */
-@media(pointer:coarse){.btn-sm,.chip-button,.text-button,.offer-link,.jump-link{min-height:var(--touch-target)}.chip-button,.text-button{min-width:var(--touch-target)}.text-button,.jump-link{display:inline-flex;align-items:center}}
+@media(pointer:coarse){.btn-sm,.chip-button,.text-button,.offer-link,.jump-link,.header-tab{min-height:var(--touch-target)}.chip-button,.text-button{min-width:var(--touch-target)}.text-button,.jump-link{display:inline-flex;align-items:center}}
 
 /* Layout breakpoints */
 @media(max-width:1000px){.site-shell{padding-inline:var(--space-400)}.not-found{grid-template-columns:minmax(0,1fr)}.hero-art{display:none}.filter-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}

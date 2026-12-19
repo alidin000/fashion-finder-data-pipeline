@@ -2,7 +2,7 @@
 // Photo searches stay out of the address: the photo only ever leaves the browser to be searched.
 
 export const CATEGORIES = ["jackets", "coats", "dresses", "sweaters", "shirts", "blouses", "tops", "trousers", "jeans", "skirts", "shorts", "shoes", "bags", "accessories"] as const;
-export const SORTS = ["relevance", "price-asc", "price-desc", "recent"] as const;
+export const SORTS = ["relevance", "price-asc", "price-desc", "recent", "discount"] as const;
 export type Sort = (typeof SORTS)[number];
 
 export type SearchState = {
@@ -12,12 +12,28 @@ export type SearchState = {
   size: string;
   maxPrice: string;
   source: string;
-  // null: the page chooses, best match with words and cheapest first without.
+  // Only offers on sale: the shop's own sale price, or a drop our price history saw.
+  onSale: boolean;
+  // null: the page chooses (see effectiveSort).
   sort: Sort | null;
   look: boolean;
 };
 
-export const EMPTY_SEARCH: SearchState = { query: "", category: "", colour: "", size: "", maxPrice: "", source: "", sort: null, look: false };
+export const EMPTY_SEARCH: SearchState = { query: "", category: "", colour: "", size: "", maxPrice: "", source: "", onSale: false, sort: null, look: false };
+
+// The Deals tab: everything on sale. A plain search, so it has an address too.
+export const DEALS_SEARCH: SearchState = { ...EMPTY_SEARCH, onSale: true };
+
+/**
+ * The order when the shopper picked none: biggest discount for deals, best match for words,
+ * cheapest first otherwise. "Best match" without words means nothing, so it falls back the same way.
+ */
+export function effectiveSort(state: Pick<SearchState, "query" | "sort" | "onSale">): Sort {
+  const hasQuery = Boolean(state.query.trim());
+  if (state.sort && (hasQuery || state.sort !== "relevance")) return state.sort;
+  if (state.onSale) return "discount";
+  return hasQuery ? "relevance" : "price-asc";
+}
 
 // Shared links are typed by people and bots alike: keep text short and drop values the form cannot show.
 const MAX_TEXT = 200;
@@ -37,6 +53,7 @@ export function searchToUrl(state: SearchState): string {
   if (state.size.trim()) params.set("size", state.size.trim());
   if (state.maxPrice) params.set("max_price", state.maxPrice);
   if (state.source) params.set("source", state.source);
+  if (state.onSale) params.set("on_sale", "1");
   if (state.sort) params.set("sort", state.sort);
   if (state.look) params.set("look", "1");
   return params.toString();
@@ -52,9 +69,10 @@ export function searchFromUrl(search: string): SearchState | null {
     size: text(params.get("size")),
     maxPrice: /^\d{1,9}$/.test(params.get("max_price") ?? "") ? (params.get("max_price") as string) : "",
     source: /^[a-z0-9_-]{1,40}$/.test(params.get("source") ?? "") ? (params.get("source") as string) : "",
+    onSale: params.get("on_sale") === "1",
     sort: oneOf(SORTS, params.get("sort")),
     look: params.get("look") === "1",
   };
-  const hasSearch = state.query || state.category || state.colour || state.size || state.maxPrice || state.source;
+  const hasSearch = state.query || state.category || state.colour || state.size || state.maxPrice || state.source || state.onSale;
   return hasSearch ? state : null;
 }

@@ -20,3 +20,10 @@ test("repeats every filter the search used, budget read from the words included"
   // A shop the page has no name for still shows, as its key.
   assert.equal(filterSummary({ ...EMPTY_SEARCH, source: "newshop" }, shops), "newshop");
 });
+
+test("deals say so: in the heading without words, in the summary with them", () => {
+  assert.deepEqual(resultsHeading("text", "", true), { lead: "", subject: "Deals right now" });
+  assert.deepEqual(resultsHeading("text", "kabát", true), { lead: "Deals for", subject: "“kabát”" });
+  assert.equal(filterSummary({ ...EMPTY_SEARCH, query: "kabát", onSale: true, source: "reserved" }, shops), "Reserved · on sale only");
+  assert.equal(filterSummary({ ...EMPTY_SEARCH, onSale: true }, shops), "");
+});

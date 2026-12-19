@@ -15,7 +15,8 @@ import { countText, nextPage } from "../lib/paging";
 import { parseSearchInput } from "../lib/query";
 import { parseRecheck, RecheckNote, recheckNote, staleOfferIds, withRechecked } from "../lib/recheck";
 import { filterSummary, resultsHeading } from "../lib/results";
-import { CATEGORIES, EMPTY_SEARCH, isSort, SearchState, searchFromUrl, searchToUrl, Sort } from "../lib/search-url";
+import { CATEGORIES, DEALS_SEARCH, effectiveSort, EMPTY_SEARCH, isSort, SearchState, searchFromUrl, searchToUrl, Sort } from "../lib/search-url";
+import { dealLabels, parseDeal } from "../lib/deals";
 
 type Offer = {
   id: number;
@@ -25,6 +26,8 @@ type Offer = {
   category: string | null;
   price_amount: string;
   currency: "HUF";
+  // Checked with parseDeal before use: the API is a separate system.
+  deal?: unknown;
   source_url: string;
   image_urls: string[];
   colour_names: string[];
@@ -97,7 +100,7 @@ const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? "";
 const OFFLINE = "The search service did not answer. It may be starting up, so try again in a moment.";
 const CATALOGUE_PENDING = "Photo search is not available yet. Try a text search for now.";
 const NO_FILTERS = { category: "", colour: "", size: "", maxPrice: "", source: "" };
-const FILTER_KEYS = ["category", "colour", "size", "max_price", "source"];
+const FILTER_KEYS = ["category", "colour", "size", "max_price", "source", "on_sale"];
 const money = new Intl.NumberFormat("hu-HU", { maximumFractionDigits: 0 });
 const checkedDate = new Intl.DateTimeFormat("hu-HU", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Budapest" });
 const pct = (value: number) => Math.round(value * 100);
@@ -128,10 +131,13 @@ function OfferCard({ item, stagger, searchType, onOpen, now, note }: { item: Off
   const stock = item.availability_status === "in_stock" ? "In stock" : item.availability_status === "out_of_stock" ? "Out of stock" : "Stock not confirmed";
   const shop = item.source_name ?? sourceName(item.source_key);
   const match = matchLabel(searchType, item.match_type);
+  const deal = parseDeal(item.deal);
+  const dealText = deal ? dealLabels(deal, formatHuf) : null;
   return (
     <article className={note?.kind === "gone" ? "offer-card is-gone" : "offer-card"} style={{ "--i": stagger } as CSSProperties}>
       <div className="offer-image">
         {image ? <img src={image} alt={item.title} lang="hu" loading="lazy" referrerPolicy="no-referrer" onError={() => setImageFailed(true)} /> : <div className="image-placeholder"><Icon name="coat-hanger" size={32} /><small className="caption-4">Image not available</small></div>}
+        {dealText && <span className={`deal-pill caption-3${deal?.basis === "tracked" ? " tracked" : ""}`} title={dealText.source}>{dealText.badge}<span className="visually-hidden">. {dealText.source}</span></span>}
         {match && <span className="match-pill caption-4">{match}</span>}
         {variants && <span className="variant-pill caption-4" title={item.variant_colours?.length ? `Also in: ${item.variant_colours.join(", ")}` : "Similar listings of this product from the same shop"}>{variants}<span className="visually-hidden">{item.variant_colours?.length ? `: also in ${item.variant_colours.join(", ")}` : " similar listings of this product"}</span></span>}
       </div>
@@ -141,7 +147,7 @@ function OfferCard({ item, stagger, searchType, onOpen, now, note }: { item: Off
         <div className="offer-bottom">
           <span className="price-stack">
             <strong className="price-tag title-1">{formatHuf(item.price_amount)}<span className="price-unit"> Ft</span></strong>
-            {note?.kind === "changed" && <s className="price-was caption-4">{note.text}</s>}
+            {note?.kind === "changed" ? <s className="price-was caption-4">{note.text}</s> : dealText && <s className="price-was caption-4" title={dealText.source}>{dealText.was}</s>}
           </span>
           {sample ? <span className="demo-item-label caption-3">{sample}</span> : <a className="offer-link button-sm" href={item.source_url} target="_blank" rel="noopener noreferrer" onClick={() => onOpen(item.source_key)}>View item<span className="visually-hidden">: <span lang="hu">{item.title}</span> at {shop}</span><Icon name="arrow-up-right" size={16} /></a>}
         </div>
@@ -175,6 +181,7 @@ export default function Home() {
   const [size, setSize] = useState("");
   const [maxPrice, setMaxPrice] = useState("");
   const [source, setSource] = useState("");
+  const [onSale, setOnSale] = useState(false);
   const [sortChoice, setSortChoice] = useState<Sort | null>(null);
   const [items, setItems] = useState<Offer[]>([]);
   const [shown, setShown] = useState<number | null>(null);
@@ -394,7 +401,7 @@ export default function Home() {
 
   // Built from the search passed in, never the live form: a search from the address or a cleared
   // filter runs before React has applied the matching form state.
-  function filterParams(chosen: Pick<SearchState, "query" | "category" | "colour" | "size" | "maxPrice" | "source">) {
+  function filterParams(chosen: Pick<SearchState, "query" | "category" | "colour" | "size" | "maxPrice" | "source" | "onSale">) {
     const params = new URLSearchParams();
     if (chosen.query.trim()) params.set("q", chosen.query.trim());
     if (chosen.category) params.set("category", chosen.category);
@@ -402,12 +409,13 @@ export default function Home() {
     if (chosen.size.trim()) params.set("size", chosen.size.trim());
     if (chosen.maxPrice) params.set("max_price", chosen.maxPrice);
     if (chosen.source) params.set("source", chosen.source);
+    if (chosen.onSale) params.set("on_sale", "1");
     return params;
   }
 
   // The live form as a search.
   function currentSearch(): SearchState {
-    return { query, category, colour, size, maxPrice, source, sort: sortChoice, look: matchByLook && lookCapability };
+    return { query, category, colour, size, maxPrice, source, onSale, sort: sortChoice, look: matchByLook && lookCapability };
   }
 
   // "search/look" ranks product photos by the description instead of matching words in titles; it has no cursor.
@@ -473,6 +481,7 @@ export default function Home() {
     setSize(chosen.size);
     setMaxPrice(chosen.maxPrice);
     setSource(chosen.source);
+    setOnSale(chosen.onSale);
     setSortChoice(chosen.sort);
     setMatchByLook(chosen.look);
     const address = `?${searchToUrl(chosen)}`;
@@ -484,13 +493,12 @@ export default function Home() {
     if (record) setJumpRequest((count) => count + 1);
     const params = filterParams(chosen);
     params.set("limit", "20");
-    if (chosen.look && lookCapability) {
+    // Look search ranks photos and knows nothing of prices over time, so deals use the word search.
+    if (chosen.look && lookCapability && !chosen.onSale) {
       void runSearch("search/look", params);
       return;
     }
-    // Best match ranks by words, so it is the default with a query; without one, cheapest first.
-    const hasQuery = params.has("q");
-    params.set("sort", chosen.sort && (hasQuery || chosen.sort !== "relevance") ? chosen.sort : hasQuery ? "relevance" : "price-asc");
+    params.set("sort", effectiveSort(chosen));
     void runSearch("search", params);
   }
 
@@ -505,6 +513,12 @@ export default function Home() {
     runTextSearch(exampleSearch(text), true);
   }
 
+  // The Deals tab: a search like any other, so Back, reload and a shared link all work.
+  function showDeals() {
+    if (busy) return;
+    runTextSearch(DEALS_SEARCH, true);
+  }
+
   // The address holds no search any more (Back past the first one): back to the start state.
   function showStart() {
     inFlight.current?.abort();
@@ -517,6 +531,7 @@ export default function Home() {
     setSize(EMPTY_SEARCH.size);
     setMaxPrice(EMPTY_SEARCH.maxPrice);
     setSource(EMPTY_SEARCH.source);
+    setOnSale(EMPTY_SEARCH.onSale);
     setSortChoice(EMPTY_SEARCH.sort);
     setMatchByLook(EMPTY_SEARCH.look);
     setStatus("idle");
@@ -710,7 +725,7 @@ export default function Home() {
     void searchPhoto(null, true);
   }
 
-  const sort = sortChoice ?? (query.trim() ? "relevance" : "price-asc");
+  const sort = sortChoice ?? effectiveSort({ query, sort: null, onSale });
   const shownCrop = draftCrop ?? crop;
   const cropOverlay = preview && imageRect && shownCrop ? overlayRect(shownCrop, imageRect) : null;
   // What the server focused on, drawn only while the shopper has no box of their own.
@@ -766,9 +781,10 @@ export default function Home() {
   // sit a long scroll below it. Photo results set `shown`; text results leave it null.
   const textOutcome = shown !== null ? null : status === "error" ? "Search failed: see why" : status === "ready" ? (items.length ? `See ${plural(items.length, "offer", "offers")}` : "No offers found: see what to try") : null;
   const photoOutcome = shown !== null && status === "ready" && visibleItems.length ? `See ${plural(visibleItems.length, "match", "matches")}` : null;
-  const activeFilters = [category, colour.trim(), size.trim(), maxPrice, source].filter(Boolean).length;
+  const activeFilters = [category, colour.trim(), size.trim(), maxPrice, source, onSale].filter(Boolean).length;
   const filtersUsed = Boolean(searched && (searched.category || searched.colour.trim() || searched.size.trim() || searched.maxPrice || searched.source));
-  const heading = resultsHeading(searchKind, searched?.query ?? "");
+  const heading = resultsHeading(searchKind, searched?.query ?? "", searchKind === "text" && Boolean(searched?.onSale));
+  const dealsShown = searchKind === "text" && status !== "idle" && Boolean(searched?.onSale);
   const filtersText = searched ? filterSummary(searched, nameOf) : "";
   const reading = understandingLabel(photoQuery);
   const readText = searchKind === "photo" && reading ? `We searched for ${reading.text}${reading.unsure ? " (not sure)" : ""}` : "";
@@ -782,7 +798,7 @@ export default function Home() {
 
   return (
     <>
-      <SiteHeader current />
+      <SiteHeader current onDeals={showDeals} dealsCurrent={dealsShown} />
       <main id="main" tabIndex={-1}>
         <div className="site-shell">
           <p className="visually-hidden" role="status" aria-live="polite">{announcement}</p>
@@ -811,10 +827,12 @@ export default function Home() {
                   <label className="title-4">Max price · Ft<input className="field body-3" type="number" min="0" step="1" value={maxPrice} onChange={(event) => setMaxPrice(event.target.value)} placeholder="No limit" /></label>
                   <label className="title-4">Size<input className="field body-3" value={size} onChange={(event) => setSize(event.target.value)} placeholder="Any size" /></label>
                   <label className="title-4">Shop<select className="field body-3" value={source} onChange={(event) => setSource(event.target.value)}><option value="">{demoMode ? "All demo items" : "All shops"}</option>{demoMode ? <option value="demo">Local demo</option> : shops ? <>{source && !shopNames.has(source) && <option value={source}>{nameOf(source)}</option>}{shops.map((shop) => <option key={shop.key} value={shop.key}>{`${shop.name} (${money.format(shop.offers)})`}</option>)}</> : <><option value="reserved">Reserved</option><option value="sinsay">Sinsay</option><option value="mohito">Mohito</option><option value="house">House</option><option value="cropp">Cropp</option><option value="zara">Zara</option><option value="hm">H&amp;M</option><option value="pullandbear">Pull&amp;Bear</option><option value="aboutyou">ABOUT YOU</option><option value="answear">Answear</option></>}</select></label>
-                  <label className="title-4">Sort by<select className="field body-3" value={sort} onChange={(event) => setSortChoice(isSort(event.target.value) ? event.target.value : null)}><option value="relevance">Best match</option><option value="price-asc">Lowest price</option><option value="price-desc">Highest price</option><option value="recent">Freshest price</option></select></label>
+                  <label className="title-4">Sort by<select className="field body-3" value={sort} onChange={(event) => setSortChoice(isSort(event.target.value) ? event.target.value : null)}><option value="relevance">Best match</option><option value="price-asc">Lowest price</option><option value="price-desc">Highest price</option><option value="recent">Freshest price</option><option value="discount">Biggest discount</option></select></label>
+                  <label className="check-field title-4"><input type="checkbox" checked={onSale} onChange={(event) => setOnSale(event.target.checked)} />On sale only</label>
                 </div>
                 <div className="try-row">
                   <span className="try-label caption-3" id="try-label">Try</span>
+                  {!demoMode && <button className="chip-button chip-deals button-xsm" type="button" aria-describedby="try-label" onClick={showDeals}>Deals right now</button>}
                   {EXAMPLE_SEARCHES.map((example) => <button className="chip-button button-xsm" type="button" key={example.text} lang={example.lang} aria-describedby="try-label" onClick={() => searchExample(example.text)}>{example.text}</button>)}
                 </div>
               </form>
