@@ -233,8 +233,10 @@ input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--coral-de
 
 /* Footer */
 .site-footer{padding:var(--space-400) 0 var(--space-600);color:var(--muted)}
-.footer-inner{display:flex;justify-content:space-between;gap:var(--space-400)}
-.footer-brand{color:var(--ink);text-transform:uppercase;letter-spacing:var(--tracking-widest);white-space:nowrap}
+.footer-inner{display:flex;justify-content:space-between;gap:var(--space-400);padding-top:var(--space-400);border-top:1px solid var(--line)}
+.footer-brand{display:flex;align-items:center;gap:var(--space-100)}
+.footer-brand-text{display:flex;flex-direction:column}
+.footer-name{color:var(--ink);text-transform:uppercase;letter-spacing:var(--tracking-widest);white-space:nowrap}
 .footer-notes{display:flex;flex-direction:column;gap:var(--space-50);max-width:640px;text-align:right}
 
 /* 404 */

@@ -5,6 +5,7 @@
 import { CSSProperties, FormEvent, KeyboardEvent as ReactKeyboardEvent, memo, PointerEvent as ReactPointerEvent, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { EXAMPLE_SEARCHES, exampleSearch } from "./_components/example-searches";
 import { Icon } from "./_components/icons";
+import { SiteFooter } from "./_components/site-footer";
 import { SiteHeader } from "./_components/site-header";
 import { clickEvent, errorEvent, MetricEvent, searchEvent, SearchType } from "../lib/analytics";
 import { Box, boxFromPoints, containedRect, CROP_PRESETS, fitSide, imagePoint, keyBox, overlayRect, pixelBox, Point, Rect, sameGeometry } from "../lib/crop";
@@ -777,12 +778,9 @@ export default function Home() {
           </section>
         </div>
       </main>
-      <footer className="site-footer" data-reveal>
-        <div className="site-shell footer-inner">
-          <span className="footer-brand body-4">Fashion Finder</span>
-          <div className="footer-notes caption-2"><p>{demoMode ? "Local demo uses synthetic offers and prices; photo search compares five CC0 examples and cannot verify product identity." : "Prices and availability are checked at the time shown. Final details are on the retailer website."}</p>{analyticsEnabled && <p>We count anonymous searches, errors, and retailer clicks. We do not store your query or photo.</p>}</div>
-        </div>
-      </footer>
+      <SiteFooter reveal>
+        <p>{demoMode ? "Local demo uses synthetic offers and prices; photo search compares five CC0 examples and cannot verify product identity." : "Prices and availability are checked at the time shown. Final details are on the retailer website."}</p>{analyticsEnabled && <p>We count anonymous searches, errors, and retailer clicks. We do not store your query or photo.</p>}
+      </SiteFooter>
     </>
   );
 }

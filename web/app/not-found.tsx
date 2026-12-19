@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { EXAMPLE_SEARCHES, exampleHref } from "./_components/example-searches";
 import { Icon } from "./_components/icons";
+import { SiteFooter } from "./_components/site-footer";
 import { SiteHeader } from "./_components/site-header";
 
 export const metadata: Metadata = {
@@ -44,6 +45,7 @@ export default function NotFound() {
           </section>
         </div>
       </main>
+      <SiteFooter />
     </>
   );
 }
