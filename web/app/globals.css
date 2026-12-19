@@ -234,6 +234,11 @@ input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--coral-de
 .skeleton-line:nth-child(1){width:40%}.skeleton-line:nth-child(2){width:85%;height:16px}.skeleton-line:nth-child(3){width:30%;height:20px;margin-top:var(--space-200)}
 @keyframes pulse{from{opacity:1}to{opacity:.45}}
 .load-more{display:flex;margin:var(--space-400) auto 0}
+.more-trigger{height:1px}
+.more-error{display:flex;align-items:center;justify-content:center;gap:var(--space-75);margin-top:var(--space-400);color:var(--error);text-align:center}
+/* The end of the list: a quiet rule with one line between. */
+.results-end{display:flex;align-items:center;gap:var(--space-200);margin-top:var(--space-500);color:var(--muted);text-align:center}
+.results-end::before,.results-end::after{content:"";flex:1;height:1px;background:var(--line)}
 
 /* Footer */
 .site-footer{padding:var(--space-400) 0 var(--space-600);color:var(--muted)}
