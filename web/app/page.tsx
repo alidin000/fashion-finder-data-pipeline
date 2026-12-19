@@ -100,9 +100,10 @@ const money = new Intl.NumberFormat("hu-HU", { maximumFractionDigits: 0 });
 const checkedDate = new Intl.DateTimeFormat("hu-HU", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Budapest" });
 const pct = (value: number) => Math.round(value * 100);
 
+// The forint amount without its unit; the card sets "Ft" apart on the price tag.
 function formatHuf(amount: string) {
   const [whole, fraction] = amount.split(".");
-  return `${money.format(BigInt(whole))}${fraction ? `,${fraction}` : ""} Ft`;
+  return `${money.format(BigInt(whole))}${fraction ? `,${fraction}` : ""}`;
 }
 
 function sourceName(key: string) {
@@ -141,7 +142,7 @@ function OfferCard({ item, stagger, onOpen, now }: { item: Offer; stagger: numbe
         <span className="offer-source caption-3">{sourceName(item.source_key)}</span>
         <h3 lang="hu" className="title-3">{item.title}</h3>
         <div className="offer-bottom">
-          <strong className="heading-6">{formatHuf(item.price_amount)}</strong>
+          <strong className="price-tag title-1">{formatHuf(item.price_amount)}<span className="price-unit"> Ft</span></strong>
           {sample ? <span className="demo-item-label caption-3">{sample}</span> : <a className="offer-link button-sm" href={item.source_url} target="_blank" rel="noopener noreferrer" onClick={() => onOpen(item.source_key)}>View item<span className="visually-hidden">: <span lang="hu">{item.title}</span> at {sourceName(item.source_key)}</span><Icon name="arrow-up-right" size={16} /></a>}
         </div>
         <p className="offer-meta caption-5">
@@ -759,7 +760,7 @@ export default function Home() {
           </section>
 
           <section className="results-section" id="results" aria-labelledby="results-title" aria-busy={status === "loading"}>
-            <div className="section-heading"><div><span className="eyebrow caption-3">Curated for your search</span><h2 id="results-title" className="heading-5 md:heading-3">The finds</h2></div><span className="results-count caption-4">{status === "ready" ? resultCount : demoMode ? "Demo catalogue" : "Live catalogue"}</span></div>
+            <div className="section-heading"><h2 id="results-title" className="heading-5 md:heading-3">Your finds</h2><span className="results-count caption-4">{status === "ready" ? resultCount : demoMode ? "Demo catalogue" : "Approved shops"}</span></div>
             {look && status === "ready" && (
               <div className="interpreted body-6" role="group" aria-label="How we read your search">
                 <p>Searching for: <strong>{look.searchingFor}</strong>{look.from && <> (from &apos;<span lang="hu">{look.from}</span>&apos;)</>}</p>

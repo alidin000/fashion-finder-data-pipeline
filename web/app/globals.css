@@ -109,7 +109,6 @@ strong,b{font-weight:600}
 
 /* Sections */
 .section-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:var(--space-200);margin-bottom:var(--space-300)}
-.section-heading h2{margin-top:var(--space-75)}
 .search-section{padding-bottom:var(--space-800);scroll-margin-top:var(--space-900)}
 .search-layout{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(280px,.85fr);gap:var(--space-300);align-items:stretch}
 
@@ -199,15 +198,20 @@ input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--coral-de
 .offer-card:not(.skeleton):hover{border-color:var(--mint-line)}
 @keyframes card-in{from{opacity:0;transform:translateY(var(--space-300))}to{opacity:1;transform:none}}
 .offer-image{position:relative;height:260px;overflow:hidden;border-radius:var(--rounded-lg);background:var(--surface-muted)}
-.offer-image>img{display:block;width:100%;height:100%;object-fit:cover}
+.offer-image>img{display:block;width:100%;height:100%;object-fit:cover;transition:transform var(--duration-layout) var(--ease)}
+/* With a mouse, the photo leans in a little; the card itself stays put. */
+@media(hover:hover) and (pointer:fine){.offer-card:hover .offer-image>img{transform:scale(1.03)}}
 .image-placeholder{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--space-75);height:100%;color:var(--muted)}
 .match-pill{position:absolute;left:var(--space-100);bottom:var(--space-100);padding:var(--space-50) var(--space-75);border-radius:var(--rounded-full);background:var(--plate);color:var(--green)}
 .variant-pill{position:absolute;top:var(--space-100);right:var(--space-100);padding:var(--space-50) var(--space-75);border-radius:var(--rounded-full);background:var(--ink);color:var(--on-ink)}
 .offer-info{display:flex;flex:1;flex-direction:column;min-width:0;padding:var(--space-200) var(--space-75) var(--space-75)}
 .offer-source{color:var(--coral-deep);text-transform:uppercase;letter-spacing:var(--tracking-widest)}
 .offer-info h3{min-height:48px;margin:var(--space-50) 0 var(--space-200);overflow-wrap:anywhere}
-.offer-bottom{display:flex;align-items:center;justify-content:space-between;gap:var(--space-75);margin-top:auto}
-.offer-bottom strong{white-space:nowrap}
+.offer-bottom{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--space-75);margin-top:auto}
+/* The price as a small swing tag: a point on the left, a punched hole, the amount and a quieter "Ft". */
+.price-tag{position:relative;display:inline-flex;align-items:baseline;padding:var(--space-25) var(--space-100) var(--space-25) var(--space-300);background:var(--coral-tint);color:var(--ink);white-space:nowrap;clip-path:polygon(var(--space-100) 0,100% 0,100% 100%,var(--space-100) 100%,0 50%)}
+.price-tag::before{content:"";position:absolute;left:var(--space-100);top:calc(50% - var(--space-50) / 2);width:var(--space-50);height:var(--space-50);border-radius:var(--rounded-full);background:var(--surface)}
+.price-unit{color:var(--coral-deep)}
 .offer-link{display:inline-flex;align-items:center;gap:var(--space-50);padding:var(--space-50) var(--space-75);border-radius:var(--rounded-full);color:var(--green);text-decoration:none;white-space:nowrap;transition:background-color var(--duration-color) var(--ease),transform var(--duration-color) var(--ease)}
 .offer-link:hover{background:var(--mint)}
 .offer-link:active{transform:scale(.98)}
@@ -240,7 +244,7 @@ input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--coral-de
 @media print{.reveal-pending{opacity:1;transform:none}}
 
 /* Numbers that sit in columns or change in place keep one width per digit. */
-.offer-bottom strong,.results-count,.offer-meta,input[type=number]{font-variant-numeric:tabular-nums}
+.price-tag,.results-count,.offer-meta,input[type=number]{font-variant-numeric:tabular-nums}
 
 /* Touch screens: every small control grows to the touch target, with the 8px gaps already set. */
 @media(pointer:coarse){.btn-sm,.chip-button,.text-button,.offer-link,.text-link,.jump-link{min-height:var(--touch-target)}.chip-button,.text-button{min-width:var(--touch-target)}.text-button,.jump-link{display:inline-flex;align-items:center}}
@@ -252,5 +256,5 @@ input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--coral-de
 @media(max-width:480px){.header-bar{gap:var(--space-200)}.brand-name,.market-label{letter-spacing:var(--tracking-wide)}.search-row{flex-direction:column}.filter-grid{grid-template-columns:minmax(0,1fr)}.photo-preview.has-photo{height:340px}.understood{padding:var(--space-100)}.offer-grid{grid-template-columns:minmax(0,1fr)}.offer-image{height:280px}.offer-info h3{min-height:0}}
 
 /* Reduced motion: movement becomes a plain opacity change, or nothing. */
-@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.brand-mark{transition:none}.brand:hover .brand-mark{transform:none}.text-link:hover .icon{transform:none}.reveal-pending{transform:none}.offer-card{animation-name:card-fade}.btn:active:not(:disabled),.chip-button:active:not(:disabled),.text-button:active:not(:disabled),.text-link:active,.offer-link:active{transform:none}.skip-link{transition:none}.skeleton .offer-image,.skeleton .skeleton-line{animation:none}.photo-preview.scanning::after{height:100%;animation:none;opacity:.6}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.brand-mark{transition:none}.brand:hover .brand-mark{transform:none}.text-link:hover .icon,.offer-card:hover .offer-image>img{transform:none}.reveal-pending{transform:none}.offer-card{animation-name:card-fade}.btn:active:not(:disabled),.chip-button:active:not(:disabled),.text-button:active:not(:disabled),.text-link:active,.offer-link:active{transform:none}.skip-link{transition:none}.skeleton .offer-image,.skeleton .skeleton-line{animation:none}.photo-preview.scanning::after{height:100%;animation:none;opacity:.6}}
 @keyframes card-fade{from{opacity:0}to{opacity:1}}
