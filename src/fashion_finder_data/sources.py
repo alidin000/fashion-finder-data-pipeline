@@ -84,6 +84,7 @@ FIELDS = {
     "market_paths",
     "listing",
     "category_urls",
+    "sale_urls",
     "sitemaps",
     "sitemap_follow",
     "sitemap_hosts",
@@ -154,6 +155,9 @@ class Source:
     hosts: tuple[str, ...] = ()
     # Extra curated category pages, used by `collect --all-categories`.
     category_urls: tuple[str, ...] = ()
+    # The shop's own sale listing pages: discovery reads them first, so products
+    # linked there are fetched before the rest of the sitemap.
+    sale_urls: tuple[str, ...] = ()
     # Sitemap or sitemap-index URLs for product discovery.
     sitemaps: tuple[str, ...] = ()
     # Regular expression a child sitemap URL must match to be followed.
@@ -332,6 +336,7 @@ def _source(key: str, raw: dict[str, Any]) -> Source:
         status=status,
         hosts=_strings(values.get("hosts", []), "hosts"),
         category_urls=_strings(values.get("category_urls", []), "category_urls"),
+        sale_urls=_strings(values.get("sale_urls", []), "sale_urls"),
         sitemaps=_strings(values.get("sitemaps", []), "sitemaps"),
         sitemap_follow=values.get("sitemap_follow"),
         sitemap_hosts=_strings(values.get("sitemap_hosts", []), "sitemap_hosts"),
@@ -348,6 +353,9 @@ def _source(key: str, raw: dict[str, Any]) -> Source:
     for url in (*([source.category_url] if source.category_url else []), *source.category_urls):
         if not allowed_url(source, _https(url, "category URL")):
             raise ValueError(f"{key}: category URL {url!r} is outside the storefront")
+    for url in source.sale_urls:
+        if not allowed_url(source, _https(url, "sale URL")):
+            raise ValueError(f"{key}: sale URL {url!r} is outside the storefront")
     for host in source.sitemap_hosts:
         if not _HOSTNAME.fullmatch(host):
             raise ValueError(f"{key}: sitemap host {host!r} is not a bare hostname")

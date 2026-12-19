@@ -31,7 +31,9 @@ from .category_mapping import category_from_slug_extended, map_category
 from .crawl_state import CrawlStore, instant, product_key
 from .discovery import (
     FALLBACK_SITEMAPS,
+    PRIORITY_NEW,
     PRODUCT_SITEMAP,
+    RefreshCandidate,
     choose_child_sitemaps,
     is_other_market,
     market_sitemaps,
@@ -63,7 +65,7 @@ from .sources import (
     allowed_url,
     user_agent,
 )
-from .structured_data import MISSING, extract
+from .structured_data import MISSING, extract, same_page
 
 MAX_LIMIT = 60_000
 MAX_REQUESTS = 5_000
@@ -753,6 +755,10 @@ class ProductSpider(scrapy.Spider):
         self.learners: dict[str, ShapeLearner] = {}
         self.walks: set[str] = set()  # shops walked from their home page
         self.awaiting: dict[str, set[str]] = {}  # learner pages requested, not yet answered
+        self.sale_links: dict[str, list[str]] = {}  # links read on the shop's sale pages
+        self.pending_sales: Counter = Counter()
+        self.waiting_for_sales: set[str] = set()  # sitemaps read, sale pages not yet
+        self.own_pages: dict[str, set[str]] = {}  # products stored from their own page
         self._restore()
 
     @classmethod
@@ -785,6 +791,12 @@ class ProductSpider(scrapy.Spider):
                 self.state.skip(source.key, "sitemap request lost without an answer", lost)
                 self.pending_sitemaps[source.key] = 1  # _sitemap_finished takes the last one
                 requests += self._sitemap_finished(source)
+            if self.pending_sales[source.key] > 0:
+                self.state.skip(
+                    source.key, "sale page lost without an answer", self.pending_sales[source.key]
+                )
+                self.pending_sales[source.key] = 1  # _sale_answered takes the last one
+                requests += self._sale_answered(source)
             learner = self.learners.get(source.key)
             if learner is not None and waiting:
                 self.state.skip(source.key, "page request lost without an answer", len(waiting))
@@ -919,6 +931,7 @@ class ProductSpider(scrapy.Spider):
         callback = {
             "sitemap": self.parse_sitemap,
             "robots-sitemaps": self.parse_robots_sitemaps,
+            "sale": self.parse_sale,
         }.get(kind, self.parse_page if kind == "listing" else self.parse_product)
         run_id = self.run_ids.get(source.key)
         if self.store is not None and run_id:
@@ -926,6 +939,8 @@ class ProductSpider(scrapy.Spider):
         if kind == "sitemap":
             self.pending_sitemaps[source.key] += 1
             self.requested_sitemaps.setdefault(source.key, set()).add(url)
+        if kind == "sale":
+            self.pending_sales[source.key] += 1
         return scrapy.Request(
             url,
             callback=callback,
@@ -977,6 +992,9 @@ class ProductSpider(scrapy.Spider):
             elif not entries:
                 self.state.skip(source.key, NOTHING_PLANNED)
                 continue
+            if self._reads_sale_pages(source, entries):
+                for url in source.sale_urls:
+                    yield self._request(source, url, "sale", reason="sale page")
             for entry in entries:
                 if entry.kind in {"listing", "product"} and not allowed_url(source, entry.url):
                     self.state.error(source.key, "input URL is outside the Hungarian storefront")
@@ -1042,6 +1060,8 @@ class ProductSpider(scrapy.Spider):
         source = next((item for item in self.sources if item.key == source_key), None)
         if request.meta.get("kind") == "sitemap" and source is not None:
             return list(self._sitemap_finished(source))
+        if request.meta.get("kind") == "sale" and source is not None:
+            return list(self._sale_answered(source))
         if request.meta.get("kind") == "product" and source is not None:
             # A skipped request (budget spent, shop stopped) says nothing about its shape.
             url = requested_url(request)
@@ -1156,17 +1176,75 @@ class ProductSpider(scrapy.Spider):
         self.pending_sitemaps[source.key] -= 1
         if self.pending_sitemaps[source.key] > 0:
             return
-        candidates = self.sitemap_candidates.pop(source.key, {})
-        if not candidates:
-            yield from self._start_walk(source)
+        if self.pending_sales[source.key] > 0:
+            self.waiting_for_sales.add(source.key)  # order the candidates once they answer
             return
+        yield from self._discover_products(source)
+
+    # ---------------------------------------------------------------- sale pages
+    def _reads_sale_pages(self, source: Source, entries: list[PlanEntry]) -> bool:
+        """Discovery that learns from sitemaps reads the shop's sale pages first."""
+        return (
+            bool(source.sale_urls)
+            and self.mode == "auto"
+            and not self.refreshing
+            and not self.benchmark_pages
+            and source.key not in self.plans
+            and all(entry.kind in {"sitemap", "robots-sitemaps"} for entry in entries)
+        )
+
+    def parse_sale(self, response: Response, source: Source):
+        self._done(source.key, response)
+        if response.status == 200:
+            self.sale_links.setdefault(source.key, []).extend(site_links(response, source))
+        else:
+            self.state.skip(source.key, f"sale page HTTP {response.status}")
+        yield from self._sale_answered(source)
+
+    def _sale_answered(self, source: Source):
+        self.pending_sales[source.key] = max(self.pending_sales[source.key] - 1, 0)
+        if not self.pending_sales[source.key] and source.key in self.waiting_for_sales:
+            self.waiting_for_sales.discard(source.key)
+            yield from self._discover_products(source)
+
+    def _sale_first(
+        self, source: Source, ordered: list[RefreshCandidate]
+    ) -> list[RefreshCandidate]:
+        """Products linked from the sale pages first, in the pages' order, then the rest.
+
+        A sale page may link products the chosen sitemaps leave out; those join too.
+        Its other links (categories, brands) are only more URLs for the shape learner.
+        """
+        linked: dict[str, str] = {}
+        for url in self.sale_links.pop(source.key, []):
+            if source.product_pattern and not re.search(source.product_pattern, url, re.IGNORECASE):
+                continue
+            if not self._is_known(source.key, url):
+                linked.setdefault(product_key(url), url)
+        if not linked:
+            return ordered
+        listed = {product_key(candidate.url): candidate for candidate in ordered}
+        first = [
+            listed.get(key) or RefreshCandidate(url, PRIORITY_NEW, "on a sale page")
+            for key, url in linked.items()
+        ]
+        return first + [
+            candidate for candidate in ordered if product_key(candidate.url) not in linked
+        ]
+
+    def _discover_products(self, source: Source):
+        """Every sitemap (and sale page) has answered: request the products found."""
+        candidates = self.sitemap_candidates.pop(source.key, {})
         fresh = {
             url: lastmod
             for url, lastmod in candidates.items()
             if not self._is_known(source.key, url)
         }
         self.state.skip(source.key, "already in the catalogue", len(candidates) - len(fresh))
-        ordered = prioritise(fresh.items(), {})  # discovery: newest lastmod first
+        ordered = self._sale_first(source, prioritise(fresh.items(), {}))  # newest lastmod next
+        if not candidates and not ordered:
+            yield from self._start_walk(source)
+            return
         if self.benchmark_pages:
             ordered = _spread(ordered, self.benchmark_pages)
         elif source.product_pattern is None and not self.refreshing:
@@ -1366,8 +1444,35 @@ class ProductSpider(scrapy.Spider):
             urls=[product_key(str(record.product["url"])) for record in records],
             skus=[record.product.get("sku") for record in records],
         )
-        self._add_records(source.key, records)
+        self._add_records(source.key, self._prefer_own_pages(source, records, response))
         return True
+
+    def _prefer_own_pages(
+        self, source: Source, records: list[RawProductRecord], response: Response
+    ) -> list[RawProductRecord]:
+        """Leave out list entries for products this run reads from their own pages.
+
+        A category page's ItemList names each product's current price but not its
+        regular price; stored after the product's own page, it would erase that.
+        """
+        pages = (self._requested(response), response.url)
+        own = self.own_pages.setdefault(source.key, set())
+        scheduled = {product_key(url) for url in self.scheduled_products[source.key]}
+        kept = []
+        for record in records:
+            url = str(record.product["url"])
+            if any(same_page(url, page) for page in pages):
+                own.add(product_key(url))
+                kept.append(record)
+            elif product_key(url) not in own and product_key(url) not in scheduled:
+                kept.append(record)
+        if len(kept) < len(records):
+            self.state.skip(
+                source.key,
+                "list entry for a product read from its own page",
+                len(records) - len(kept),
+            )
+        return kept
 
     # ---------------------------------------------------------------- shape learning
     def _learner_requests(self, source: Source):

@@ -529,7 +529,7 @@ def regular_statements(
     return statements
 
 
-def _same_page(url: str, page_url: str) -> bool:
+def same_page(url: str, page_url: str) -> bool:
     """The product is the page's own: a variant of its URL, not a linked product."""
     own, page = urlsplit(url), urlsplit(page_url)
     return (own.hostname, own.path.rstrip("/")) == (page.hostname, page.path.rstrip("/"))
@@ -964,7 +964,7 @@ def build_products(
             }
         )
     if statements:
-        own = [product for product in products if _same_page(product["url"], page_url)]
+        own = [product for product in products if same_page(product["url"], page_url)]
         for product in own:
             if product["original_price"] is not None or product["price"] is None:
                 continue
