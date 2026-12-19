@@ -22,6 +22,55 @@ workflow) skips robots.txt, TDMRep and opt-out tags and spaces requests 1 s per 
 Vans and NUBU are read from Shopify's `/products.json`, Daalarna from the WooCommerce
 Store API.
 
+## The whole picture: business and design in one model
+
+Who Fashion Finder serves, what it gives them, how the app delivers it, what it costs
+and how it could earn, in one diagram and one table. Today it is a free personal
+prototype with no income: the parts marked *option* are not built.
+
+```mermaid
+flowchart LR
+  subgraph Supply["Supply: where the offers come from"]
+    Shops["78 Hungarian shops<br/>product pages, sitemaps,<br/>Shopify and WooCommerce data"]
+    Feeds["Affiliate product feeds<br/>(option: ABOUT YOU, Answear)"]
+  end
+  subgraph Engine["Engine: free plans, 0 Ft a month"]
+    Collector["Collector<br/>GitHub Actions,<br/>08:17 and 20:17 UTC"]
+    Catalogue[("Catalogue<br/>offers, price history,<br/>photo index")]
+    API["Search API on Render<br/>words, filters, deals,<br/>photo, live price re-check"]
+  end
+  subgraph Product["Product: the shopper page"]
+    Page["Search bar (words or photo)<br/>filter row with counts and Sort<br/>product grid that loads as you scroll<br/>Deals tab"]
+  end
+  subgraph Demand["Demand: who it serves"]
+    Shopper["Shoppers in Hungary<br/>one search, prices in forint"]
+  end
+  Shops --> Collector
+  Feeds -.-> Collector
+  Collector --> Catalogue --> API --> Page --> Shopper
+  Shopper -- "opens an offer" --> Shops
+  Shops -. "commission on a sale (option)" .-> Income["Income (option)"]
+```
+
+| Part of the model | Today | Where it lives |
+|---|---|---|
+| **Who it serves** | Shoppers in Hungary who want one search across many shops, priced in forint; bargain hunters; anyone with a photo of something they like. | The start page, the **Deals** tab, the **Photo** button |
+| **What they get** | One search over 78 shops in Hungarian or English; live filters with counts; deals backed by the shop's crossed-out price or our own 30-day price history; similar styles from a photo. | [`page.tsx`](web/app/page.tsx), [`live-filters.tsx`](web/app/_components/live-filters.tsx), [`deals.py`](src/fashion_finder_data/deals.py) |
+| **How they reach it** | A website. Every search is a link to share: the address holds the words and filters. No account, no app. | [`search-url.ts`](web/lib/search-url.ts) |
+| **Why they can trust it** | The page says what it did: what it read from the words, which words it left out, the box it compared in a photo, "Similar style" (not "same"). Each card says when its price was checked; prices older than 6 hours are re-checked on screen. | [`smart_query.py`](src/fashion_finder_data/smart_query.py), [`live_check.py`](src/fashion_finder_data/live_check.py) |
+| **Key work** | Finding product pages (sitemaps, learned URL shapes, a site walk, Chromium for two shops), reading prices, keeping price history, spotting deals, ranking, the photo index. | [`src/fashion_finder_data/`](src/fashion_finder_data/), [scraper guide](docs/scraper.md) |
+| **Key assets** | The catalogue (13,562 offers on 19 December 2026), its price history, the photo index (up to 5,000 offers), the shop list. | [`source_definitions.toml`](src/fashion_finder_data/source_definitions.toml), the snapshot release |
+| **Partners** | The shops, which supply the offers and make the sale; GitHub Actions and Render free plans for hosting. *Option:* affiliate networks for licensed feeds and tracked links. | [`render.yaml`](render.yaml), [refresh workflow](.github/workflows/fashion-finder-refresh.yml), [affiliate feeds](docs/data-research/affiliate-feeds.md) |
+| **Costs** | 0 Ft a month. The price of free: the API sleeps when idle, so the first visit takes about a minute while it wakes and restores the catalogue. | [Hosted demo](#hosted-demo) |
+| **Income** | None. *Option:* affiliate commission on sales that start with a click to a shop. The click-out exists; it would carry the shop's tracking link. | [Partner access handoff](docs/partner-access-handoff.md) |
+| **Before it can go public** | Each shop's permission or a licensed feed: source policies and politeness are switched off for this personal experiment. Then the 30-task shopper evaluation. | [Important boundaries](#important-boundaries) |
+
+**One search, end to end:** a shopper types `fekete kabát 30000 Ft alatt`. The page
+reads the budget; the API reads *black coat* and finds the offers that match; the
+filter row shows how many each choice would leave; cards show the price and when it
+was checked, and stale ones are re-checked live; a click opens the shop's own page,
+where the sale happens.
+
 ## What it looks like
 
 Screenshots from 19 December 2026, taken on the [synthetic local demo](docs/local-demo.md).
@@ -93,9 +142,10 @@ stored in this repository.
 2. **Narrow the results live** from the filter row above them: For, Size, Shop,
    Category, Colour, a price range and **On sale**, with Sort (best match, lowest or
    highest price, freshest price, biggest discount) beside the heading. Each option shows
-   how many offers it would leave. Offers that
-   list your size come first; offers from shops that list no sizes follow them instead
-   of disappearing.
+   how many offers it would leave. Offers that list your size come first; offers from
+   shops that list no sizes follow them instead of disappearing. **For** works the same
+   way: offers marked for that person (or unisex) come first, then those whose title
+   names nobody, and its counts are the marked offers.
 3. **Open Deals** to see what is on sale, biggest discount first. An offer counts as
    on sale when the shop shows a crossed-out regular price, or when our own price
    history saw it drop in the last 30 days below every price of the 30 days before
@@ -139,7 +189,9 @@ Cards have no box: a 3:4 photo with a discount badge in its corner when on sale,
 the shop in small capitals, a two-line title, the HUF price (coral with the crossed-out
 "Was" price when on sale) and one quiet line about when the price was checked and what
 is known about stock. The whole card opens the shop's page. The grid has five or six
-columns on a wide screen and two on a phone. The page always says what it did: what it
+columns on a wide screen and two on a phone, and more results load by themselves as
+you scroll; there is no "show more" button. Buttons are pills like the search bar. The
+page always says what it did: what it
 read from your words, which words it left out, the box it compared in a photo, and
 labels for demo or practice items.
 
