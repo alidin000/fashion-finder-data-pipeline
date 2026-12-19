@@ -31,11 +31,12 @@ from fashion_finder_data.storage import offer_rows, open_database, upsert_offer
 def _catalogue(tmp_path):
     database = open_database(tmp_path / "fashion_finder.sqlite")
     images = [
-        ("dress", "dresses", "Red", "demo-008"),
-        ("jacket", "jackets", "Brown", "demo-003"),
+        ("dress", "dresses", "Red", "demo-008", ["M"]),
+        # Like most shops, the jacket's lists no sizes.
+        ("jacket", "jackets", "Brown", "demo-003", []),
     ]
     manifest = []
-    for sku, category, colour, sample in images:
+    for sku, category, colour, sample, sizes in images:
         product_url = f"https://www.reserved.com/hu/hu/{sku}-sample"
         image_url = f"https://www.reserved.com/hu/hu/images/{sku}.jpg"
         upsert_offer(
@@ -51,7 +52,7 @@ def _catalogue(tmp_path):
                 currency="HUF",
                 image_urls=[image_url],
                 colour_names=[colour],
-                size_options=["M"],
+                size_options=sizes,
                 source_fetched_at=utc_now(),
             ),
         )
@@ -90,6 +91,11 @@ def test_offline_index_ranks_and_filters_only_current_permitted_offers(tmp_path,
         )
         filtered = search_indexed_image(database, policies, image, category="jackets")
         assert [item["title"] for item in filtered["items"]] == ["Sample jacket"]
+        # Only a size list without the size rules an offer out; no list may still fit.
+        in_l = search_indexed_image(database, policies, image, size="L")
+        assert [item["title"] for item in in_l["items"]] == ["Sample jacket"]
+        in_m = search_indexed_image(database, policies, image, size="M")
+        assert {item["title"] for item in in_m["items"]} == {"Sample dress", "Sample jacket"}
         cheap = search_indexed_image(database, policies, image, max_price=Decimal(10000))
         assert cheap["items"] == [] and cheap["next_cursor"] is None
         # The colour-layout descriptor cannot read a photo, so nothing is claimed about it.

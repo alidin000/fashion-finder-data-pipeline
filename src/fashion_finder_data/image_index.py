@@ -30,7 +30,7 @@ from .look_query import TRANSLATE_MODES, understand
 from .product_text import load_product_text
 from .public_catalogue import _public_offer, _safe_image_url, _visible
 from .query_understanding import COLOURS, understand_photo
-from .sizes import matches_size
+from .sizes import size_fit
 from .source_policy import SourcePolicy
 from .storage import Database, offer_rows
 from .taxonomy import fold
@@ -558,7 +558,9 @@ def _checked_offer(
         (source and offer["source_key"] != source)
         or (category and offer["category"] != category)
         or (colour and not matches_colour(colour, offer["colour_names"]))
-        or (size and not matches_size(size, offer["size_options"]))
+        # Most shops list no sizes; like word search, only a list without the size rules
+        # an offer out.
+        or (size and size_fit(size, offer["size_options"]) is None)
         or (max_price is not None and Decimal(offer["price_amount"]) > max_price)
     ):
         return None
