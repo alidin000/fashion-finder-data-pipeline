@@ -175,6 +175,7 @@ input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--coral-de
 .loading-note{margin-bottom:var(--space-200);color:var(--muted)}
 .empty-state{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--space-75);min-height:240px;padding:var(--space-600) var(--space-300);border:1px solid var(--line);border-radius:var(--rounded-3xl);background:var(--surface);text-align:center}
 .empty-state p{max-width:440px;color:var(--muted)}
+.empty-state .btn{margin-top:var(--space-200)}
 .empty-icon{display:grid;place-items:center;width:48px;height:48px;margin-bottom:var(--space-75);border-radius:var(--rounded-full);background:var(--coral-tint);color:var(--coral-deep)}
 .empty-art{display:flex;gap:var(--space-75);margin-bottom:var(--space-200)}
 .empty-art>span{display:grid;place-items:center;width:48px;height:64px;border:1px solid var(--line);border-radius:var(--rounded-lg);background:var(--cream)}

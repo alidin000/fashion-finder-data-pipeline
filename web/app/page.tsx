@@ -85,8 +85,9 @@ async function errorDetail(response: Response): Promise<string | null> {
 }
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? "";
-const OFFLINE = "The API is unavailable. Start it locally and try again.";
+const OFFLINE = "The search service did not answer. It may be starting up, so try again in a moment.";
 const CATALOGUE_PENDING = "Photo matching is awaiting an approved image catalogue. Try text search for now.";
+const NO_FILTERS = { category: "", colour: "", size: "", maxPrice: "", source: "" };
 const FILTER_KEYS = ["category", "colour", "size", "max_price", "source"];
 const money = new Intl.NumberFormat("hu-HU", { maximumFractionDigits: 0 });
 const checkedDate = new Intl.DateTimeFormat("hu-HU", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Budapest" });
@@ -223,6 +224,11 @@ export default function Home() {
   const [analyticsEnabled, setAnalyticsEnabled] = useState(false);
   const [demoMode, setDemoMode] = useState(false);
   const [healthKnown, setHealthKnown] = useState(false);
+  // The filters of the latest search, text or photo, for the "Clear filters" offer when nothing matched.
+  const [searched, setSearched] = useState<SearchState | null>(null);
+  // Re-runs the request that last failed, and repeats the last photo search with other filters.
+  const retryRequest = useRef<(() => void) | null>(null);
+  const lastPhotoSearch = useRef<{ box: Box | null; manual: boolean }>({ box: null, manual: false });
   // The address search last run or shown; null until the first look at the address.
   const appliedSearch = useRef<string | null>(null);
   const requestSerial = useRef(0);
@@ -378,6 +384,7 @@ export default function Home() {
 
   // "search/look" ranks product photos by the description instead of matching words in titles; it has no cursor.
   async function runSearch(path: "search" | "search/look", params: URLSearchParams, cursor?: string) {
+    retryRequest.current = () => void runSearch(path, params, cursor);
     const { signal, stale } = begin();
     setStatus("loading");
     setError("");
@@ -443,6 +450,7 @@ export default function Home() {
     // #results opens a shared link at the results, not at the top of the page.
     if (record && address !== window.location.search) window.history.pushState(null, "", `${address}#results`);
     appliedSearch.current = window.location.search;
+    setSearched(chosen);
     const params = filterParams(chosen);
     params.set("limit", "20");
     if (chosen.look && lookCapability) {
@@ -523,7 +531,8 @@ export default function Home() {
 
   // `box` is the area to send (null: the whole photo). A shopper's box, an alternative garment or
   // "Use whole photo" are sent as crop=manual, so the server does not crop again.
-  async function searchPhoto(box: Box | null = crop, manual = box !== null) {
+  // `chosen` carries the filters; it is the live form unless "Clear filters" passes cleared ones.
+  async function searchPhoto(box: Box | null = crop, manual = box !== null, chosen: SearchState = currentSearch()) {
     if (!photo) return;
     if (!photoCapability) {
       setPhotoMessage(CATALOGUE_PENDING);
@@ -534,6 +543,8 @@ export default function Home() {
       window.history.pushState(null, "", window.location.pathname);
       appliedSearch.current = window.location.search;
     }
+    lastPhotoSearch.current = { box, manual };
+    setSearched(chosen);
     const { signal, stale } = begin();
     setPhotoBusy(true);
     // What the last search saw no longer describes this one, even if this one fails.
@@ -556,7 +567,7 @@ export default function Home() {
       if (!upload) return fail("This photo could not be read. Try a JPEG, PNG or WebP photo.");
       const data = new FormData();
       data.append("file", upload);
-      const filters = filterParams({ ...currentSearch(), query: "" });
+      const filters = filterParams({ ...chosen, query: "" });
       for (const [key, value] of filters) data.append(key, value);
       if (manual) data.append("crop", "manual");
       data.append("limit", String(PHOTO_FETCHED));
@@ -594,6 +605,22 @@ export default function Home() {
     }
   }
 
+  // Nothing matched: drop every filter and repeat the same search, by words or by photo.
+  function clearFilters() {
+    if (!searched) return;
+    const cleared = { ...searched, ...NO_FILTERS };
+    if (shown === null) {
+      runTextSearch(cleared, true);
+      return;
+    }
+    setCategory("");
+    setColour("");
+    setSize("");
+    setMaxPrice("");
+    setSource("");
+    void searchPhoto(lastPhotoSearch.current.box, lastPhotoSearch.current.manual, cleared);
+  }
+
   function searchAlternative(alternative: Alternative) {
     chooseCrop(alternative.crop);
     setCropMode(false);
@@ -615,6 +642,7 @@ export default function Home() {
   const cropLabel = crop ? `Crop box: ${pct(crop.x)}% from left, ${pct(crop.y)}% from top, ${pct(crop.width)}% wide, ${pct(crop.height)}% tall` : undefined;
   const visibleItems = useMemo(() => (shown === null ? items : items.slice(0, shown)), [items, shown]);
   const resultCount = `${visibleItems.length} ${visibleItems.length === 1 ? "offer" : "offers"} shown`;
+  const filtersUsed = Boolean(searched && (searched.category || searched.colour.trim() || searched.size.trim() || searched.maxPrice || searched.source));
   const emptyTitle = demoMode ? "No sample items found." : "No current offers found.";
   const reading = understandingLabel(photoQuery);
   const sawSomething = photoQuery && (reading || photoQuery.cropSource !== "none" || photoQuery.alternatives.length > 0);
@@ -719,8 +747,8 @@ export default function Home() {
             )}
             {status === "idle" && <div className="empty-state"><span className="empty-art" aria-hidden="true"><span /><span><Icon name="sparkle" size={24} /></span><span /></span><h3 className="heading-6">Your next favourite starts here.</h3><p className="body-6">{demoMode ? "Search synthetic items by style, category, colour, or budget." : "Search by style, category, colour, or budget to see approved offers."}</p></div>}
             {status === "loading" && items.length === 0 && <><p className="loading-note body-6">{photoBusy ? "Looking at your photo and finding similar styles…" : "Finding your options…"}</p><LoadingGrid /></>}
-            {status === "error" && <div className="empty-state error-state" role="alert"><span className="empty-icon" aria-hidden="true"><Icon name="warning-circle" size={24} /></span><h3 className="heading-6">Search failed</h3><p className="body-6">{error}</p></div>}
-            {status === "ready" && items.length === 0 && <div className="empty-state"><span className="empty-icon" aria-hidden="true"><Icon name="magnifying-glass" size={24} /></span><h3 className="heading-6">{emptyTitle}</h3><p className="body-6">{shown !== null ? "No permitted offer looks close enough. Try a wider budget, fewer filters, or crop the garment." : demoMode ? "Try a wider budget or another category." : "Try a wider budget or category. Only approved, recently checked offers appear here."}</p></div>}
+            {status === "error" && <div className="empty-state error-state" role="alert"><span className="empty-icon" aria-hidden="true"><Icon name="warning-circle" size={24} /></span><h3 className="heading-6">Search failed</h3><p className="body-6">{error}</p><button className="btn btn-secondary button-md" type="button" disabled={busy} onClick={() => retryRequest.current?.()}>Try the search again<Icon name="magnifying-glass" /></button></div>}
+            {status === "ready" && items.length === 0 && <div className="empty-state"><span className="empty-icon" aria-hidden="true"><Icon name="magnifying-glass" size={24} /></span><h3 className="heading-6">{emptyTitle}</h3><p className="body-6">{shown !== null ? "No permitted offer looks close enough. Try a wider budget, fewer filters, or crop the garment." : demoMode ? "Try a wider budget or another category." : "Try a wider budget or category. Only approved, recently checked offers appear here."}</p>{filtersUsed && <button className="btn btn-secondary button-md" type="button" disabled={busy} onClick={clearFilters}>Clear filters and search again</button>}</div>}
             {visibleItems.length > 0 && <OfferGrid items={visibleItems} firstNew={firstNew} onOpen={openOffer} now={resultsAt} />}
             {status === "ready" && nextCursor && <button className="load-more btn btn-secondary button-md" type="button" disabled={busy} onClick={loadMore}>Load more finds<Icon name="arrow-down" /></button>}
             {status === "ready" && shown !== null && shown < items.length && <button className="load-more btn btn-secondary button-md" type="button" onClick={() => { setFirstNew(shown); setShown(items.length); }}>Show {items.length - shown} more similar styles<Icon name="arrow-down" /></button>}
