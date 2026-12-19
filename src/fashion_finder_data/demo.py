@@ -27,6 +27,8 @@ DEMO_PRODUCTS = (
     ("011", "Blue loose jeans", "jeans", "Blue", "S,M,L", "10990"),
     ("012", "Tan canvas shoes", "shoes", "Tan", "38,39,40", "15990"),
 )
+# Invented crossed-out prices, so the demo's Deals tab and deal badges have something to show.
+DEMO_WAS_PRICES = {"003": "24990", "006": "49990", "008": "19990", "012": "19990"}
 DEMO_POLICY = [
     {
         "source_key": "demo",
@@ -92,6 +94,7 @@ def seed_demo(data_dir: Path) -> dict:
                 "name": title,
                 "category": category,
                 "price": price,
+                "original_price": DEMO_WAS_PRICES.get(sku),
                 "currency": "HUF",
                 "colours": [colour],
                 "sizes": sizes.split(","),
