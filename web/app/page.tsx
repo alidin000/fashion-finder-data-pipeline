@@ -3,6 +3,7 @@
 /* eslint-disable @next/next/no-img-element -- Do not proxy retailer images; previews are local blob URLs. */
 
 import { CSSProperties, FormEvent, KeyboardEvent as ReactKeyboardEvent, memo, PointerEvent as ReactPointerEvent, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { EXAMPLE_SEARCHES, exampleSearch } from "./_components/example-searches";
 import { Icon } from "./_components/icons";
 import { SiteHeader } from "./_components/site-header";
 import { clickEvent, errorEvent, MetricEvent, searchEvent, SearchType } from "../lib/analytics";
@@ -87,13 +88,6 @@ async function errorDetail(response: Response): Promise<string | null> {
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? "";
 const OFFLINE = "The search service did not answer. It may be starting up, so try again in a moment.";
 const CATALOGUE_PENDING = "Photo matching is awaiting an approved image catalogue. Try text search for now.";
-// One-tap searches that show what the box understands: an English budget, Hungarian words and a
-// Hungarian budget. Each returns a result in the synthetic demo too.
-const EXAMPLE_SEARCHES: { text: string; lang?: string }[] = [
-  { text: "black jacket under 15 000 Ft" },
-  { text: "fekete kabát", lang: "hu" },
-  { text: "piros ruha 15 000 Ft alatt", lang: "hu" },
-];
 const NO_FILTERS = { category: "", colour: "", size: "", maxPrice: "", source: "" };
 const FILTER_KEYS = ["category", "colour", "size", "max_price", "source"];
 const money = new Intl.NumberFormat("hu-HU", { maximumFractionDigits: 0 });
@@ -478,9 +472,8 @@ export default function Home() {
     runTextSearch({ ...currentSearch(), ...parseSearchInput(query, maxPrice) }, true);
   }
 
-  // An example replaces the whole search, so earlier filters cannot hide its result.
   function searchExample(text: string) {
-    runTextSearch({ ...EMPTY_SEARCH, ...parseSearchInput(text, "") }, true);
+    runTextSearch(exampleSearch(text), true);
   }
 
   // The address holds no search any more (Back past the first one): back to the start state.
