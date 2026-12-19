@@ -12,7 +12,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Any
 from urllib.parse import urlsplit
 
-from django.db.models import Q
+from django.db.models import Count, Q
 
 from .schema import is_hungarian_source_url
 from .source_policy import SourcePolicy
@@ -93,6 +93,7 @@ def _public_offer(row: dict[str, Any], policy: SourcePolicy) -> dict[str, Any]:
     return {
         "id": row["id"],
         "source_key": row["source_key"],
+        "source_name": shop_name(row["source_key"]),
         "source_product_id": row["source_product_id"],
         "title": row["title"],
         "category": row["category"],
@@ -113,6 +114,59 @@ def _public_offer(row: dict[str, Any], policy: SourcePolicy) -> dict[str, Any]:
         "match_type": "style_inspiration",
         "attribution": policy.attribution,
     }
+
+
+def shop_name(source_key: str) -> str:
+    """The shop's own name ("Fashion Days"), not its key ("fashiondays")."""
+    from .sources import SOURCES
+
+    source = SOURCES.get(source_key)
+    return source.name if source is not None and source.name else source_key
+
+
+def public_shops(
+    engine: Database,
+    policies: dict[tuple[str, str], SourcePolicy],
+    *,
+    now: datetime | None = None,
+) -> list[dict[str, Any]]:
+    """Shops with offers a search can show now, by name, with how many.
+
+    Counts follow the visibility rules of ``_visible`` that a database can apply:
+    active, priced in forint, not sold out and checked within the shop's
+    freshness window.
+    """
+    pairs = _approved_pairs(policies)
+    if not pairs:
+        return []
+    current = now or datetime.now(UTC)
+    fresh = Q()
+    for key, market in pairs:
+        cutoff = current - timedelta(hours=policies[(key, market)].freshness_hours)
+        fresh |= Q(
+            retailer__source_key=key,
+            retailer__market_code=market,
+            source_fetched_at__gte=cutoff.astimezone(UTC).isoformat(),
+            source_fetched_at__lte=current.astimezone(UTC).isoformat(),
+        )
+    from .catalogue.models import RetailerOffer
+
+    counts = (
+        RetailerOffer.objects.using(engine.alias)
+        .filter(fresh, status="active", currency="HUF", price_amount__isnull=False)
+        .exclude(availability_status="out_of_stock")
+        .values("retailer__source_key")
+        .annotate(offers=Count("id"))
+    )
+    shops = [
+        {
+            "key": row["retailer__source_key"],
+            "name": shop_name(row["retailer__source_key"]),
+            "offers": row["offers"],
+        }
+        for row in counts
+    ]
+    return sorted(shops, key=lambda shop: shop["name"].casefold())
 
 
 def _approved_pairs(

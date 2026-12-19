@@ -29,7 +29,11 @@ from fashion_finder_data.image_index import (
     search_indexed_text,
     text_index_ready,
 )
-from fashion_finder_data.public_catalogue import public_offer, search_public_catalogue
+from fashion_finder_data.public_catalogue import (
+    public_offer,
+    public_shops,
+    search_public_catalogue,
+)
 from fashion_finder_data.source_policy import load_policies
 from fashion_finder_data.storage import Database
 from fashion_finder_data.translation import get_translator
@@ -260,6 +264,17 @@ def offer(request, offer_id: int):
     database, policy_path = _config()
     result = public_offer(database, offer_id, load_policies(policy_path))
     return JsonResponse(result) if result is not None else _error("offer unavailable", 404)
+
+
+@_busy_as_503
+def shops(request):
+    """Shops a search can show offers from now, for the shop filter."""
+    if request.method != "GET":
+        return _error("method not allowed", 405)
+    database, policy_path = _config()
+    response = JsonResponse({"shops": public_shops(database, load_policies(policy_path))})
+    response["Cache-Control"] = "public, max-age=300"
+    return response
 
 
 @csrf_exempt
