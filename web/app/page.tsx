@@ -17,7 +17,7 @@ import { parseSearchInput } from "../lib/query";
 import { parseRecheck, RecheckNote, recheckNote, staleOfferIds, withRechecked } from "../lib/recheck";
 import { resultsHeading } from "../lib/results";
 import { activeFilters, droppedText, type Facets, moveUnderstood, parseFacets, parseUnderstood, rescueFilters, showingText, withoutFilters } from "../lib/filters";
-import { DEALS_SEARCH, effectiveSort, EMPTY_SEARCH, SearchState, searchFromUrl, searchToUrl } from "../lib/search-url";
+import { DEALS_SEARCH, effectiveSort, EMPTY_SEARCH, SearchState, searchFromUrl, searchToUrl, typedSearch } from "../lib/search-url";
 import { dealLabels, parseDeal } from "../lib/deals";
 
 type Offer = {
@@ -605,11 +605,11 @@ export default function Home() {
   }
 
   // A busy Search stays focusable (aria-disabled), so a second press is ignored here instead.
-  // Typed words replace a filter change that is still loading.
+  // Typed words replace a filter change that is still loading, and start with no filters.
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (searchLocked) return;
-    runTextSearch({ ...currentSearch(), ...parseSearchInput(query, latest.current.maxPrice) }, "push", "words");
+    runTextSearch(typedSearch(parseSearchInput(query, ""), matchByLook && lookCapability), "push", "words");
   }
 
   function searchExample(text: string) {

@@ -145,7 +145,8 @@ stored in this repository.
    how many offers it would leave. Offers that list your size come first; offers from
    shops that list no sizes follow them instead of disappearing. **For** works the same
    way: offers marked for that person (or unisex) come first, then those whose title
-   names nobody, and its counts are the marked offers.
+   names nobody, and its counts are the marked offers. Typing a new search starts
+   with no filters.
 3. **Open Deals** to see what is on sale, biggest discount first. An offer counts as
    on sale when the shop shows a crossed-out regular price, or when our own price
    history saw it drop in the last 30 days below every price of the 30 days before

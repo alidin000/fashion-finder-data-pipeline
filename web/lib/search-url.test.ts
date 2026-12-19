@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DEALS_SEARCH, EMPTY_SEARCH, effectiveSort, searchFromUrl, searchToUrl } from "./search-url.ts";
+import { DEALS_SEARCH, EMPTY_SEARCH, effectiveSort, searchFromUrl, searchToUrl, typedSearch } from "./search-url.ts";
 
 test("a shared address brings back the same search, Hungarian text included", () => {
   const search = { query: "fekete kabát", category: "coats", colour: "fekete", size: "M", gender: "women", minPrice: "5000", maxPrice: "20000", source: "reserved", onSale: true, sort: "price-asc" as const, look: true };
@@ -49,4 +49,13 @@ test("the Deals tab has its own address and sorts by biggest discount until anot
   // Best match means nothing without words.
   assert.equal(effectiveSort({ query: " ", sort: "relevance", onSale: true }), "discount");
   assert.equal(effectiveSort({ query: "kabát", sort: "discount", onSale: false }), "discount");
+});
+
+test("typing new words after Deals with Men chosen starts a clean search", () => {
+  const typed = typedSearch({ query: "fekete kabát", maxPrice: "30000" }, false);
+  assert.deepEqual(typed, { ...EMPTY_SEARCH, query: "fekete kabát", maxPrice: "30000" });
+  // Not on sale, nobody chosen, best match: the heading says "Results for", not "Deals for".
+  assert.equal(typed.onSale, false);
+  assert.equal(effectiveSort(typed), "relevance");
+  assert.notDeepEqual(typed, { ...DEALS_SEARCH, gender: "men", query: "fekete kabát", maxPrice: "30000" });
 });

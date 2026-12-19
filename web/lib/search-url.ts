@@ -28,6 +28,15 @@ export type SearchState = {
 
 export const EMPTY_SEARCH: SearchState = { query: "", category: "", colour: "", size: "", gender: "", minPrice: "", maxPrice: "", source: "", onSale: false, sort: null, look: false };
 
+/**
+ * A newly typed search starts clean: its words, a budget typed with them, and the look switch.
+ * Filters, the sale toggle and the order of the last search do not carry over, so typing after
+ * Deals with "Men" chosen is a fresh search, not "deals for these words, men only".
+ */
+export function typedSearch(input: { query: string; maxPrice: string }, look: boolean): SearchState {
+  return { ...EMPTY_SEARCH, query: input.query, maxPrice: input.maxPrice, look };
+}
+
 // The Deals tab: everything on sale. A plain search, so it has an address too.
 export const DEALS_SEARCH: SearchState = { ...EMPTY_SEARCH, onSale: true };
 
