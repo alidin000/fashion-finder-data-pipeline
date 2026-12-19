@@ -14,6 +14,7 @@ from urllib.parse import urlsplit
 
 from django.db.models import Count, Q
 
+from .deals import TrackedDrop, deal_for, tracked_drops
 from .schema import is_hungarian_source_url
 from .source_policy import SourcePolicy
 from .storage import Database, offer_rows
@@ -81,7 +82,11 @@ def _visible(
     return policy
 
 
-def _public_offer(row: dict[str, Any], policy: SourcePolicy) -> dict[str, Any]:
+def _public_offer(
+    row: dict[str, Any],
+    policy: SourcePolicy,
+    tracked: dict[int, TrackedDrop] | None = None,
+) -> dict[str, Any]:
     demo_image = (
         f"/api/v1/demo/images/{row['source_product_id']}"
         if row["source_key"] == "demo"
@@ -99,6 +104,7 @@ def _public_offer(row: dict[str, Any], policy: SourcePolicy) -> dict[str, Any]:
         "category": row["category"],
         "price_amount": row["price_amount"],
         "currency": row["currency"],
+        "deal": deal_for(row, tracked),
         "source_url": row["source_url"],
         "image_urls": [demo_image]
         if demo_image
@@ -222,7 +228,9 @@ def public_offer(
     current = now or datetime.now(UTC)
     for row in _rows(engine, policies, offer_id=offer_id):
         policy = _visible(row, policies, current)
-        return _public_offer(row, policy) if policy else None
+        if policy is None:
+            return None
+        return _public_offer(row, policy, tracked_drops(engine, now=current, offer_ids=[offer_id]))
     return None
 
 
@@ -236,6 +244,7 @@ def search_public_catalogue(
     size: str | None = None,
     max_price: Decimal | None = None,
     source: str | None = None,
+    on_sale: bool = False,
     sort: str = "price-asc",
     limit: int = 20,
     cursor: str | None = None,
@@ -248,9 +257,12 @@ def search_public_catalogue(
     if max_price is not None and (not max_price.is_finite() or max_price < 0):
         raise ValueError("max price must be finite and nonnegative")
     filters = [query, category, colour, size, str(max_price), source, sort]
+    if on_sale:
+        filters.append("on-sale")
     fingerprint = hashlib.sha256(json.dumps(filters).encode()).hexdigest()[:16]
     current = now or datetime.now(UTC)
     terms = query_terms(query)
+    tracked = tracked_drops(engine, now=current)
     matches: list[tuple[dict[str, Any], SourcePolicy]] = []
     for row in _rows(engine, policies, source=source, category=category):
         policy = _visible(row, policies, current)
@@ -271,10 +283,14 @@ def search_public_catalogue(
             continue
         if terms and not matches_terms(terms, row_text(row)):
             continue
+        deal = deal_for(row, tracked) if on_sale or sort == "discount" else None
+        if on_sale and deal is None:
+            continue
         # Accent folding dominates the cost, so score only when the order uses it. An
         # empty query scores 0, as relevance() does, so paging cursors stay the same.
         score = relevance(terms, row) if terms and sort == "relevance" else 0
-        matches.append((sort_key(sort, row, score), row, policy))
+        percent = deal["percent"] if deal else 0
+        matches.append((sort_key(sort, row, score, percent), row, policy))
     matches.sort(key=lambda item: item[0])
     start = 0
     if cursor:
@@ -294,17 +310,19 @@ def search_public_catalogue(
         payload = {"f": fingerprint, "k": _encode_key(page[-1][0])}
         next_cursor = base64.urlsafe_b64encode(json.dumps(payload).encode()).decode().rstrip("=")
     return {
-        "items": [_public_offer(row, policy) for _, row, policy in page],
+        "items": [_public_offer(row, policy, tracked) for _, row, policy in page],
         "next_cursor": next_cursor,
     }
 
 
-SORTS = {"price-asc", "price-desc", "recent", "relevance"}
+SORTS = {"price-asc", "price-desc", "recent", "relevance", "discount"}
 
 
-def sort_key(sort: str, row: dict[str, Any], score: float = 0.0) -> tuple:
+def sort_key(sort: str, row: dict[str, Any], score: float = 0.0, percent: int = 0) -> tuple:
     """Total order for one sort; the offer id breaks ties."""
     price = Decimal(row["price_amount"])
+    if sort == "discount":
+        return (-percent, price, row["id"])
     if sort == "recent":
         return (-_utc(row["source_fetched_at"]).timestamp(), row["id"])
     if sort == "price-desc":
@@ -323,6 +341,7 @@ def _decode_key(sort: str, values: list) -> tuple:
         "recent": (float, int),
         "price-desc": (Decimal, int),
         "relevance": (float, Decimal, int),
+        "discount": (int, Decimal, int),
         "price-asc": (Decimal, int),
     }[sort]
     if not isinstance(values, list) or len(values) != len(types):

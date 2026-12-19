@@ -182,6 +182,8 @@ def search(request):
     }.items():
         if len(params.get(key, "")) > maximum:
             return _error(f"{key} is too long", 400)
+    if params.get("on_sale", "") not in {"", "0", "1"}:
+        return _error("on_sale must be 0 or 1", 400)
     try:
         limit = int(params.get("limit", "20"))
         max_price = Decimal(params["max_price"]) if "max_price" in params else None
@@ -195,6 +197,7 @@ def search(request):
             size=params.get("size"),
             max_price=max_price,
             source=params.get("source"),
+            on_sale=params.get("on_sale") == "1",
             sort=params.get("sort", "price-asc"),
             limit=limit,
             cursor=params.get("cursor"),
