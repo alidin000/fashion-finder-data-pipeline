@@ -227,6 +227,14 @@ input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--coral-de
 .demo-item-label{padding:var(--space-50) var(--space-75);border-radius:var(--rounded-full);background:var(--amber-bg);color:var(--amber-ink);white-space:nowrap}
 .offer-meta{margin-top:var(--space-100);color:var(--muted)}
 .offer-meta+.offer-meta{margin-top:var(--space-25)}
+/* Live price re-check: a pulsing dot while the shop page is read, the old price under a new one, a dimmed card for a gone offer. */
+.price-stack{display:inline-flex;flex-direction:column;align-items:flex-start;gap:var(--space-25)}
+.price-was{padding-left:var(--space-300);color:var(--muted)}
+.recheck-note{display:flex;align-items:center;gap:var(--space-50);margin-top:var(--space-50);color:var(--muted)}
+.recheck-note.gone{color:var(--error)}
+.recheck-dot{width:var(--space-50);height:var(--space-50);border-radius:var(--rounded-full);background:var(--green);animation:recheck-pulse 1s var(--ease) infinite alternate}
+@keyframes recheck-pulse{from{opacity:.25}to{opacity:1}}
+.offer-card.is-gone .offer-image,.offer-card.is-gone .price-tag{opacity:.45}
 .freshness{display:inline-flex;align-items:center;gap:var(--space-50);white-space:nowrap}
 .freshness.stale{color:var(--error);font-weight:600}
 /* Loading: card-shaped placeholders with a light sheen sweeping across them. It moves by transform only, and stops under reduced motion. */
@@ -277,5 +285,5 @@ input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--coral-de
 @media(max-width:480px){.results-lead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}.header-bar{gap:var(--space-200)}.brand-name,.market-label{letter-spacing:var(--tracking-wide)}.search-row{flex-wrap:wrap}.search-row .field{flex-basis:100%}.search-row .btn-primary{flex:1}.photo-preview.has-photo{height:340px}.understood{padding:var(--space-100)}.offer-grid{grid-template-columns:minmax(0,1fr)}.offer-image{height:280px}.offer-info h3{min-height:0}}
 
 /* Reduced motion: movement becomes a plain opacity change, or nothing. */
-@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.brand-mark{transition:none}.brand:hover .brand-mark{transform:none}.offer-card:hover .offer-image>img{transform:none}.reveal-pending{transform:none}.offer-card{animation-name:card-fade}.btn:active:not(:disabled),.chip-button:active:not(:disabled),.text-button:active:not(:disabled),.offer-link:active{transform:none}.skip-link{transition:none}.skeleton .offer-image::after,.skeleton .skeleton-line::after{animation:none;display:none}.photo-preview.scanning::after{height:100%;animation:none;opacity:.6}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.brand-mark{transition:none}.brand:hover .brand-mark{transform:none}.offer-card:hover .offer-image>img{transform:none}.reveal-pending{transform:none}.offer-card{animation-name:card-fade}.btn:active:not(:disabled),.chip-button:active:not(:disabled),.text-button:active:not(:disabled),.offer-link:active{transform:none}.skip-link{transition:none}.skeleton .offer-image::after,.skeleton .skeleton-line::after{animation:none;display:none}.photo-preview.scanning::after{height:100%;animation:none;opacity:.6}.recheck-dot{animation:none}}
 @keyframes card-fade{from{opacity:0}to{opacity:1}}

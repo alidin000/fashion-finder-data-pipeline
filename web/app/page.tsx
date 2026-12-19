@@ -13,12 +13,14 @@ import { Alternative, categoryName, MatchType, matchLabel, parsePhotoQuery, Phot
 import { lookReading, LookReading, parseInterpretation } from "../lib/look";
 import { countText, nextPage } from "../lib/paging";
 import { parseSearchInput } from "../lib/query";
+import { parseRecheck, RecheckNote, recheckNote, staleOfferIds, withRechecked } from "../lib/recheck";
 import { filterSummary, resultsHeading } from "../lib/results";
 import { CATEGORIES, EMPTY_SEARCH, isSort, SearchState, searchFromUrl, searchToUrl, Sort } from "../lib/search-url";
 
 type Offer = {
   id: number;
   source_key: string;
+  source_name?: string;
   title: string;
   category: string | null;
   price_amount: string;
@@ -34,6 +36,9 @@ type Offer = {
   variant_count?: number;
   variant_colours?: string[];
 };
+
+// A shop the API can show offers from now (GET /api/v1/shops), for the shop filter.
+type Shop = { key: string; name: string; offers: number };
 
 type SearchResponse = { items: Offer[]; next_cursor: string | null; preferred_category?: string; query?: unknown; interpreted_query?: unknown; interpretation?: unknown };
 
@@ -114,32 +119,37 @@ const SAMPLE_LABELS: Record<string, string> = { demo: "Sample item", practice: "
 // Retailer images get no referrer and fall back to the placeholder when the CDN refuses them or the URL is gone.
 // `stagger` is the card position within its batch; the CSS turns it into an entrance delay, capped so long grids never wait.
 // `searchType` decides the match badge: photo results say how alike they are, word results say nothing.
-function OfferCard({ item, stagger, searchType, onOpen, now }: { item: Offer; stagger: number; searchType: SearchType; onOpen: (sourceKey: string) => void; now: Date | null }) {
+function OfferCard({ item, stagger, searchType, onOpen, now, note }: { item: Offer; stagger: number; searchType: SearchType; onOpen: (sourceKey: string) => void; now: Date | null; note?: RecheckNote }) {
   const [imageFailed, setImageFailed] = useState(false);
   const image = imageFailed ? undefined : item.image_urls[0];
   const variants = variantLabel(item.variant_count ?? 0, item.variant_colours);
   const freshness = now ? priceFreshness(item.last_checked_at, now) : null;
   const sample = SAMPLE_LABELS[item.source_key];
-  const stock = item.availability_status === "unknown" ? "not confirmed" : item.availability_status.replace("_", " ");
+  const stock = item.availability_status === "in_stock" ? "In stock" : item.availability_status === "out_of_stock" ? "Out of stock" : "Stock not confirmed";
+  const shop = item.source_name ?? sourceName(item.source_key);
   const match = matchLabel(searchType, item.match_type);
   return (
-    <article className="offer-card" style={{ "--i": stagger } as CSSProperties}>
+    <article className={note?.kind === "gone" ? "offer-card is-gone" : "offer-card"} style={{ "--i": stagger } as CSSProperties}>
       <div className="offer-image">
         {image ? <img src={image} alt={item.title} lang="hu" loading="lazy" referrerPolicy="no-referrer" onError={() => setImageFailed(true)} /> : <div className="image-placeholder"><Icon name="coat-hanger" size={32} /><small className="caption-4">Image not available</small></div>}
         {match && <span className="match-pill caption-4">{match}</span>}
         {variants && <span className="variant-pill caption-4" title={item.variant_colours?.length ? `Also in: ${item.variant_colours.join(", ")}` : "Similar listings of this product from the same shop"}>{variants}<span className="visually-hidden">{item.variant_colours?.length ? `: also in ${item.variant_colours.join(", ")}` : " similar listings of this product"}</span></span>}
       </div>
       <div className="offer-info">
-        <span className="offer-source body-4">{sourceName(item.source_key)}</span>
+        <span className="offer-source body-4">{shop}</span>
         <h3 lang="hu" className="title-3">{item.title}</h3>
         <div className="offer-bottom">
-          <strong className="price-tag title-1">{formatHuf(item.price_amount)}<span className="price-unit"> Ft</span></strong>
-          {sample ? <span className="demo-item-label caption-3">{sample}</span> : <a className="offer-link button-sm" href={item.source_url} target="_blank" rel="noopener noreferrer" onClick={() => onOpen(item.source_key)}>View item<span className="visually-hidden">: <span lang="hu">{item.title}</span> at {sourceName(item.source_key)}</span><Icon name="arrow-up-right" size={16} /></a>}
+          <span className="price-stack">
+            <strong className="price-tag title-1">{formatHuf(item.price_amount)}<span className="price-unit"> Ft</span></strong>
+            {note?.kind === "changed" && <s className="price-was caption-4">{note.text}</s>}
+          </span>
+          {sample ? <span className="demo-item-label caption-3">{sample}</span> : <a className="offer-link button-sm" href={item.source_url} target="_blank" rel="noopener noreferrer" onClick={() => onOpen(item.source_key)}>View item<span className="visually-hidden">: <span lang="hu">{item.title}</span> at {shop}</span><Icon name="arrow-up-right" size={16} /></a>}
         </div>
         <p className="offer-meta caption-5">
           {freshness ? <time className={freshness.stale ? "freshness stale" : "freshness"} dateTime={item.last_checked_at} title={`Checked ${checkedDate.format(new Date(item.last_checked_at ?? ""))}`}>{freshness.stale && <Icon name="warning" size={12} />}{freshness.text}{freshness.stale && <span className="visually-hidden">; the price may have changed</span>}</time> : null}
-          {freshness ? " · " : ""}Stock {stock}
+          {freshness ? " · " : ""}{stock}
         </p>
+        {note && note.kind !== "changed" && <p className={`recheck-note caption-5 ${note.kind}`}>{note.kind === "checking" && <span className="recheck-dot" aria-hidden="true" />}{note.text}</p>}
         {item.attribution && <p className="offer-meta caption-5">{item.attribution}</p>}
       </div>
     </article>
@@ -149,8 +159,8 @@ function OfferCard({ item, stagger, searchType, onOpen, now }: { item: Offer; st
 // Memoised so typing in the search form does not re-render every card. Cards from `firstNew` on are
 // the latest batch (a new search, "Load more" or "Show more"); they stagger from zero, so the first
 // new card appears at once. Earlier cards have finished their entrance and keep it.
-const OfferGrid = memo(function OfferGrid({ items, firstNew, searchType, onOpen, now }: { items: Offer[]; firstNew: number; searchType: SearchType; onOpen: (sourceKey: string) => void; now: Date | null }) {
-  return <div className="offer-grid">{items.map((item, index) => <OfferCard key={item.id} item={item} stagger={Math.max(index - firstNew, 0)} searchType={searchType} onOpen={onOpen} now={now} />)}</div>;
+const OfferGrid = memo(function OfferGrid({ items, firstNew, searchType, onOpen, now, notes }: { items: Offer[]; firstNew: number; searchType: SearchType; onOpen: (sourceKey: string) => void; now: Date | null; notes: Record<number, RecheckNote> }) {
+  return <div className="offer-grid">{items.map((item, index) => <OfferCard key={item.id} item={item} stagger={Math.max(index - firstNew, 0)} searchType={searchType} onOpen={onOpen} now={now} note={notes[item.id]} />)}</div>;
 });
 
 // Shaped like an offer card: photo, shop, title and price.
@@ -203,6 +213,12 @@ export default function Home() {
   const [analyticsEnabled, setAnalyticsEnabled] = useState(false);
   const [demoMode, setDemoMode] = useState(false);
   const [healthKnown, setHealthKnown] = useState(false);
+  // Live price re-checks (lib/recheck.ts): hours after which a shown price is read again, null when off.
+  const [recheckAfter, setRecheckAfter] = useState<number | null>(null);
+  const [notes, setNotes] = useState<Record<number, RecheckNote>>({});
+  const recheckAsked = useRef<Set<number>>(new Set());
+  const rechecking = useRef(false);
+  const [shops, setShops] = useState<Shop[] | null>(null);
   // The filters of the latest search, text or photo, for the "Clear filters" offer when nothing matched.
   const [searched, setSearched] = useState<SearchState | null>(null);
   // Re-runs the request that last failed, and repeats the last photo search with other filters.
@@ -238,11 +254,22 @@ export default function Home() {
   useEffect(() => {
     void fetch(`${API_BASE}/api/v1/health`)
       .then((response) => response.json())
-      .then((health: { image_search?: string; text_to_image?: string; analytics_enabled?: boolean; demo_mode?: boolean }) => {
+      .then((health: { image_search?: string; text_to_image?: string; analytics_enabled?: boolean; demo_mode?: boolean; live_recheck?: string; recheck_after_hours?: number }) => {
         setPhotoCapability(health.image_search === "available");
         setLookCapability(health.text_to_image === "available");
         setAnalyticsEnabled(health.analytics_enabled === true);
         setDemoMode(health.demo_mode === true);
+        const after = health.recheck_after_hours;
+        setRecheckAfter(health.live_recheck === "available" && typeof after === "number" && after > 0 ? after : null);
+        if (health.demo_mode !== true) {
+          void fetch(`${API_BASE}/api/v1/shops`)
+            .then((response) => (response.ok ? response.json() : null))
+            .then((body: { shops?: Shop[] } | null) => {
+              const list = body?.shops?.filter((shop) => typeof shop?.key === "string" && typeof shop?.name === "string");
+              if (list?.length) setShops(list);
+            })
+            .catch(() => undefined);
+        }
       })
       .catch(() => setPhotoCapability(false))
       .finally(() => setHealthKnown(true));
@@ -692,6 +719,41 @@ export default function Home() {
   const highlightOverlay = preview && imageRect && highlight ? overlayRect(highlight, imageRect) : null;
   const cropLabel = crop ? `Crop box: ${pct(crop.x)}% from left, ${pct(crop.y)}% from top, ${pct(crop.width)}% wide, ${pct(crop.height)}% tall` : undefined;
   const visibleItems = useMemo(() => (shown === null ? items : items.slice(0, shown)), [items, shown]);
+  const shopNames = useMemo(() => new Map((shops ?? []).map((shop) => [shop.key, shop.name])), [shops]);
+  const nameOf = useCallback((key: string) => shopNames.get(key) ?? sourceName(key), [shopNames]);
+
+  // Read the first few shown prices again when their last check is old, one at a time; each card
+  // updates in place. Every offer is asked once per visit, and a "busy" or failed answer ends the
+  // round, so the free API instance is never queued up.
+  useEffect(() => {
+    if (status !== "ready" || recheckAfter === null || demoMode || rechecking.current) return;
+    const ids = staleOfferIds(visibleItems, new Date(), recheckAfter, recheckAsked.current);
+    if (!ids.length) return;
+    rechecking.current = true;
+    for (const id of ids) recheckAsked.current.add(id);
+    void (async () => {
+      try {
+        for (const id of ids) {
+          setNotes((old) => ({ ...old, [id]: { kind: "checking", text: "Checking the price at the shop…" } }));
+          const answer = await fetch(`${API_BASE}/api/v1/offers/${id}/recheck`, { method: "POST" })
+            .then((response) => (response.ok ? response.json() : null))
+            .then((body: unknown) => parseRecheck<Offer>(body))
+            .catch(() => null);
+          const note = answer ? recheckNote(answer, formatHuf) : null;
+          setNotes((old) => {
+            const next = { ...old };
+            if (note) next[id] = note;
+            else delete next[id];
+            return next;
+          });
+          if (answer) setItems((old) => withRechecked(old, answer));
+          if (!answer || answer.result === "busy") break;
+        }
+      } finally {
+        rechecking.current = false;
+      }
+    })();
+  }, [status, visibleItems, recheckAfter, demoMode]);
   // Text results have more while the server gives a cursor; photo results while some are held back.
   const hasMore = shown === null ? Boolean(nextCursor) : shown < items.length;
   const pageMode = nextPage(shown === null && Boolean(nextCursor), autoLoaded);
@@ -707,7 +769,7 @@ export default function Home() {
   const activeFilters = [category, colour.trim(), size.trim(), maxPrice, source].filter(Boolean).length;
   const filtersUsed = Boolean(searched && (searched.category || searched.colour.trim() || searched.size.trim() || searched.maxPrice || searched.source));
   const heading = resultsHeading(searchKind, searched?.query ?? "");
-  const filtersText = searched ? filterSummary(searched, sourceName) : "";
+  const filtersText = searched ? filterSummary(searched, nameOf) : "";
   const reading = understandingLabel(photoQuery);
   const readText = searchKind === "photo" && reading ? `We searched for ${reading.text}${reading.unsure ? " (not sure)" : ""}` : "";
   const summary = [readText, filtersText].filter(Boolean).join(" · ");
@@ -748,7 +810,7 @@ export default function Home() {
                   <label className="title-4">Colour<input className="field body-3" value={colour} onChange={(event) => setColour(event.target.value)} placeholder="Any colour" /></label>
                   <label className="title-4">Max price · Ft<input className="field body-3" type="number" min="0" step="1" value={maxPrice} onChange={(event) => setMaxPrice(event.target.value)} placeholder="No limit" /></label>
                   <label className="title-4">Size<input className="field body-3" value={size} onChange={(event) => setSize(event.target.value)} placeholder="Any size" /></label>
-                  <label className="title-4">Shop<select className="field body-3" value={source} onChange={(event) => setSource(event.target.value)}><option value="">{demoMode ? "All demo items" : "All shops"}</option>{demoMode ? <option value="demo">Local demo</option> : <><option value="reserved">Reserved</option><option value="sinsay">Sinsay</option><option value="mohito">Mohito</option><option value="house">House</option><option value="cropp">Cropp</option><option value="zara">Zara</option><option value="hm">H&amp;M</option><option value="pullandbear">Pull&amp;Bear</option><option value="aboutyou">ABOUT YOU</option><option value="answear">Answear</option></>}</select></label>
+                  <label className="title-4">Shop<select className="field body-3" value={source} onChange={(event) => setSource(event.target.value)}><option value="">{demoMode ? "All demo items" : "All shops"}</option>{demoMode ? <option value="demo">Local demo</option> : shops ? <>{source && !shopNames.has(source) && <option value={source}>{nameOf(source)}</option>}{shops.map((shop) => <option key={shop.key} value={shop.key}>{`${shop.name} (${money.format(shop.offers)})`}</option>)}</> : <><option value="reserved">Reserved</option><option value="sinsay">Sinsay</option><option value="mohito">Mohito</option><option value="house">House</option><option value="cropp">Cropp</option><option value="zara">Zara</option><option value="hm">H&amp;M</option><option value="pullandbear">Pull&amp;Bear</option><option value="aboutyou">ABOUT YOU</option><option value="answear">Answear</option></>}</select></label>
                   <label className="title-4">Sort by<select className="field body-3" value={sort} onChange={(event) => setSortChoice(isSort(event.target.value) ? event.target.value : null)}><option value="relevance">Best match</option><option value="price-asc">Lowest price</option><option value="price-desc">Highest price</option><option value="recent">Freshest price</option></select></label>
                 </div>
                 <div className="try-row">
@@ -826,7 +888,7 @@ export default function Home() {
             {status === "loading" && items.length === 0 && <><p className="loading-note body-6">{photoBusy ? "Looking at your photo and finding similar styles…" : searchingText}</p><LoadingGrid /></>}
             {status === "error" && items.length === 0 && <div className="empty-state error-state" role="alert"><span className="empty-icon" aria-hidden="true"><Icon name="warning-circle" size={24} /></span><h3 className="heading-6">Search failed</h3><p className="body-6">{error}</p><button className="btn btn-secondary button-md" type="button" disabled={busy} onClick={() => { resultsTitle.current?.focus({ preventScroll: true }); retryRequest.current?.(); }}>Try the search again<Icon name="magnifying-glass" /></button></div>}
             {status === "ready" && items.length === 0 && <div className="empty-state"><span className="empty-icon" aria-hidden="true"><Icon name="magnifying-glass" size={24} /></span><h3 className="heading-6">{emptyTitle}</h3><p className="body-6">{shown !== null ? "Nothing looks close enough. Try a wider budget, fewer filters, or crop the garment." : demoMode ? "Try a wider budget or another category." : "Try a wider budget or category. Only recently checked offers appear here."}</p>{filtersUsed && <button className="btn btn-secondary button-md" type="button" disabled={busy} onClick={clearFilters}>Clear filters and search again</button>}</div>}
-            {visibleItems.length > 0 && <OfferGrid items={visibleItems} firstNew={firstNew} searchType={shown === null ? "text" : "photo"} onOpen={openOffer} now={resultsAt} />}
+            {visibleItems.length > 0 && <OfferGrid items={visibleItems} firstNew={firstNew} searchType={shown === null ? "text" : "photo"} onOpen={openOffer} now={resultsAt} notes={notes} />}
             {visibleItems.length > 0 && shown === null && nextCursor && <div ref={moreTrigger} className="more-trigger" aria-hidden="true" />}
             {status === "error" && items.length > 0 && <p className="more-error body-6" role="alert"><Icon name="warning-circle" />The next offers did not load. {error}</p>}
             {/* The way on when the page pauses, a fallback while pages load by themselves, and the retry
