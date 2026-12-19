@@ -363,6 +363,8 @@ def fits_type(
     such as "Predator League FG") still fits; its other text decides. So does an offer
     the shop itself files under the wanted kind. The brand is not read as a kind:
     "POLO RALPH LAUREN-Sukienka" is a dress, and "Top Secret" sells more than tops.
+    Gear outranks a garment named beside it: "Cipőápoló … SNEAKERS WHITENER" is shoe
+    care, not sneakers, whatever the shop files it under.
     """
     if not wanted:
         return True
@@ -370,6 +372,8 @@ def fits_type(
     if brand and brand.strip():
         title = re.sub(re.escape(brand.strip()), " ", title, flags=re.IGNORECASE)
     named = item_types(title)
+    if "gear" in named and "gear" not in accepted:
+        return False
     return not named or category in accepted or bool(named & accepted)
 
 

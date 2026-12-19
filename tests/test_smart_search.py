@@ -187,6 +187,15 @@ def test_close_kinds_and_the_shops_own_category_still_fit():
     )
 
 
+def test_shoe_care_that_names_a_shoe_is_not_a_shoe():
+    # It ranked second for "sneakers" on the 19 Dec catalogue copy.
+    title = "Cipőápoló Coccine SNEAKERS WHITENER 75 G Fehér"
+    assert not fits_type(frozenset({"shoes"}), title)
+    assert not fits_type(frozenset({"shoes"}), title, "shoes")  # filed under shoes
+    assert not fits_type(frozenset({"shoes"}), "Talpbetét GO SOFT GEL SHOE STOPPER")
+    assert fits_type(frozenset({"shoes"}), "Férfi focicipő")
+
+
 def test_football_shoes_skip_balls_and_gloves_and_the_best_match_beats_a_mens_sneaker(tmp_path):
     path = tmp_path / "catalogue.sqlite3"
     database = open_database(path)
