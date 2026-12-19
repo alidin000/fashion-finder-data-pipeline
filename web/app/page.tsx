@@ -2,14 +2,15 @@
 
 /* eslint-disable @next/next/no-img-element -- Do not proxy retailer images; previews are local blob URLs. */
 
-import { CSSProperties, FormEvent, KeyboardEvent as ReactKeyboardEvent, memo, PointerEvent as ReactPointerEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { CSSProperties, FormEvent, KeyboardEvent as ReactKeyboardEvent, memo, PointerEvent as ReactPointerEvent, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { Icon } from "./_components/icons";
 import { SiteHeader } from "./_components/site-header";
 import { clickEvent, errorEvent, MetricEvent, searchEvent, SearchType } from "../lib/analytics";
 import { Box, boxFromPoints, containedRect, CROP_PRESETS, fitSide, imagePoint, keyBox, overlayRect, pixelBox, Point, Rect, sameGeometry } from "../lib/crop";
 import { Alternative, categoryName, parsePhotoQuery, PhotoQuery, priceFreshness, understandingLabel, variantLabel } from "../lib/photo";
 import { lookReading, LookReading, parseInterpretation } from "../lib/look";
-import { parseSearchInput, SearchInput } from "../lib/query";
+import { parseSearchInput } from "../lib/query";
+import { CATEGORIES, EMPTY_SEARCH, isSort, SearchState, searchFromUrl, searchToUrl, Sort } from "../lib/search-url";
 
 type Offer = {
   id: number;
@@ -194,7 +195,7 @@ export default function Home() {
   const [size, setSize] = useState("");
   const [maxPrice, setMaxPrice] = useState("");
   const [source, setSource] = useState("");
-  const [sortChoice, setSortChoice] = useState<string | null>(null);
+  const [sortChoice, setSortChoice] = useState<Sort | null>(null);
   const [items, setItems] = useState<Offer[]>([]);
   const [shown, setShown] = useState<number | null>(null);
   const [firstNew, setFirstNew] = useState(0);
@@ -221,6 +222,9 @@ export default function Home() {
   const drag = useRef<{ pointerId: number; start: Point } | null>(null);
   const [analyticsEnabled, setAnalyticsEnabled] = useState(false);
   const [demoMode, setDemoMode] = useState(false);
+  const [healthKnown, setHealthKnown] = useState(false);
+  // The address search last run or shown; null until the first look at the address.
+  const appliedSearch = useRef<string | null>(null);
   const requestSerial = useRef(0);
   const inFlight = useRef<AbortController | null>(null);
   const lastTextParams = useRef<URLSearchParams | null>(null);
@@ -253,7 +257,8 @@ export default function Home() {
         setAnalyticsEnabled(health.analytics_enabled === true);
         setDemoMode(health.demo_mode === true);
       })
-      .catch(() => setPhotoCapability(false));
+      .catch(() => setPhotoCapability(false))
+      .finally(() => setHealthKnown(true));
   }, []);
 
   useEffect(() => {
@@ -353,15 +358,22 @@ export default function Home() {
     return { signal: controller.signal, stale: () => serial !== requestSerial.current };
   }
 
-  function filterParams(chosen: SearchInput) {
+  // Built from the search passed in, never the live form: a search from the address or a cleared
+  // filter runs before React has applied the matching form state.
+  function filterParams(chosen: Pick<SearchState, "query" | "category" | "colour" | "size" | "maxPrice" | "source">) {
     const params = new URLSearchParams();
     if (chosen.query.trim()) params.set("q", chosen.query.trim());
-    if (category) params.set("category", category);
-    if (colour.trim()) params.set("colour", colour.trim());
-    if (size.trim()) params.set("size", size.trim());
+    if (chosen.category) params.set("category", chosen.category);
+    if (chosen.colour.trim()) params.set("colour", chosen.colour.trim());
+    if (chosen.size.trim()) params.set("size", chosen.size.trim());
     if (chosen.maxPrice) params.set("max_price", chosen.maxPrice);
-    if (source) params.set("source", source);
+    if (chosen.source) params.set("source", chosen.source);
     return params;
+  }
+
+  // The live form as a search.
+  function currentSearch(): SearchState {
+    return { query, category, colour, size, maxPrice, source, sort: sortChoice, look: matchByLook && lookCapability };
   }
 
   // "search/look" ranks product photos by the description instead of matching words in titles; it has no cursor.
@@ -416,22 +428,81 @@ export default function Home() {
     }
   }
 
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const parsed = parseSearchInput(query, maxPrice);
-    setQuery(parsed.query);
-    setMaxPrice(parsed.maxPrice);
-    const params = filterParams(parsed);
+  // Shows a search in the form and runs it. `record` gives a new search its own history entry, so
+  // Back returns to the one before; a search read from the address (a link, reload, Back) is run as is.
+  function runTextSearch(chosen: SearchState, record: boolean) {
+    setQuery(chosen.query);
+    setCategory(chosen.category);
+    setColour(chosen.colour);
+    setSize(chosen.size);
+    setMaxPrice(chosen.maxPrice);
+    setSource(chosen.source);
+    setSortChoice(chosen.sort);
+    setMatchByLook(chosen.look);
+    const address = `?${searchToUrl(chosen)}`;
+    // #results opens a shared link at the results, not at the top of the page.
+    if (record && address !== window.location.search) window.history.pushState(null, "", `${address}#results`);
+    appliedSearch.current = window.location.search;
+    const params = filterParams(chosen);
     params.set("limit", "20");
-    if (matchByLook && lookCapability) {
+    if (chosen.look && lookCapability) {
       void runSearch("search/look", params);
       return;
     }
     // Best match ranks by words, so it is the default with a query; without one, cheapest first.
     const hasQuery = params.has("q");
-    params.set("sort", sortChoice && (hasQuery || sortChoice !== "relevance") ? sortChoice : hasQuery ? "relevance" : "price-asc");
+    params.set("sort", chosen.sort && (hasQuery || chosen.sort !== "relevance") ? chosen.sort : hasQuery ? "relevance" : "price-asc");
     void runSearch("search", params);
   }
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    runTextSearch({ ...currentSearch(), ...parseSearchInput(query, maxPrice) }, true);
+  }
+
+  // The address holds no search any more (Back past the first one): back to the start state.
+  function showStart() {
+    inFlight.current?.abort();
+    requestSerial.current += 1;
+    setBusy(false);
+    setPhotoBusy(false);
+    setQuery(EMPTY_SEARCH.query);
+    setCategory(EMPTY_SEARCH.category);
+    setColour(EMPTY_SEARCH.colour);
+    setSize(EMPTY_SEARCH.size);
+    setMaxPrice(EMPTY_SEARCH.maxPrice);
+    setSource(EMPTY_SEARCH.source);
+    setSortChoice(EMPTY_SEARCH.sort);
+    setMatchByLook(EMPTY_SEARCH.look);
+    setStatus("idle");
+    setError("");
+    setItems([]);
+    setShown(null);
+    setLook(null);
+    setNextCursor(null);
+  }
+
+  // Runs the search the address holds: once the API's capabilities are known, then on Back and
+  // Forward. A fragment-only step (#search, #results) also fires popstate and changes nothing here.
+  const restoreFromAddress = useEffectEvent(() => {
+    const first = appliedSearch.current === null;
+    if (window.location.search === appliedSearch.current) return;
+    appliedSearch.current = window.location.search;
+    const chosen = searchFromUrl(window.location.search);
+    if (chosen) runTextSearch(chosen, false);
+    else if (!first) showStart();
+  });
+
+  useEffect(() => {
+    if (!healthKnown) return;
+    // The address is an outside system this effect syncs from. It runs after the render that
+    // committed the API's capabilities, so a shared "match by look" link is run as one.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    restoreFromAddress();
+    const onPopState = () => restoreFromAddress();
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [healthKnown]);
 
   function loadMore() {
     if (lastTextParams.current && nextCursor) void runSearch("search", lastTextParams.current, nextCursor);
@@ -458,6 +529,11 @@ export default function Home() {
       setPhotoMessage(CATALOGUE_PENDING);
       return;
     }
+    // The address describes text searches only: move past it, so reload and Back never show another search.
+    if (window.location.search) {
+      window.history.pushState(null, "", window.location.pathname);
+      appliedSearch.current = window.location.search;
+    }
     const { signal, stale } = begin();
     setPhotoBusy(true);
     // What the last search saw no longer describes this one, even if this one fails.
@@ -480,7 +556,7 @@ export default function Home() {
       if (!upload) return fail("This photo could not be read. Try a JPEG, PNG or WebP photo.");
       const data = new FormData();
       data.append("file", upload);
-      const filters = filterParams({ query: "", maxPrice });
+      const filters = filterParams({ ...currentSearch(), query: "" });
       for (const [key, value] of filters) data.append(key, value);
       if (manual) data.append("crop", "manual");
       data.append("limit", String(PHOTO_FETCHED));
@@ -572,12 +648,12 @@ export default function Home() {
                 <p className="field-hint caption-2">Tip: type a budget in your search, or set it below.</p>
                 {lookCapability && <label className="look-toggle body-5"><input type="checkbox" checked={matchByLook} onChange={(event) => setMatchByLook(event.target.checked)} /> Match by look: rank product photos by your description</label>}
                 <div className="filter-grid">
-                  <label className="title-4">Category<select className="field body-3" value={category} onChange={(event) => setCategory(event.target.value)}><option value="">All categories</option><option value="jackets">Jackets</option><option value="coats">Coats</option><option value="dresses">Dresses</option><option value="sweaters">Sweaters</option><option value="shirts">Shirts</option><option value="blouses">Blouses</option><option value="tops">Tops</option><option value="trousers">Trousers</option><option value="jeans">Jeans</option><option value="skirts">Skirts</option><option value="shorts">Shorts</option><option value="shoes">Shoes</option><option value="bags">Bags</option><option value="accessories">Accessories</option></select></label>
+                  <label className="title-4">Category<select className="field body-3" value={category} onChange={(event) => setCategory(event.target.value)}><option value="">All categories</option>{CATEGORIES.map((value) => <option key={value} value={value}>{value[0].toUpperCase() + value.slice(1)}</option>)}</select></label>
                   <label className="title-4">Colour<input className="field body-3" value={colour} onChange={(event) => setColour(event.target.value)} placeholder="Any colour, e.g. black or fekete" /></label>
                   <label className="title-4">Maximum price · Ft<input className="field body-3" type="number" min="0" step="1" value={maxPrice} onChange={(event) => setMaxPrice(event.target.value)} placeholder="No limit" /></label>
                   <label className="title-4">Size<input className="field body-3" value={size} onChange={(event) => setSize(event.target.value)} placeholder="Any size" /></label>
                   <label className="title-4">Shop<select className="field body-3" value={source} onChange={(event) => setSource(event.target.value)}><option value="">{demoMode ? "All demo items" : "All approved shops"}</option>{demoMode ? <option value="demo">Local demo</option> : <><option value="reserved">Reserved</option><option value="sinsay">Sinsay</option><option value="mohito">Mohito</option><option value="house">House</option><option value="cropp">Cropp</option><option value="zara">Zara</option><option value="hm">H&amp;M</option><option value="pullandbear">Pull&amp;Bear</option><option value="aboutyou">ABOUT YOU</option><option value="answear">Answear</option></>}</select></label>
-                  <label className="title-4">Sort by<select className="field body-3" value={sort} onChange={(event) => setSortChoice(event.target.value)}><option value="relevance">Best match</option><option value="price-asc">Price: low to high</option><option value="price-desc">Price: high to low</option><option value="recent">Recently checked</option></select></label>
+                  <label className="title-4">Sort by<select className="field body-3" value={sort} onChange={(event) => setSortChoice(isSort(event.target.value) ? event.target.value : null)}><option value="relevance">Best match</option><option value="price-asc">Price: low to high</option><option value="price-desc">Price: high to low</option><option value="recent">Recently checked</option></select></label>
                 </div>
               </form>
               <div className="photo-panel" aria-busy={photoBusy}>
