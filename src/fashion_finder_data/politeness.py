@@ -240,6 +240,11 @@ class Telemetry:
         stats = self.get(source_key)
         return stats.stopped if stats is not None else None
 
+    def spent(self, source_key: str | None) -> bool:
+        """Whether the source used its request budget: every further page is dropped."""
+        stats = self.get(source_key)
+        return stats is not None and stats.requests >= self.max_requests
+
     def delay_for(self, host: str) -> float:
         return max(self.min_delay, self.floors.get(host, 0.0))
 

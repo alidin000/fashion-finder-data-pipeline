@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import http.server
 import itertools
 import json
+import threading
 import urllib.error
 import urllib.request
 from decimal import Decimal
@@ -12,7 +14,7 @@ import pytest
 
 from fashion_finder_data.catalogue.models import RetailerOffer as StoredOffer
 from fashion_finder_data.demo_images import demo_image_bytes
-from fashion_finder_data.image_fetch import _SameSiteRedirects, fetch_images
+from fashion_finder_data.image_fetch import _SameSiteRedirects, fetch_images, http_get
 from fashion_finder_data.image_index import (
     _distances,
     _stack,
@@ -415,3 +417,67 @@ def test_politeness_off_reads_no_rules_and_ignores_opt_out_headers(tmp_path, mon
     assert report["failures"] == {}
     assert report["downloaded"] == 2
     assert not [url for url in web.calls if url.endswith(("/robots.txt", "/tdmrep.json"))]
+
+
+def test_photos_on_a_shops_cdn_are_indexed_only_with_politeness_off(tmp_path, monkeypatch) -> None:
+    # 14 shops (survey of 2026-12-19) serve every photo from a CDN, e.g. Footshop's
+    # static.ftshp.digital, so photo search could not find their offers.
+    cdn = "https://static.ftshp.digital/img/p/coat-front.jpg"
+    internal = [
+        "https://169.254.169.254/latest/coat-front.jpg",
+        "https://[::1]/coat-front.jpg",
+        "https://localhost/coat-front.jpg",
+        "https://images.corp.internal/coat-front.jpg",
+        "https://printserver/coat-front.jpg",
+    ]
+    database = open_database(tmp_path / "fashion_finder.sqlite")
+    for number, url in enumerate([cdn, *internal]):
+        add_offer(database, f"C{number}", [url])
+    not_retail = "image URL is not on the retailer's HTTPS domains"
+
+    def run() -> tuple[dict, list[str]]:
+        web = FakeWeb(demo_image_bytes("demo-003"))
+        report = fetch_images(
+            database, tmp_path / "images", POLICIES, per_offer=1, fetch=web, sleep=lambda _: 0
+        )
+        return report, [url for url in web.calls if url.endswith(".jpg")]
+
+    report, fetched = run()
+    assert report["failures"] == {not_retail: 6}
+    assert fetched == []
+    monkeypatch.setenv("FASHION_FINDER_POLITENESS", "off")
+    report, fetched = run()
+    assert report["failures"] == {not_retail: len(internal)}
+    assert fetched == [cdn]  # nothing that could reach the runner's own network
+
+
+def test_photo_addresses_with_hungarian_letters_are_sent_percent_encoded() -> None:
+    # Deichmann names photos in Hungarian (2026-12-19); urllib failed with
+    # "'ascii' codec can't encode character" before sending the request.
+    seen: list[str] = []
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            seen.append(self.path)
+            body = demo_image_bytes("demo-003")
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args) -> None:
+            pass
+
+    server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        base = f"http://127.0.0.1:{server.server_port}"
+        data, _ = http_get(f"{base}/01661168_1/Vty-Sneaker-Fehér?név=ő")
+        assert data == demo_image_bytes("demo-003")
+        assert seen == ["/01661168_1/Vty-Sneaker-Feh%C3%A9r?n%C3%A9v=%C5%91"]
+        http_get(f"{base}/Vty-Sneaker-Feh%C3%A9r")  # already escaped: sent unchanged
+        assert seen[-1] == "/Vty-Sneaker-Feh%C3%A9r"
+    finally:
+        server.shutdown()
+        server.server_close()

@@ -16,6 +16,7 @@ stored once.
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import json
 import re
 import time
@@ -27,7 +28,7 @@ from datetime import UTC, datetime
 from io import BytesIO
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit, urlunsplit
 
 from PIL import Image, UnidentifiedImageError
 from protego import Protego
@@ -65,10 +66,32 @@ class _SameSiteRedirects(urllib.request.HTTPRedirectHandler):
 _OPENER = urllib.request.build_opener(_SameSiteRedirects)
 
 
+def ascii_url(url: str) -> str:
+    """The URL as HTTP sends it: non-ASCII characters percent-encoded as UTF-8.
+
+    Shops keep Hungarian letters in photo names (Deichmann's ``Vty-Sneaker-Fehér``);
+    urllib writes the request line in ASCII and failed on them. Escapes already in the
+    URL stay as they are.
+    """
+    parts = urlsplit(url)
+    netloc = parts.netloc if parts.netloc.isascii() else parts.netloc.encode("idna").decode()
+    return urlunsplit(
+        (
+            parts.scheme,
+            netloc,
+            quote(parts.path, safe="/%:@!$&'()*+,;=~"),
+            quote(parts.query, safe="/%:@!$&'()*+,;=~?"),
+            "",
+        )
+    )
+
+
 def http_get(
     url: str, headers: Mapping[str, str] | None = None, *, agent: str = USER_AGENT
 ) -> Fetched:
-    request = urllib.request.Request(url, headers={"User-Agent": agent, **(headers or {})})
+    request = urllib.request.Request(
+        ascii_url(url), headers={"User-Agent": agent, **(headers or {})}
+    )
     with _OPENER.open(request, timeout=20) as response:
         data = response.read(MAX_IMAGE_BYTES + 1)
         headers = {key.lower(): value for key, value in response.headers.items()}
@@ -193,10 +216,34 @@ class TdmRules:
 
 
 def retailer_image_url(source_key: str, url: str) -> bool:
-    """Accept HTTPS images on the retailer's own domains, such as ``static.sinsay.com``."""
+    """Accept HTTPS images on the retailer's own domains, such as ``static.sinsay.com``.
+
+    With politeness off, a photo on another public host also counts: the shop's own
+    product data names it. In the 2026-12-19 survey 14 shops served every photo from
+    a CDN (Footshop's static.ftshp.digital, About You's cdn.aboutstatic.com), so photo
+    search could not find them. Hosts that could reach the runner's own network (IP
+    addresses, localhost, single-label and internal names) never count.
+    """
     source = SOURCES.get(source_key)
     host = (urlsplit(url).hostname or "").lower() if _safe_image_url(url) else ""
-    return source is not None and (host == source.host or host.endswith("." + source.host))
+    if source is None or not host:
+        return False
+    if host == source.host or host.endswith("." + source.host):
+        return True
+    return politeness_off() and _public_host_name(host)
+
+
+INTERNAL_SUFFIXES = frozenset({"local", "localhost", "internal", "lan", "home", "intranet", "arpa"})
+
+
+def _public_host_name(host: str) -> bool:
+    """A dotted DNS name with an alphabetic top-level label, not an IP address."""
+    try:
+        ipaddress.ip_address(host.strip("[]"))
+    except ValueError:
+        labels = host.rstrip(".").split(".")
+        return len(labels) > 1 and labels[-1].isalpha() and labels[-1] not in INTERNAL_SUFFIXES
+    return False
 
 
 def checked_image(data: bytes) -> Image.Image:

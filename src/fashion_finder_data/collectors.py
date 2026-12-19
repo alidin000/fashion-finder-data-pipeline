@@ -1266,13 +1266,18 @@ class ProductSpider(scrapy.Spider):
             learner = self.learners.get(source.key)
             if source.key in self.walks and learner is not None:
                 learner.read(requested, learner.add(site_links(response, source)))
-            yield from self._learned(source, requested, stored)
+            yield from self._learned(source, requested, bool(stored), gone=stored is None)
             return
         yield from self._listing_page(response, page_source)
         self._done(source.key, response)
 
-    def _product_page(self, response: Response, source: Source) -> bool:
-        """Store the page's offers; True when at least one was stored."""
+    def _product_page(self, response: Response, source: Source) -> bool | None:
+        """Store the page's offers; True when at least one was stored.
+
+        None marks a dead product page: a proven product URL shape that now
+        answers 200 with ``noindex`` and no product (Takko, 2026-12-19), the
+        shop's soft 404. It counts as gone, like a 404, not as a failure.
+        """
         requested = self._requested(response)
         learner = self.learners.get(source.key)
         # A walk reads category pages too: a page without a product is not a failure.
@@ -1284,6 +1289,7 @@ class ProductSpider(scrapy.Spider):
         except (ValueError, TypeError) as exc:
             records, rejected, robots = [], [str(exc)], set()
         method = records[0].adapter_version.split("-")[1] if records else None
+        dead = not records and not probing and "noindex" in robots
         if politeness_off():
             robots = set()  # page-level opt-out tags are not read in this mode
         if "noai" in robots:
@@ -1313,6 +1319,17 @@ class ProductSpider(scrapy.Spider):
                 self.state.skip(source.key, "URL shape probe: not a product page")
                 self.state.outcome(source.key, requested, "skipped", reason="shape probe")
                 return False
+            if dead:
+                self.state.skip(source.key, "dead product page (noindex, no product)")
+                self.state.outcome(
+                    source.key,
+                    requested,
+                    "gone",
+                    reason="noindex page without a product",
+                    status=response.status,
+                    kind="product",
+                )
+                return None
             self.state.error(source.key, f"product extraction failed: {reason}")
             self.state.outcome(
                 source.key,
@@ -1356,6 +1373,11 @@ class ProductSpider(scrapy.Spider):
     def _learner_requests(self, source: Source):
         learner = self.learners.get(source.key)
         if learner is None:
+            return
+        if self.telemetry.spent(source.key):
+            # The budget gate drops every new page without an answer, and the idle
+            # check would ask again for the next: Fashion Days (2026-12-19) ran through
+            # all 40,000 sitemap URLs that way, each one counted as an error.
             return
         walking = source.key in self.walks
         urls = learner.next_urls(max(self._remaining(source.key), 0))
