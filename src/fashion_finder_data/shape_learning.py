@@ -25,6 +25,7 @@ PROBES_PER_SHAPE = 2
 SHAPES_PER_ROUND = 4
 MIN_HIT_RATE = 0.25  # a product shape whose pages mostly fail is dropped after this
 TRIES_BEFORE_RATE = 8
+GONE_PROBES = 3  # a shape whose sampled pages are all gone (404) gets this many samples
 COMMON_SHARE = 0.25  # a path segment shared by this share of URLs stays literal
 COMMON_MIN = 3
 _SLUG_NUMBER = re.compile(r"\d{3,}|-\d+$")  # product slugs usually carry a SKU or ID
@@ -32,6 +33,7 @@ _SLUG_NUMBER = re.compile(r"\d{3,}|-\d+$")  # product slugs usually carry a SKU 
 PRODUCT_WORDS = frozenset(
     {"p", "pd", "product", "products", "produkt", "termek", "termekek", "item", "items"}
 )
+_SLUG_TOKEN = re.compile(r"\{[sS]#?\}")
 _EXTENSION = re.compile(r"\.(html?|php|aspx?|jsp)$")  # "x.0-w" is a slug, not a file type
 
 
@@ -50,8 +52,10 @@ def url_shape(url: str, common: set[tuple[int, str]]) -> str:
     """A coarse pattern of a URL path: ``/hu-hu/p/{s#}``, ``/{s}/{n}.html``, ``/marka/{s}/``.
 
     ``{n}`` is a number, ``{s#}`` a slug ending in or holding a number (a SKU or ID),
-    ``{s}`` any other slug. Segments shared by many URLs, and product words, stay as
-    they are.
+    ``{s}`` any other slug; ``{S}`` and ``{S#}`` mark a slug that starts with a capital.
+    Shop software writes its page names one way, so case tells generations apart: Tisza
+    Cipő's live products are ``/Compakt-Erdo``, its removed ones ``/feher-s``. Segments
+    shared by many URLs, and product words, stay as they are.
     """
     segments = urlsplit(url).path.split("/")[1:]
     shape = []
@@ -68,6 +72,8 @@ def url_shape(url: str, common: set[tuple[int, str]]) -> str:
             (lower[: match.start()], match[1]) if match and match.start() else (lower, "")
         )
         token = "{n}" if stem.isdigit() else "{s#}" if _SLUG_NUMBER.search(stem) else "{s}"
+        if segment[:1].isupper() and token != "{n}":
+            token = token.upper()  # {S} or {S#}
         shape.append(token + (f".{extension}" if extension else ""))
     return "/" + "/".join(shape)
 
@@ -80,6 +86,10 @@ class ShapeLearner:
     shape_of: dict[str, str]
     hits: Counter[str] = field(default_factory=Counter)
     misses: Counter[str] = field(default_factory=Counter)
+    # 404/410 answers: the page is gone, which says nothing about its shape. A stale
+    # sitemap (Tisza Cipő's lists hundreds of removed size pages) must not condemn the
+    # shapes beside it.
+    gone: Counter[str] = field(default_factory=Counter)
     pending: Counter[str] = field(default_factory=Counter)
     common: set[tuple[int, str]] = field(default_factory=set)
     images: set[str] = field(default_factory=set)  # URLs with a photo in the sitemap
@@ -150,11 +160,15 @@ class ShapeLearner:
         )
 
     def tries(self, shape: str) -> int:
-        return self.hits[shape] + self.misses[shape]
+        return self.hits[shape] + self.misses[shape] + self.gone[shape]
+
+    def tested(self, shape: str) -> bool:
+        """A page of the shape answered with content, product or not."""
+        return bool(self.hits[shape] + self.misses[shape])
 
     def family(self, shape: str) -> str:
-        """A shape with its finest distinctions dropped: ``{s#}`` as ``{s}``, no photo flag."""
-        return shape.replace("{s#}", "{s}").removesuffix(" +image")
+        """A shape with its finest distinctions dropped: ``{s#}``, ``{S}`` as ``{s}``, no photo."""
+        return _SLUG_TOKEN.sub("{s}", shape).removesuffix(" +image")
 
     def is_product(self, shape: str) -> bool:
         """A shape is a product shape once a page of it held a product, unless most fail.
@@ -193,20 +207,31 @@ class ShapeLearner:
         if len(chosen) < budget and not probing:
             # Probe untried shapes once the last round has answered: one shape per family
             # first, then the siblings of families whose first shape held no product.
-            untried = [
-                shape
-                for shape, queue in self.queues.items()
-                if queue and not self.tries(shape) and not self.is_product(shape)
-            ]
-            busy = {self.family(shape) for shape in self.queues if self.tries(shape)}
+            # A gone page says nothing about its shape, so the shape gets another sample;
+            # shapes never sampled still come first.
+            untried = sorted(
+                (
+                    shape
+                    for shape, queue in self.queues.items()
+                    if queue
+                    and not self.tested(shape)
+                    and self.gone[shape] < GONE_PROBES
+                    and not self.is_product(shape)
+                ),
+                key=lambda shape: self.gone[shape],
+            )
+            # A family counts as tried only once a page answered: gone pages prove nothing.
+            busy = {self.family(shape) for shape in self.queues if self.tested(shape)}
             fresh: list[str] = []
             for shape in untried:
                 family = self.family(shape)
                 if family not in busy and family not in {self.family(f) for f in fresh}:
                     fresh.append(shape)
             picked = (fresh or untried)[:SHAPES_PER_ROUND]
-            for _ in range(PROBES_PER_SHAPE):  # one probe per shape first: budgets are small
+            for round_ in range(PROBES_PER_SHAPE):  # one probe per shape first: budgets are small
                 for shape in picked:
+                    if self.gone[shape] and round_ >= GONE_PROBES - self.gone[shape]:
+                        continue  # a resampled shape gets only its remaining samples
                     if self.queues[shape] and len(chosen) < budget:
                         chosen.append(self.queues[shape].popleft())
                         self.pending[shape] += 1
@@ -244,13 +269,15 @@ class ShapeLearner:
         if shape is not None and self.pending[shape] > 0:
             self.pending[shape] -= 1
 
-    def record(self, url: str, found_product: bool) -> None:
+    def record(self, url: str, found_product: bool, *, gone: bool = False) -> None:
         shape = self.shape_of.get(url)
         if shape is None or self.pending[shape] <= 0:
             return
         self.pending[shape] -= 1
         if found_product:
             self.hits[shape] += 1
+        elif gone:
+            self.gone[shape] += 1
         else:
             self.misses[shape] += 1
 
@@ -265,7 +292,7 @@ class ShapeLearner:
     def summary(self) -> dict[str, list[int]]:
         """``{shape: [hits, misses]}`` for every shape tried, for the run report."""
         return {
-            shape: [self.hits[shape], self.misses[shape]]
+            shape: [self.hits[shape], self.misses[shape] + self.gone[shape]]
             for shape in self.queues
             if self.tries(shape)
         }

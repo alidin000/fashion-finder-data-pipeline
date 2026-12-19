@@ -116,7 +116,7 @@ def product_links(
     links: list[str] = []
     seen: set[str] = set()
     for href in candidates:
-        url = urljoin(response.url, href)
+        url = response.urljoin(href)  # honours <base href>, as a browser does
         if not allowed_url(source, url) or not re.search(
             source.product_pattern, url, re.IGNORECASE
         ):
@@ -132,6 +132,7 @@ def product_links(
 # Path segments of pages that never list products: account, cart, help and legal pages.
 NOT_SHOP_PAGES = frozenset(
     {
+        "adserver",  # Sportfactory's banner click counter: redirects, never a page
         "kosar",
         "cart",
         "checkout",
@@ -212,7 +213,8 @@ def site_links(response: Response, source: Source) -> list[str]:
     links: list[str] = []
     for href in response.css("a::attr(href)").getall():
         try:
-            parts = urlsplit(urljoin(response.url, href.strip()))
+            # Sportfactory's links are relative to <base href="https://sportfactory.hu/">.
+            parts = urlsplit(response.urljoin(href.strip()))
         except ValueError:
             continue
         query = parts.query if DYNAMIC_PATH.search(parts.path) else ""
@@ -672,6 +674,9 @@ class PlanEntry:
     reason: str = ""
 
 
+# Request kinds a browser-rendered shop loads in Chromium; the rest stay plain HTTP.
+BROWSER_KINDS = frozenset({"product", "listing"})
+
 JS_MARKERS = re.compile(
     rb'id="__next"|id="root"\s*>\s*</div>|ng-version=|data-reactroot|"serverRenderingMode"\s*:\s*"csr"'
     rb"|<noscript>[^<]{0,200}(?:JavaScript|javascript)",
@@ -732,7 +737,11 @@ class ProductSpider(scrapy.Spider):
         self.known = known or {}
         self.benchmark_pages = benchmark_pages
         self.benchmarked: Counter = Counter()
-        self.allowed_domains = [source.host for source in sources]
+        # Scrapy drops requests and redirects to other hosts; a shop may keep its
+        # sitemaps elsewhere (ABOUT YOU on storage.googleapis.com).
+        self.allowed_domains = [
+            host for source in sources for host in (source.host, *source.sitemap_hosts)
+        ]
         self.scheduled_products: dict[str, set[str]] = {source.key: set() for source in sources}
         self.listed_skus: dict[str, set[str]] = {}
         self.pending_sitemaps: Counter = Counter()
@@ -878,9 +887,12 @@ class ProductSpider(scrapy.Spider):
             }
         )
 
-    def _request_meta(self, source_key: str) -> dict[str, Any]:
+    def _request_meta(self, source_key: str, kind: str = "product") -> dict[str, Any]:
         meta: dict[str, Any] = {"source_key": source_key}
-        if self.browser:
+        # Only pages need the browser. Sitemaps and robots.txt are plain files that
+        # Chromium would wrap in its XML viewer; scrapy-playwright downloads requests
+        # without the "playwright" key over plain HTTP.
+        if self.browser and kind in BROWSER_KINDS:
             meta["playwright"] = True
             meta["playwright_page_goto_kwargs"] = {"wait_until": "domcontentloaded"}
             if self.browser_wait_ms:
@@ -899,8 +911,8 @@ class ProductSpider(scrapy.Spider):
         *,
         learned: bool = False,
     ) -> scrapy.Request:
-        meta = self._request_meta(source.key) | {"kind": kind}
-        if not self.browser and (kind == "sitemap" or (kind == "product" and self.refreshing)):
+        meta = self._request_meta(source.key, kind) | {"kind": kind}
+        if kind == "sitemap" or (kind == "product" and self.refreshing and not self.browser):
             meta["conditional"] = True
         if kind == "listing":
             meta["download_timeout"] = LISTING_TIMEOUT_SECONDS
@@ -1202,7 +1214,7 @@ class ProductSpider(scrapy.Spider):
             )
             if is_product_url:
                 self.state.gone.setdefault(source.key, []).append((response.url, response.status))
-                yield from self._learned(source, requested, False)
+                yield from self._learned(source, requested, False, gone=True)
             else:
                 self.state.error(source.key, f"listing page HTTP {response.status}")
             return
@@ -1400,7 +1412,9 @@ class ProductSpider(scrapy.Spider):
         self.learners[source.key] = ShapeLearner.for_walk([f"https://{host}{path}"])
         yield from self._learner_requests(source)
 
-    def _learned(self, source: Source, url: str, stored: bool, answered: bool = True):
+    def _learned(
+        self, source: Source, url: str, stored: bool, answered: bool = True, *, gone: bool = False
+    ):
         """Feed one product-page answer to the shop's learner and request what it picks next."""
         learner = self.learners.get(source.key)
         if learner is None or url not in self.awaiting.get(source.key, ()):
@@ -1411,7 +1425,7 @@ class ProductSpider(scrapy.Spider):
             self.scheduled_products[source.key].discard(url)
             self.state.product_shapes[source.key] = learner.summary()
             return  # no point asking a shop that stopped answering
-        learner.record(url, stored)
+        learner.record(url, stored, gone=gone)
         if not stored:  # a non-product page does not use up the offer limit
             self.scheduled_products[source.key].discard(url)
             self.state.discovered[source.key] = self.state.discovered.get(source.key, 1) - 1

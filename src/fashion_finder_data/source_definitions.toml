@@ -444,7 +444,18 @@ host = "sizeer.hu"
 hosts = ["www.sizeer.hu", "sizeer.hu"]
 status = "auto"
 market_paths = ["/"]
-notes = "robots.txt lists a jdsports.hu sitemap, which is another domain."
+notes = "2026-12-19: the home page says 'Fejlesztés folyamatban | JD Sports Hungary' (under development) and robots.txt lists the jdsports.hu sitemap; see the jdsports source."
+
+[sources.jdsports]
+name = "JD Sports"
+host = "jdsports.hu"
+hosts = ["www.jdsports.hu", "jdsports.hu"]
+status = "auto"
+market_paths = ["/"]
+# From https://www.jdsports.hu/robots.txt (also listed by sizeer.hu's robots.txt).
+sitemaps = ["https://www.jdsports.hu/files/sitemap/HUN_hu/sitemap.xml"]
+sitemap_follow = '/product\.xml$'
+notes = "Sizeer's Hungarian successor. product.xml listed 2,839 products on 2026-12-19; product pages carry Product JSON-LD in HUF."
 
 [sources.snipes]
 name = "SNIPES"
@@ -537,7 +548,7 @@ host = "tomtailor.hu"
 hosts = ["www.tomtailor.hu", "tomtailor.hu"]
 status = "auto"
 market_paths = ["/"]
-notes = "Did not answer the 2026-12-19 probe."
+notes = "2026-12-19: both hosts present a certificate for secure.silicium.eu, so HTTPS fails; no Hungarian TOM TAILOR webshop found."
 
 [sources.soliver]
 name = "s.Oliver"
@@ -545,7 +556,7 @@ host = "soliver.hu"
 hosts = ["www.soliver.hu"]
 status = "auto"
 market_paths = ["/"]
-notes = "robots.txt answered with an HTML challenge page."
+notes = "2026-12-19: the home page is a meta refresh to itself and renders a 'Thinfinity VirtualUI' app, not a shop."
 
 [sources.calzedonia]
 name = "Calzedonia"
@@ -719,7 +730,7 @@ host = "nanushka.com"
 hosts = ["nanushka.com", "www.nanushka.com"]
 status = "auto"
 market_paths = ["/"]
-notes = "International store; prices may not be in HUF."
+notes = "2026-12-19: nanushka.com serves a GoDaddy site-builder page with no shop links; international store, prices may not be in HUF."
 
 [sources.useunused]
 name = "Use Unused"
@@ -727,7 +738,7 @@ host = "useunused.com"
 hosts = ["www.useunused.com"]
 status = "auto"
 market_paths = ["/"]
-notes = "Did not answer the 2026-12-19 probe."
+notes = "2026-12-19: the host presents a certificate for coqtech.com (a hosting default), so HTTPS fails."
 
 [sources.gomez]
 name = "Gomez"
@@ -836,8 +847,11 @@ hosts = ["aboutyou.hu", "www.aboutyou.hu"]
 status = "auto"
 market_paths = ["/p/"]
 sitemaps = ["https://www.aboutyou.hu/sitemap/hu/sitemap-index.xml"]
+# The index and its plain-text product lists redirect to this storage bucket
+# (Location header of the index, 2026-12-19).
+sitemap_hosts = ["storage.googleapis.com"]
 rendering = "browser"
-notes = "Product pages render in the browser, so this shop is collected with Chromium."
+notes = "Product pages carry their Product JSON-LD only after rendering (checked 2026-12-19), so pages load in Chromium; sitemaps stay plain HTTP."
 
 [sources.answear]
 name = "Answear"

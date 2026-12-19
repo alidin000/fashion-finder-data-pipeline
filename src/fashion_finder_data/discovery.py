@@ -19,6 +19,8 @@ from scrapy.utils.sitemap import Sitemap
 from .crawl_state import instant, product_key
 
 MAX_SITEMAP_BYTES = 50 * 1024 * 1024  # the sitemaps.org limit for one uncompressed file
+MAX_TEXT_SITEMAP_URLS = 50_000  # the sitemaps.org limit for one file
+TEXT_SITEMAP_LINE = re.compile(r"https?://[^\s<>\"]+")
 
 # Refresh priorities: higher runs first. Equal priorities keep the oldest check first.
 PRIORITY_CHANGED_UPSTREAM = 100  # sitemap lastmod is newer than our last check
@@ -58,9 +60,29 @@ def sitemap_body(body: bytes, url: str = "") -> bytes:
     return body
 
 
+def text_sitemap(data: bytes) -> list[SitemapEntry] | None:
+    """A plain-text sitemap: one absolute URL per line and nothing else (sitemaps.org).
+
+    ABOUT YOU publishes its product lists this way. None when the body is not one.
+    """
+    try:
+        text = data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return None
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    if not lines or not all(TEXT_SITEMAP_LINE.fullmatch(line) for line in lines):
+        return None
+    return [SitemapEntry(line, None, False) for line in lines[:MAX_TEXT_SITEMAP_URLS]]
+
+
 def parse_sitemap(body: bytes, base_url: str) -> list[SitemapEntry]:
     """Entries of a sitemap or sitemap index; external entities are never resolved."""
     data = sitemap_body(body, base_url)
+    if data.lstrip(b"\xef\xbb\xbf \t\r\n")[:1] != b"<":  # past a byte-order mark
+        entries = text_sitemap(data)
+        if entries is None:
+            raise ValueError("not a sitemap XML or text document")
+        return entries
     try:
         sitemap = Sitemap(data)
     except (StopIteration, SyntaxError, ValueError):
