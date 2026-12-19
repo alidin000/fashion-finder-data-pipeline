@@ -231,6 +231,8 @@ export default function Home() {
   const [searched, setSearched] = useState<SearchState | null>(null);
   // Re-runs the request that last failed, and repeats the last photo search with other filters.
   const retryRequest = useRef<(() => void) | null>(null);
+  // "Your finds": the retry and clear-filters buttons vanish once pressed, so focus moves here.
+  const resultsTitle = useRef<HTMLHeadingElement | null>(null);
   const lastPhotoSearch = useRef<{ box: Box | null; manual: boolean }>({ box: null, manual: false });
   // The address search last run or shown; null until the first look at the address.
   const appliedSearch = useRef<string | null>(null);
@@ -617,6 +619,7 @@ export default function Home() {
   // Nothing matched: drop every filter and repeat the same search, by words or by photo.
   function clearFilters() {
     if (!searched) return;
+    resultsTitle.current?.focus({ preventScroll: true });
     const cleared = { ...searched, ...NO_FILTERS };
     if (shown === null) {
       runTextSearch(cleared, true);
@@ -755,7 +758,7 @@ export default function Home() {
           </section>
 
           <section className="results-section" id="results" aria-labelledby="results-title" aria-busy={status === "loading"}>
-            <div className="section-heading"><h2 id="results-title" className="heading-5 md:heading-3">Your finds</h2><span className="results-count caption-4">{status === "ready" ? resultCount : demoMode ? "Demo catalogue" : "Approved shops"}</span></div>
+            <div className="section-heading"><h2 id="results-title" ref={resultsTitle} tabIndex={-1} className="heading-5 md:heading-3">Your finds</h2><span className="results-count caption-4">{status === "ready" ? resultCount : demoMode ? "Demo catalogue" : "Approved shops"}</span></div>
             {look && status === "ready" && (
               <div className="interpreted body-6" role="group" aria-label="How we read your search">
                 <p>Searching for: <strong>{look.searchingFor}</strong>{look.from && <> (from &apos;<span lang="hu">{look.from}</span>&apos;)</>}</p>
@@ -770,7 +773,7 @@ export default function Home() {
             )}
             {status === "idle" && <div className="empty-state"><span className="empty-rail" aria-hidden="true"><span className="mini-tag"><span /></span><span className="mini-tag"><span /></span><span className="mini-tag"><span /></span></span><h3 className="heading-6">Nothing on the rail yet.</h3><p className="body-6">{demoMode ? "Search the synthetic sample items by words or with a photo. They hang here with a forint price." : "Search by words or with a photo. Offers from approved Hungarian shops hang here with their forint price and the time it was checked."}</p></div>}
             {status === "loading" && items.length === 0 && <><p className="loading-note body-6">{photoBusy ? "Looking at your photo and finding similar styles…" : searchingText}</p><LoadingGrid /></>}
-            {status === "error" && <div className="empty-state error-state" role="alert"><span className="empty-icon" aria-hidden="true"><Icon name="warning-circle" size={24} /></span><h3 className="heading-6">Search failed</h3><p className="body-6">{error}</p><button className="btn btn-secondary button-md" type="button" disabled={busy} onClick={() => retryRequest.current?.()}>Try the search again<Icon name="magnifying-glass" /></button></div>}
+            {status === "error" && <div className="empty-state error-state" role="alert"><span className="empty-icon" aria-hidden="true"><Icon name="warning-circle" size={24} /></span><h3 className="heading-6">Search failed</h3><p className="body-6">{error}</p><button className="btn btn-secondary button-md" type="button" disabled={busy} onClick={() => { resultsTitle.current?.focus({ preventScroll: true }); retryRequest.current?.(); }}>Try the search again<Icon name="magnifying-glass" /></button></div>}
             {status === "ready" && items.length === 0 && <div className="empty-state"><span className="empty-icon" aria-hidden="true"><Icon name="magnifying-glass" size={24} /></span><h3 className="heading-6">{emptyTitle}</h3><p className="body-6">{shown !== null ? "No permitted offer looks close enough. Try a wider budget, fewer filters, or crop the garment." : demoMode ? "Try a wider budget or another category." : "Try a wider budget or category. Only approved, recently checked offers appear here."}</p>{filtersUsed && <button className="btn btn-secondary button-md" type="button" disabled={busy} onClick={clearFilters}>Clear filters and search again</button>}</div>}
             {visibleItems.length > 0 && <OfferGrid items={visibleItems} firstNew={firstNew} onOpen={openOffer} now={resultsAt} />}
             {nextCursor && items.length > 0 && shown === null && (status === "ready" || loadingMore) && <button className="load-more btn btn-secondary button-md" type="button" aria-disabled={busy || undefined} aria-busy={loadingMore || undefined} onClick={() => { if (!busy) loadMore(); }}>{loadingMore ? "Loading more finds…" : <>Load more finds<Icon name="arrow-down" /></>}</button>}
