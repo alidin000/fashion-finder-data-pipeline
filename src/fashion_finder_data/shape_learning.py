@@ -94,6 +94,7 @@ class ShapeLearner:
     common: set[tuple[int, str]] = field(default_factory=set)
     images: set[str] = field(default_factory=set)  # URLs with a photo in the sitemap
     listed: set[str] = field(default_factory=set)  # URLs from a "product" sitemap
+    first: set[str] = field(default_factory=set)  # URLs linked from the shop's sale pages
     segments_fixed: bool = True  # False: learn common segments from the first links
     links_found: Counter[str] = field(default_factory=Counter)  # new links per shape
     pages_read: Counter[str] = field(default_factory=Counter)
@@ -104,12 +105,15 @@ class ShapeLearner:
         urls: list[str],
         with_images: set[str] | None = None,
         from_product_lists: set[str] | None = None,
+        first: set[str] | None = None,
     ) -> ShapeLearner:
         """Group ``urls`` (best first) by shape; a sitemap photo marks its own group.
 
         Groups that look like products are tested first: a sitemap photo, a sitemap
         file named for products, a product word in the path or an ID in the slug.
-        Size breaks ties, since products usually outnumber other pages.
+        Size breaks ties, since products usually outnumber other pages. URLs in
+        ``first`` (linked from a sale page) are fetched before the rest of every
+        product shape.
         """
         learner = cls(
             {},
@@ -117,6 +121,7 @@ class ShapeLearner:
             common=common_segments(urls),
             images=set(with_images or ()),
             listed=set(from_product_lists or ()),
+            first=set(first or ()),
         )
         learner.add(urls)
         return learner
@@ -193,14 +198,26 @@ class ShapeLearner:
         return bool(hits) and (tries < TRIES_BEFORE_RATE or hits / tries >= MIN_HIT_RATE)
 
     def next_urls(self, budget: int) -> list[str]:
-        """URLs to request now: the rest of every product shape, else the next probes."""
+        """URLs to request now: the rest of every product shape, else the next probes.
+
+        Product shapes are spent in order of promise: while a likelier shape is still
+        being probed, the ones after it wait for its answer, so category pages that
+        happen to list products do not use up the run before the product pages are
+        confirmed. Within that order, pages linked from a sale page come first.
+        """
         chosen: list[str] = []
-        for shape, queue in self.queues.items():
-            if not self.is_product(shape):
-                continue
-            while queue and len(chosen) < budget:
-                chosen.append(queue.popleft())
-                self.pending[shape] += 1
+        ready: list[str] = []
+        for shape in self.queues:
+            if self.is_product(shape):
+                ready.append(shape)
+            elif self.pending[shape]:
+                break  # a likelier shape is still being probed
+        for preferred in (True, False):
+            for shape in ready:
+                queue = self.queues[shape]
+                while queue and len(chosen) < budget and (not preferred or queue[0] in self.first):
+                    chosen.append(queue.popleft())
+                    self.pending[shape] += 1
         probing = [
             shape for shape in self.queues if self.pending[shape] and not self.is_product(shape)
         ]

@@ -168,3 +168,45 @@ def test_a_category_list_entry_never_replaces_the_product_page() -> None:
         )
         assert stored == [(CCC_PRODUCT, "32995"), (CCC_OTHER, None)], order
         assert state.skipped["ccc"]["list entry for a product read from its own page"] == 1
+
+
+def test_category_pages_that_list_products_wait_for_the_likelier_product_shape() -> None:
+    from fashion_finder_data.shape_learning import ShapeLearner
+
+    # CCC (2026-12-19): its sitemap lists only category pages, whose ItemList holds
+    # products, so a category probe can answer "product" before the /p/ probes do.
+    products = [f"https://ccc.eu/hu/hu/p/bokacsizma-jenny-ceo-hy{n}-fekete" for n in range(6)]
+    names = ("bokacsizmak", "csizmak", "bakancsok", "felcipok", "sneakers", "papucsok")
+    categories = [f"https://ccc.eu/hu/hu/c/noi/cipok/{name}" for name in names]
+    learner = ShapeLearner.from_urls(products + categories, first=set(products[:3]))
+    probes = learner.next_urls(40)
+    assert probes == [products[0], categories[0], products[1], categories[1]]
+    learner.record(categories[0], found_product=True)
+    assert learner.next_urls(40) == []  # the /p/ shape has not answered yet
+    learner.record(products[0], found_product=True)
+    learner.record(products[1], found_product=True)
+    # The page linked from a sale page, the other products, then the categories.
+    assert learner.next_urls(5) == [products[2], *products[3:], categories[2]]
+
+
+def test_sale_linked_pages_of_every_product_shape_come_before_the_rest() -> None:
+    from fashion_finder_data.shape_learning import ShapeLearner
+
+    # New Balance (2026-12-19): sitemap products carry a photo; /akcio also links
+    # products the chosen sitemap pages leave out, which form a sibling shape.
+    listed = [
+        f"https://newbalance.hu/ferfi_cipo_new_balance_m{n}_fekete" for n in range(1000, 1006)
+    ]
+    sale_only = [
+        "https://newbalance.hu/gyermek_szandal_new_balance_sia750d3_rozsaszin",
+        "https://newbalance.hu/gyerek_cipo_new_balance_nw327rf_narancssarga",
+    ]
+    ordered = [listed[3], *sale_only, *listed[:3], *listed[4:]]  # sale page links first
+    learner = ShapeLearner.from_urls(
+        ordered, with_images=set(listed), first={listed[3], *sale_only}
+    )
+    probes = learner.next_urls(40)
+    assert probes == [listed[3], listed[0]]
+    for url in probes:
+        learner.record(url, found_product=True)
+    assert learner.next_urls(40) == [*sale_only, listed[1], listed[2], listed[4], listed[5]]

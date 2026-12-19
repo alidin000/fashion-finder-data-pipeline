@@ -1209,11 +1209,12 @@ class ProductSpider(scrapy.Spider):
 
     def _sale_first(
         self, source: Source, ordered: list[RefreshCandidate]
-    ) -> list[RefreshCandidate]:
-        """Products linked from the sale pages first, in the pages' order, then the rest.
+    ) -> tuple[list[RefreshCandidate], set[str]]:
+        """Pages linked from the sale pages first, in the pages' order, then the rest.
 
         A sale page may link products the chosen sitemaps leave out; those join too.
-        Its other links (categories, brands) are only more URLs for the shape learner.
+        Its other links (categories, brands) are only more URLs for the shape learner,
+        which fetches the linked pages of each product shape first.
         """
         linked: dict[str, str] = {}
         for url in self.sale_links.pop(source.key, []):
@@ -1222,15 +1223,14 @@ class ProductSpider(scrapy.Spider):
             if not self._is_known(source.key, url):
                 linked.setdefault(product_key(url), url)
         if not linked:
-            return ordered
+            return ordered, set()
         listed = {product_key(candidate.url): candidate for candidate in ordered}
         first = [
             listed.get(key) or RefreshCandidate(url, PRIORITY_NEW, "on a sale page")
             for key, url in linked.items()
         ]
-        return first + [
-            candidate for candidate in ordered if product_key(candidate.url) not in linked
-        ]
+        rest = [candidate for candidate in ordered if product_key(candidate.url) not in linked]
+        return first + rest, {candidate.url for candidate in first}
 
     def _discover_products(self, source: Source):
         """Every sitemap (and sale page) has answered: request the products found."""
@@ -1241,7 +1241,8 @@ class ProductSpider(scrapy.Spider):
             if not self._is_known(source.key, url)
         }
         self.state.skip(source.key, "already in the catalogue", len(candidates) - len(fresh))
-        ordered = self._sale_first(source, prioritise(fresh.items(), {}))  # newest lastmod next
+        # Pages linked from the sale pages, then the newest lastmod first.
+        ordered, on_sale = self._sale_first(source, prioritise(fresh.items(), {}))
         if not candidates and not ordered:
             yield from self._start_walk(source)
             return
@@ -1252,6 +1253,7 @@ class ProductSpider(scrapy.Spider):
                 [candidate.url for candidate in ordered],
                 self.sitemap_images.get(source.key),
                 self.product_list_urls.get(source.key),
+                on_sale,
             )
             if learner.queues:  # even one shape: if it holds no product, walk the shop
                 self.learners[source.key] = learner
