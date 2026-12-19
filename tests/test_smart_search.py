@@ -121,14 +121,21 @@ def test_mens_football_shoes_42_finds_boots_for_men_listed_in_42_first(tmp_path)
     put(database, "listed-42", "Férfi stoplis focicipő", sizes=["EU: 42 x US: 8.5"])
     # The shop's name is its only category; it lists no sizes and names nobody.
     put(database, "unlisted", "Predator League FG", "9000", source_category="Focicipőbolt")
+    # Only the stud type says football: firm ground.
+    put(database, "studs", "Adidas Predator FG cipő", "12000", sizes=["42"])
     put(database, "womens", "Női focicipő", sizes=["42"])
     put(database, "not-42", "Férfi focicipő", sizes=["44"])
     put(database, "shorts", "Men's Football Shorts", sizes=["42"])
 
     with ApiRequester(path, policies(tmp_path, "reserved")) as api:
         params = {"q": "men's football shoes 42", "sort": "price-asc", "limit": "1"}
-        first = api.get("/api/v1/search", params).json()
-        second = api.get("/api/v1/search", {**params, "cursor": first["next_cursor"]}).json()
+        first = page = api.get("/api/v1/search", params).json()
+        shown = []
+        while True:
+            shown += [item["source_product_id"] for item in page["items"]]
+            if not page["next_cursor"]:
+                break
+            page = api.get("/api/v1/search", {**params, "cursor": page["next_cursor"]}).json()
 
     assert first["understood"] == {
         "query": "football shoes",
@@ -138,19 +145,15 @@ def test_mens_football_shoes_42_finds_boots_for_men_listed_in_42_first(tmp_path)
         "dropped": [],
     }
     # Listed in 42 first, though dearer; then the offer whose shop lists no sizes.
-    assert [item["source_product_id"] for item in first["items"] + second["items"]] == [
-        "listed-42",
-        "unlisted",
-    ]
-    assert second["next_cursor"] is None
+    assert shown == ["listed-42", "studs", "unlisted"]
     facets = first["facets"]
     # Size chips count offers that list the size, whatever size is chosen now.
-    assert facets["sizes"] == [{"value": "42", "count": 1}, {"value": "44", "count": 1}]
-    # Choosing "women" instead would give the women's boot and the one that names nobody.
+    assert facets["sizes"] == [{"value": "42", "count": 2}, {"value": "44", "count": 1}]
+    # Choosing "women" instead would give the women's boot and the two that name nobody.
     assert facets["genders"] == [
-        {"value": "women", "count": 2},
-        {"value": "men", "count": 2},
-        {"value": "kids", "count": 1},
+        {"value": "women", "count": 3},
+        {"value": "men", "count": 3},
+        {"value": "kids", "count": 2},
     ]
 
 
@@ -165,6 +168,7 @@ def test_when_no_offer_has_every_word_the_most_common_word_is_left_out(tmp_path)
         relaxed = api.get("/api/v1/search", {"q": "red football shirt"}).json()
         unknown = api.get("/api/v1/search", {"q": "red xyzzy"}).json()
         nothing = api.get("/api/v1/search", {"q": "xyzzy"}).json()
+        nonsense = api.get("/api/v1/search", {"q": "xyzzy plugh"}).json()
 
     assert [item["source_product_id"] for item in relaxed["items"]] == ["shirt"]
     assert relaxed["understood"]["dropped"] == ["red"]
@@ -174,6 +178,7 @@ def test_when_no_offer_has_every_word_the_most_common_word_is_left_out(tmp_path)
     assert {item["source_product_id"] for item in unknown["items"]} == {"jacket", "dress"}
     # Never every word: nonsense finds nothing rather than the whole catalogue.
     assert nothing["items"] == [] and nothing["understood"]["dropped"] == []
+    assert nonsense["items"] == [] and nonsense["understood"]["dropped"] == []
 
 
 def test_each_filter_count_is_what_choosing_that_value_would_give(tmp_path):
