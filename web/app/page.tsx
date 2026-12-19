@@ -259,8 +259,9 @@ export default function Home() {
     return () => window.removeEventListener("resize", remeasure);
   }, []);
 
-  // Sections below the first screen rise into place once, when they scroll into view. Anything
-  // already on screen at load is left as rendered, so the first paint never waits on this script.
+  // The footer rises into place once, when it scrolls into view. The search and results are what
+  // shoppers came for, so they never wait on this. Anything already on screen at load is left as
+  // rendered, so the first paint never waits on this script.
   useEffect(() => {
     if (typeof IntersectionObserver === "undefined") return;
     const observer = new IntersectionObserver((entries) => {
@@ -557,7 +558,7 @@ export default function Home() {
             <HeroRail />
           </section>
 
-          <section className="search-section" id="search" aria-labelledby="search-title" data-reveal>
+          <section className="search-section" id="search" aria-labelledby="search-title">
             <div className="section-heading"><div><span className="eyebrow caption-3">Discover</span><h2 id="search-title" className="heading-5 md:heading-3">Search the catalogue</h2></div><span className="step-label caption-3">01 / Find your style</span></div>
             <div className="search-layout">
               <form className="search-panel" onSubmit={submit}>
@@ -621,7 +622,7 @@ export default function Home() {
             </div>
           </section>
 
-          <section className="results-section" id="results" aria-labelledby="results-title" aria-busy={status === "loading"} data-reveal>
+          <section className="results-section" id="results" aria-labelledby="results-title" aria-busy={status === "loading"}>
             <div className="section-heading"><div><span className="eyebrow caption-3">Curated for your search</span><h2 id="results-title" className="heading-5 md:heading-3">The finds</h2></div><span className="results-count caption-4">{status === "ready" ? resultCount : demoMode ? "Demo catalogue" : "Live catalogue"}</span></div>
             {look && status === "ready" && (
               <div className="interpreted body-6" role="group" aria-label="How we read your search">
