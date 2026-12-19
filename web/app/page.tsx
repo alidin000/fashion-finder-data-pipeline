@@ -113,8 +113,8 @@ function matchName(value: Offer["match_type"]) {
 }
 
 // Retailer images get no referrer and fall back to the placeholder when the CDN refuses them or the URL is gone.
-// `index` staggers the entrance animation; the CSS caps the delay so long grids never wait.
-function OfferCard({ item, index, onOpen, now }: { item: Offer; index: number; onOpen: (sourceKey: string) => void; now: Date | null }) {
+// `stagger` is the card position within its batch; the CSS turns it into an entrance delay, capped so long grids never wait.
+function OfferCard({ item, stagger, onOpen, now }: { item: Offer; stagger: number; onOpen: (sourceKey: string) => void; now: Date | null }) {
   const [imageFailed, setImageFailed] = useState(false);
   const image = imageFailed ? undefined : item.image_urls[0];
   const variants = variantLabel(item.variant_count ?? 0, item.variant_colours);
@@ -122,7 +122,7 @@ function OfferCard({ item, index, onOpen, now }: { item: Offer; index: number; o
   const sample = SAMPLE_LABELS[item.source_key];
   const stock = item.availability_status === "unknown" ? "not confirmed" : item.availability_status.replace("_", " ");
   return (
-    <article className="offer-card" style={{ "--i": index } as CSSProperties}>
+    <article className="offer-card" style={{ "--i": stagger } as CSSProperties}>
       <div className="offer-image">
         {image ? <img src={image} alt={item.title} lang="hu" loading="lazy" referrerPolicy="no-referrer" onError={() => setImageFailed(true)} /> : <div className="image-placeholder"><Icon name="coat-hanger" size={32} /><small className="caption-4">Image not available</small></div>}
         <span className="match-pill caption-4">{matchName(item.match_type)}</span>
@@ -145,9 +145,11 @@ function OfferCard({ item, index, onOpen, now }: { item: Offer; index: number; o
   );
 }
 
-// Memoised so typing in the search form does not re-render every card.
-const OfferGrid = memo(function OfferGrid({ items, onOpen, now }: { items: Offer[]; onOpen: (sourceKey: string) => void; now: Date | null }) {
-  return <div className="offer-grid">{items.map((item, index) => <OfferCard key={item.id} item={item} index={index} onOpen={onOpen} now={now} />)}</div>;
+// Memoised so typing in the search form does not re-render every card. Cards from `firstNew` on are
+// the latest batch (a new search, "Load more" or "Show more"); they stagger from zero, so the first
+// new card appears at once. Earlier cards have finished their entrance and keep it.
+const OfferGrid = memo(function OfferGrid({ items, firstNew, onOpen, now }: { items: Offer[]; firstNew: number; onOpen: (sourceKey: string) => void; now: Date | null }) {
+  return <div className="offer-grid">{items.map((item, index) => <OfferCard key={item.id} item={item} stagger={Math.max(index - firstNew, 0)} onOpen={onOpen} now={now} />)}</div>;
 });
 
 // Decorative: three swing tags on a clothes rail, sorted cheapest first as a budget search would be.
@@ -195,6 +197,7 @@ export default function Home() {
   const [sortChoice, setSortChoice] = useState<string | null>(null);
   const [items, setItems] = useState<Offer[]>([]);
   const [shown, setShown] = useState<number | null>(null);
+  const [firstNew, setFirstNew] = useState(0);
   const [resultsAt, setResultsAt] = useState<Date | null>(null);
   const [look, setLook] = useState<LookReading | null>(null);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
@@ -389,6 +392,7 @@ export default function Home() {
       if (!result) return fail("The search response could not be read.", null);
       if (stale()) return;
       if (result.items.some((item) => item.source_key === "demo")) setDemoMode(true);
+      setFirstNew(cursor ? items.length : 0);
       setItems((old) => (cursor ? [...old, ...result.items] : result.items));
       setResultsAt(new Date());
       setNextCursor(path === "search" ? result.next_cursor : null);
@@ -493,6 +497,7 @@ export default function Home() {
       const understood = parsePhotoQuery(result.query);
       setPhotoQuery(understood);
       setHighlight(null);
+      setFirstNew(0);
       setItems(result.items);
       setShown(Math.min(PHOTO_SHOWN, result.items.length));
       setResultsAt(new Date());
@@ -640,9 +645,9 @@ export default function Home() {
             {status === "loading" && items.length === 0 && <><p className="loading-note body-6">{photoBusy ? "Looking at your photo and finding similar styles…" : "Finding your options…"}</p><LoadingGrid /></>}
             {status === "error" && <div className="empty-state error-state" role="alert"><span className="empty-icon" aria-hidden="true"><Icon name="warning-circle" size={24} /></span><h3 className="heading-6">Search failed</h3><p className="body-6">{error}</p></div>}
             {status === "ready" && items.length === 0 && <div className="empty-state"><span className="empty-icon" aria-hidden="true"><Icon name="magnifying-glass" size={24} /></span><h3 className="heading-6">{emptyTitle}</h3><p className="body-6">{shown !== null ? "No permitted offer looks close enough. Try a wider budget, fewer filters, or crop the garment." : demoMode ? "Try a wider budget or another category." : "Try a wider budget or category. Only approved, recently checked offers appear here."}</p></div>}
-            {visibleItems.length > 0 && <OfferGrid items={visibleItems} onOpen={openOffer} now={resultsAt} />}
+            {visibleItems.length > 0 && <OfferGrid items={visibleItems} firstNew={firstNew} onOpen={openOffer} now={resultsAt} />}
             {status === "ready" && nextCursor && <button className="load-more btn btn-secondary button-md" type="button" disabled={busy} onClick={loadMore}>Load more finds<Icon name="arrow-down" /></button>}
-            {status === "ready" && shown !== null && shown < items.length && <button className="load-more btn btn-secondary button-md" type="button" onClick={() => setShown(items.length)}>Show {items.length - shown} more similar styles<Icon name="arrow-down" /></button>}
+            {status === "ready" && shown !== null && shown < items.length && <button className="load-more btn btn-secondary button-md" type="button" onClick={() => { setFirstNew(shown); setShown(items.length); }}>Show {items.length - shown} more similar styles<Icon name="arrow-down" /></button>}
           </section>
         </div>
       </main>
