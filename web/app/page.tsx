@@ -150,6 +150,36 @@ const OfferGrid = memo(function OfferGrid({ items, onOpen, now }: { items: Offer
   return <div className="offer-grid">{items.map((item, index) => <OfferCard key={item.id} item={item} index={index} onOpen={onOpen} now={now} />)}</div>;
 });
 
+// Decorative: three swing tags on a clothes rail, sorted cheapest first as a budget search would be.
+// The Hungarian names and forint prices are examples, and the panel says so.
+const RAIL_TAGS = [
+  { word: "ing", gloss: "shirt", shape: "shirt", price: "6 990 Ft" },
+  { word: "farmer", gloss: "jeans", shape: "jeans", price: "10 990 Ft" },
+  { word: "kabát", gloss: "coat", shape: "coat", price: "29 990 Ft" },
+];
+
+function HeroRail() {
+  return (
+    <div className="hero-art" aria-hidden="true">
+      <span className="rail" />
+      <div className="rail-tags">
+        {RAIL_TAGS.map((tag, index) => (
+          <div className={`swing-tag${index === 0 ? " is-cheapest" : ""}`} key={tag.word}>
+            <div className="tag-body">
+              <span className="tag-hole" />
+              <span className="tag-word heading-6" lang="hu">{tag.word}</span>
+              <span className="tag-gloss caption-4">{tag.gloss}</span>
+              <span className={`art-silhouette ${tag.shape}`} />
+              <span className="tag-price body-1">{tag.price}</span>
+            </div>
+          </div>
+        ))}
+      </div>
+      <p className="rail-note caption-3">Example · cheapest first</p>
+    </div>
+  );
+}
+
 // Shaped like an offer card: photo, shop, title and price.
 function LoadingGrid() {
   return <div className="offer-grid loading-grid" aria-hidden="true">{[0, 1, 2, 3].map((key) => <div className="offer-card skeleton" key={key}><div className="offer-image" /><div className="offer-info"><span className="skeleton-line" /><span className="skeleton-line" /><span className="skeleton-line" /></div></div>)}</div>;
@@ -520,18 +550,11 @@ export default function Home() {
 
           <section className="hero" aria-labelledby="hero-title">
             <div className="hero-copy">
-              <span className="eyebrow caption-3">The look you love, within reach</span>
-              <h1 id="hero-title" className="hero-title heading-3 md:heading-1">Find the piece.<br />Make it yours.</h1>
-              <p className="hero-lede title-2">{demoMode ? "Explore synthetic sample items to test search, filters, and budgets locally." : "Explore current fashion offers from approved Hungarian shops. Start with a style, a budget, or a photo."}</p>
-              <a className="text-link button-sm" href="#search">Explore the catalogue<Icon name="arrow-down" size={16} /></a>
+              <h1 id="hero-title" className="hero-title heading-3 md:heading-1">Fashion, priced <span className="hero-accent">in forint.</span></h1>
+              <p className="hero-lede title-2">{demoMode ? "Synthetic sample items, priced in forint, to test search, filters and budgets locally." : "One search across approved Hungarian shops. Describe the piece and your budget, or start from a photo, then compare the offers side by side."}</p>
+              <a className="text-link button-sm" href="#search">Start a search<Icon name="arrow-down" size={16} /></a>
             </div>
-            <div className="hero-art" aria-hidden="true">
-              <div className="art-orbit orbit-one" />
-              <div className="art-orbit orbit-two" />
-              <div className="art-card art-card-one"><span className="caption-4">Style / 01</span><div className="art-silhouette coat" /></div>
-              <div className="art-card art-card-two"><span className="caption-4">Find your fit</span><div className="art-silhouette shirt" /></div>
-              <div className="art-note title-2">More style.<br />Less searching.</div>
-            </div>
+            <HeroRail />
           </section>
 
           <section className="search-section" id="search" aria-labelledby="search-title" data-reveal>
