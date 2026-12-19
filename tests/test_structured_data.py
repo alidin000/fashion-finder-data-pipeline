@@ -240,3 +240,66 @@ def test_an_offer_url_on_the_platform_path_falls_back_to_the_page() -> None:
     [product] = extract(html, page_url, SOURCES["calzedonia"]).products
     assert product["url"] == page_url
     assert (product["price"], product["currency"]) == ("18000", "HUF")
+
+
+def test_a_zero_priced_brand_page_is_not_a_product() -> None:
+    # Fashion Days brand pages (/g/formula-1, 2026-12-19) mark the brand up as a
+    # Product priced 0.00; it reached the catalogue checks as an invalid offer.
+    def brand_page(price: str) -> str:
+        return (
+            '<div itemscope itemtype="https://schema.org/Product">'
+            '<span itemprop="name">Formula 1 | Fashion Days</span>'
+            '<div itemprop="offers" itemscope itemtype="https://schema.org/Offer">'
+            f'<meta itemprop="price" content="{price}">'
+            '<meta itemprop="priceCurrency" content="HUF"></div></div>'
+        )
+
+    url = "https://www.fashiondays.hu/g/formula-1"
+    result = extract(brand_page("0.00"), url, SOURCES["fashiondays"])
+    assert result.products == []
+    assert result.rejected == ["price is zero, not a concrete price"]
+    [product] = extract(brand_page("12990"), url, SOURCES["fashiondays"]).products
+    assert (product["price"], product["currency"]) == ("12990", "HUF")
+
+
+def _sheet(offer_urls: list[str | None]) -> str:
+    # Tchibo (2026-12-19): one Product url, three sizes as offers with their own price.
+    prices = ["8995.00", "9995.00", "7995.00"]
+    node = {
+        "@context": "https://schema.org",
+        "@type": "Product",
+        "name": "Gumis jersey lepedő, nagy méret, bézs",
+        "url": "/products/116748307916/?article_id=103624975086",
+        "offers": [
+            {"@type": "Offer", "price": price, "priceCurrency": "HUF"}
+            | ({"url": offer_url} if offer_url else {})
+            for price, offer_url in zip(prices, offer_urls, strict=True)
+        ],
+    }
+    return f'<script type="application/ld+json">{json.dumps(node, ensure_ascii=False)}</script>'
+
+
+def test_variants_with_their_own_page_and_price_become_one_offer_each() -> None:
+    page_url = "https://www.tchibo.hu/products/116748307916/"
+    ids = ["103624975086", "105500710879", "101749239293"]
+    html = _sheet([f"/products/116748307916/?article_id={article}" for article in ids])
+    result = extract(html, page_url, SOURCES["tchibo"])
+    assert result.rejected == []
+    assert {(product["url"], product["price"]) for product in result.products} == {
+        (f"{page_url}?article_id=103624975086", "8995.00"),
+        (f"{page_url}?article_id=105500710879", "9995.00"),
+        (f"{page_url}?article_id=101749239293", "7995.00"),
+    }
+    # Without a page of their own, even for one offer, the prices still clash and
+    # nothing is guessed.
+    for pages in (
+        [None, None, None],
+        [
+            f"/products/116748307916/?article_id={ids[0]}",
+            None,
+            f"/products/116748307916/?article_id={ids[2]}",
+        ],
+    ):
+        result = extract(_sheet(pages), page_url, SOURCES["tchibo"])
+        assert result.products == []
+        assert result.rejected == ["variants on one offer URL have different prices"]

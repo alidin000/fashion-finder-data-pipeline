@@ -47,6 +47,8 @@ DEFAULT_TYPE_ALIASES = {"termék": "Product", "ajánlat": "Offer"}
 REGULAR_PRICE_TYPES = {"StrikethroughPrice", "ListPrice", "SRP", "MSRP"}
 MAX_PAYLOAD_CHARS = 20_000
 MISSING = "no Product structured data or product price metadata"
+ZERO_PRICE = "price is zero, not a concrete price"
+VARIANT_PRICES = "variants on one offer URL have different prices"
 
 
 @dataclass(frozen=True)
@@ -517,15 +519,23 @@ def _choose_price(
 
     ``first``: the shop's product block also holds its recommendations' offers
     (Tamaris), so the first priced offer is the product's own.
+
+    A zero amount is a placeholder, not a price: Fashion Days brand pages
+    (``/g/formula-1``, 2026-12-19) mark the brand up as a Product priced 0.00.
     """
     priced = []
+    zero = False
     for offer in offers:
         parsed = _decimal(offer["price"], offer["currency"])
-        if parsed is not None:
+        if parsed is not None and parsed[0] <= 0:
+            zero = True
+        elif parsed is not None:
             priced.append((parsed, normalise_availability(offer["availability"]), offer))
     if not priced:
         if any(offer.get("range") for offer in offers):
             return None, "price range without one concrete price"
+        if zero:
+            return None, ZERO_PRICE
         return None, None
     if first:
         return priced[0][2], None
@@ -533,7 +543,7 @@ def _choose_price(
     if len(distinct) > 1:
         distinct = {parsed for parsed, stock, _ in priced if stock == "in_stock"}
     if len(distinct) != 1:
-        return None, "variants on one offer URL have different prices"
+        return None, VARIANT_PRICES
     amount = distinct.pop()
     chosen = next(offer for parsed, _, offer in priced if parsed == amount)
     return chosen, None
@@ -566,6 +576,31 @@ def _payload(node: Any) -> Any:
     return None
 
 
+def _split_by_offer_url(
+    members: list[tuple[Any, dict, dict]],
+) -> list[list[tuple[Any, dict, dict]]]:
+    """The members regrouped by each offer's own page, when every offer names one.
+
+    Tchibo (2026-12-19) puts a sheet's three sizes under one product ``url`` as
+    offers with their own ``?article_id=`` page and price. Each page is a product
+    with one concrete price. Offers that name no page of their own stay together,
+    so their different prices are still rejected.
+    """
+    split: dict[str, list[tuple[Any, dict, dict]]] = {}
+    for node, unit, holder in members:
+        for offer, page in zip(holder["offers"], holder["own"], strict=True):
+            if page is None:
+                return []
+            try:
+                key = canonical_url(page)
+            except ValueError:
+                return []
+            split.setdefault(key, []).append(
+                (node, unit | {"url": page}, {"offers": [offer], "own": [page]})
+            )
+    return list(split.values()) if len(split) > 1 else []
+
+
 def build_products(
     nodes: list[dict[str, Any]],
     *,
@@ -582,6 +617,7 @@ def build_products(
     for node in nodes:
         for unit in _units(node, settings.type_aliases):
             by_url: dict[str, list[dict[str, Any]]] = {}
+            own: dict[str, list[str | None]] = {}
             for offer in unit["offers"] or [
                 {
                     "price": None,
@@ -598,17 +634,24 @@ def build_products(
                 offer_url = offer.get("url")
                 if offer_url and _internal_address(source, urljoin(page_url, str(offer_url))):
                     offer_url = None  # the page is the offer
-                target = unit["url"] or offer_url or page_url
-                by_url.setdefault(str(urljoin(page_url, str(target))), []).append(offer)
+                target = str(urljoin(page_url, str(unit["url"] or offer_url or page_url)))
+                by_url.setdefault(target, []).append(offer)
+                own.setdefault(target, []).append(
+                    str(urljoin(page_url, str(offer_url))) if offer_url else None
+                )
             for url, offers in by_url.items():
                 try:
                     key = canonical_url(url)
                 except ValueError:
                     rejected.append("product URL is not an absolute HTTP(S) URL")
                     continue
-                groups.setdefault(key, []).append((node, unit | {"url": url}, {"offers": offers}))
+                groups.setdefault(key, []).append(
+                    (node, unit | {"url": url}, {"offers": offers, "own": own[url]})
+                )
     products = []
-    for key, members in groups.items():
+    pending = list(groups.values())
+    while pending:
+        members = pending.pop(0)
         url = members[0][1]["url"]
         if not allowed_url(source, url):
             rejected.append("product URL is outside the Hungarian storefront")
@@ -616,6 +659,9 @@ def build_products(
         units = [unit for _, unit, _ in members]
         offers = [offer for _, _, holder in members for offer in holder["offers"]]
         chosen, problem = _choose_price(offers, settings.first_offer)
+        if problem == VARIANT_PRICES and (split := _split_by_offer_url(members)):
+            pending[:0] = split  # each variant has a page and a price of its own
+            continue
         if problem:
             rejected.append(problem)
             continue
