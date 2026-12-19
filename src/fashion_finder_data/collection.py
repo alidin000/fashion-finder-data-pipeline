@@ -18,7 +18,7 @@ from typing import Any
 from .collectors import MAX_REQUESTS, crawl
 from .crawl_state import CrawlStore, instant, product_key
 from .pipeline import ingest_records, write_report
-from .politeness import MIN_DELAY_SECONDS, default_delay_seconds, min_delay_seconds
+from .politeness import default_delay_seconds, min_delay_seconds
 from .runner import (
     API_TOKEN_ENV,
     API_URL_ENV,
@@ -61,7 +61,7 @@ def _runner_options(command: argparse.ArgumentParser, *, max_requests_default: i
         "--delay",
         type=float,
         default=default_delay_seconds(),
-        help=f"Minimum seconds between requests to one host ({MIN_DELAY_SECONDS:g}–120;"
+        help=f"Minimum seconds between requests to one host ({min_delay_seconds():g}–120;"
         " a longer robots.txt Crawl-delay or Retry-After wins)",
     )
     command.add_argument(
