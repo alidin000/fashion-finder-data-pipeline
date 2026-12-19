@@ -201,6 +201,22 @@ def test_a_page_that_lands_outside_the_hungarian_shop_is_not_stored(catalogue, f
     assert Decimal(stored(database).price_amount) == 14990
 
 
+def test_a_very_large_page_is_read_from_its_head_and_json_ld(catalogue):
+    database, _ = catalogue
+    small = page("12990")
+    head = small.split(b"</head>")[0]
+    filler = b"<div>" + b"x" * (2 * 1024 * 1024) + b"</div>"
+    script_at_end = head.split(b"<script")[0] + b"</head><body>" + filler
+    script_at_end += b"<script" + head.split(b"<script")[1] + b"</body></html>"
+    assert len(script_at_end) > live_check.SLIM_OVER_BYTES  # like Sinsay's 4.6 MB pages
+
+    answer = run(catalogue, Shop(script_at_end))
+
+    assert answer["result"] == "updated"
+    assert Decimal(stored(database).price_amount) == 12990
+    assert len(live_check.slim_page(script_at_end)) < 4096
+
+
 def test_limits_answer_busy_without_touching_the_shop(catalogue):
     clock = FakeClock()
     gate = Gate(clock, gap=3.0, cap=2)

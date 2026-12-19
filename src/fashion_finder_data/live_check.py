@@ -9,13 +9,15 @@ removal, so a shopper's re-check never hides an offer on one bad answer.
 
 Limits keep a free 512 MB instance responsive and the shops unbothered: one
 re-check at a time per process, a gap per shop, an hourly cap, a short timeout, a
-page-size cap, and a pause after a failed page. Only shops read over plain HTTP
-qualify; shops that need a browser stay as the last refresh left them.
+page-size cap, and a pause after a failed page. Very large pages are cut down to
+their head and JSON-LD before parsing. Only shops read over plain HTTP qualify;
+shops that need a browser stay as the last refresh left them.
 """
 
 from __future__ import annotations
 
 import os
+import re
 import threading
 import time
 import urllib.error
@@ -42,7 +44,8 @@ ENABLE_ENV = "FASHION_FINDER_LIVE_RECHECK"
 AFTER_ENV = "FASHION_FINDER_RECHECK_AFTER_HOURS"
 DEFAULT_AFTER_HOURS = 6.0
 TIMEOUT_SECONDS = 8
-MAX_PAGE_BYTES = 3 * 1024 * 1024
+MAX_PAGE_BYTES = 8 * 1024 * 1024
+SLIM_OVER_BYTES = 1024 * 1024
 HOST_GAP_SECONDS = 3.0
 HOURLY_CAP = 120
 FAILURE_PAUSE_SECONDS = 30 * 60
@@ -82,8 +85,30 @@ def fetch_page(url: str) -> Page:
         headers = {key.lower(): value for key, value in response.headers.items()}
         final = response.geturl()
     if len(body) > MAX_PAGE_BYTES:
-        raise ValueError("page exceeds 3 MB")
+        raise ValueError(f"page exceeds {MAX_PAGE_BYTES // (1024 * 1024)} MB")
     return final, body, headers
+
+
+_HEAD_END = re.compile(rb"</head\s*>", re.IGNORECASE)
+_JSON_LD = re.compile(
+    rb"<script\b[^>]*application/ld\+json[^>]*>.*?</script\s*>", re.IGNORECASE | re.DOTALL
+)
+
+
+def slim_page(body: bytes) -> bytes:
+    """A large page cut down to its head and its JSON-LD blocks.
+
+    Some shops send pages of several megabytes (Sinsay: 4.6 MB, its product JSON-LD
+    4.5 MB in). Parsing all of it would briefly take tens of megabytes on a 512 MB
+    instance, while the head (robots, OpenGraph, embedded state) and the JSON-LD hold
+    what a re-check reads. Smaller pages are parsed whole.
+    """
+    if len(body) <= SLIM_OVER_BYTES:
+        return body
+    end = _HEAD_END.search(body)
+    head = body[: end.start()] if end else b"<html><head>"
+    blocks = b"".join(match.group(0) for match in _JSON_LD.finditer(body))
+    return head + blocks + b"</head><body></body></html>"
 
 
 class Gate:
@@ -176,9 +201,11 @@ def _observe(
         gone = exc.code in (404, 410)
         return _failure(offer, checked_at, f"HTTP {exc.code}", gone=gone, http_status=exc.code)
     except (OSError, ValueError) as exc:
-        return _failure(offer, checked_at, f"fetch failed: {type(exc).__name__}")
+        detail = str(exc) if isinstance(exc, ValueError) else type(exc).__name__
+        return _failure(offer, checked_at, f"fetch failed: {detail}")
     if not allowed_url(source, final):
         return _failure(offer, checked_at, "redirected outside the Hungarian storefront")
+    body = slim_page(body)
     try:
         text = body.decode(_charset(headers), "replace")
     except LookupError:
