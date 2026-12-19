@@ -92,6 +92,30 @@ def test_listing_ignores_priceless_category_node_and_follows_product_links() -> 
     assert on_product_page.rejected == ["price range without one concrete price"]
 
 
+def test_a_product_name_written_on_its_link_is_the_link_text_not_the_address() -> None:
+    # Retro Jeans (Odoo) listing cards, as stored on 2026-12-19: the name sat on the link,
+    # and 615 offers were titled "/shop/…?category=…".
+    card = """
+    <div itemscope itemtype="http://schema.org/Product">
+      <a itemprop="url" href="/shop/amora-blouse-pink-21263?category=73">
+        <img itemprop="image" src="/web/image/product.template/21263/image_512">
+      </a>
+      <h6><a itemprop="name" href="/shop/amora-blouse-pink-21263?category=73">Amora blouse</a></h6>
+      <div itemprop="offers" itemscope itemtype="http://schema.org/Offer">
+        <span itemprop="price">7995.0</span><meta itemprop="priceCurrency" content="HUF">
+      </div>
+    </div>"""
+    result = extract(
+        f"<html><body>{card}</body></html>",
+        "https://retrojeans.com/shop/category/noi-1",
+        SOURCES["retrojeans"],
+        listing=True,
+    )
+    [product] = result.products
+    assert product["name"] == "Amora blouse"
+    assert product["url"] == "https://retrojeans.com/shop/amora-blouse-pink-21263?category=73"
+
+
 def test_localised_schema_types_and_comma_decimals_are_understood() -> None:
     result = extract(
         page("localised-types.html"), "https://sportano.hu/futokabat-sd4410", SOURCES["sportano"]

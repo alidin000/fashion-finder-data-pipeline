@@ -171,12 +171,20 @@ def _breadcrumbs(node: Mapping[str, Any]) -> list[str]:
 # Microdata (WHATWG): properties belong to the nearest ancestor with itemscope.
 _URL_TAGS = {"a": "href", "area": "href", "link": "href"}
 _SRC_TAGS = {"img", "audio", "embed", "iframe", "source", "track", "video"}
+# Properties that are words, never addresses. Retro Jeans (Odoo) writes
+# <a itemprop="name" href="/shop/amora-blouse-pink-21263">Amora blouse</a>; the standard
+# reading gives the href, which became the title of 615 offers on 2026-12-19.
+_TEXT_PROPERTIES = frozenset(("name", "description", "brand", "color", "category"))
 
 
-def _microdata_value(element: lxml_html.HtmlElement) -> Any:
+def _microdata_value(element: lxml_html.HtmlElement, name: str | None = None) -> Any:
     tag = element.tag if isinstance(element.tag, str) else ""
     if element.get("content") is not None:
         return element.get("content")
+    if tag in _URL_TAGS and name in _TEXT_PROPERTIES:
+        text = clean_text(element.text_content())
+        if text:
+            return text
     if tag in _URL_TAGS:
         return element.get(_URL_TAGS[tag])
     if tag in _SRC_TAGS:
@@ -202,8 +210,9 @@ def _microdata_item(element: lxml_html.HtmlElement, depth: int = 0) -> dict[str,
             names = (child.get("itemprop") or "").split()
             nested = child.get("itemscope") is not None
             if names:
-                value = _microdata_item(child, depth + 1) if nested else _microdata_value(child)
+                nested_value = _microdata_item(child, depth + 1) if nested else None
                 for name in names:
+                    value = nested_value if nested else _microdata_value(child, name)
                     item.setdefault(name, []).append(value)
             if not nested:
                 visit(child)
