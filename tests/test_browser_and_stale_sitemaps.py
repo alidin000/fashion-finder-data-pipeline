@@ -13,6 +13,7 @@ from test_shop_discovery import product_page
 
 from fashion_finder_data.collectors import CrawlState, ProductSpider, product_links, site_links
 from fashion_finder_data.discovery import SitemapEntry, choose_child_sitemaps, parse_sitemap
+from fashion_finder_data.politeness import Telemetry
 from fashion_finder_data.shape_learning import ShapeLearner, url_shape
 from fashion_finder_data.sources import SOURCES, _source, allowed_url
 
@@ -238,3 +239,76 @@ def test_a_family_whose_pages_were_all_gone_is_still_fresh_for_its_siblings() ->
         learner.record(url, False, gone="/sinka-" in url)
     second = learner.next_urls(20)
     assert any("/Compakt-" in url for url in second)
+
+
+def test_a_dead_product_page_counts_as_gone_not_as_a_failure(monkeypatch) -> None:
+    # Takko (2026-12-19): a sold-out product page still answers 200, with noindex,
+    # no product data and only banner prices. With politeness off it was an error,
+    # which marked the whole run partial.
+    monkeypatch.setenv("FASHION_FINDER_POLITENESS", "off")
+    source = _source(
+        "takko",
+        {
+            "host": "takko.com",
+            "hosts": ["www.takko.com"],
+            "status": "auto",
+            "market_paths": ["/hu-hu/"],
+        },
+    )
+    base = "https://www.takko.com/hu-hu"
+    # Each product sits under its own category word, as on Takko: one URL shape.
+    urls = [f"{base}/kat{chr(97 + n)}/2462020{n:04d}-100.html" for n in range(12)]
+    dead = set(urls[1:9])  # one sold page, eight sold-out ones, then three more sold
+    state = CrawlState()
+    spider = ProductSpider([source], state, 10)
+    queue = list(spider.parse_sitemap(_urlset(f"{base}/sitemap.xml", urls), source))
+    while queue:
+        request = queue.pop(0)
+        if request.url in dead:
+            body = (
+                '<html><head><meta name="robots" content="noindex, follow">'
+                "<title>Lányok jelmez - Takko Fashion</title></head>"
+                "<body>7 295 Ft-tól</body></html>"
+            )
+        else:
+            body = product_page(request.url, request.url[-13:-9])
+        answer = HtmlResponse(
+            request.url, body=body.encode(), status=200, encoding="utf-8", request=request
+        )
+        queue += list(spider.parse_product(answer, source))
+    assert state.errors.get("takko") is None
+    assert len(state.records["takko"]) == 4
+    # Each sold-out page is skipped once: dead, or a probe while the shape was unproven.
+    skipped = state.skipped["takko"]
+    assert skipped["dead product page (noindex, no product)"] >= len(dead) - 1
+    assert sum(skipped.values()) == len(dead)
+
+
+def test_a_spent_request_budget_ends_the_shop_instead_of_draining_its_sitemap() -> None:
+    # Fashion Days (2026-12-19): once the request budget was used, the gate dropped
+    # each new page unanswered, the idle check asked the learner for the next, and
+    # the run went through all 40,000 sitemap URLs, logging each as an error.
+    source = _source(
+        "fashiondays",
+        {
+            "host": "fashiondays.hu",
+            "hosts": ["www.fashiondays.hu"],
+            "status": "auto",
+            "market_paths": ["/"],
+        },
+    )
+    base = "https://www.fashiondays.hu/p"
+    urls = [
+        f"{base}/kabat-{chr(97 + n % 26)}{chr(97 + n // 26)}-p{17500000 + n}-1/" for n in range(200)
+    ]
+    state = CrawlState()
+    spider = ProductSpider([source], state, 3, telemetry=Telemetry([source], max_requests=15))
+    first = list(spider.parse_sitemap(_urlset(f"{base}/sitemap.xml", urls), source))
+    assert first  # the learner asked for its first pages
+    spider.telemetry.get("fashiondays").requests = 15  # the gate counted the last one
+    rounds = 0
+    while spider._unblocked():  # what the idle check does, unanswered
+        rounds += 1
+        assert rounds < 5, "the spider keeps asking for pages it can no longer fetch"
+    assert state.discovered["fashiondays"] <= len(first)
+    assert sum(state.skipped["fashiondays"].values()) <= len(first)
