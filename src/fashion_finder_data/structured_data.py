@@ -809,6 +809,14 @@ def _payload(node: Any) -> Any:
     return None
 
 
+def _varies_by_size_only(node: Mapping[str, Any]) -> bool:
+    """A schema.org ProductGroup whose variants differ only in size."""
+    varies = node.get("variesBy")
+    values = varies if isinstance(varies, list) else [varies]
+    names = {str(value).rstrip("/").rsplit("/", 1)[-1].casefold() for value in values if value}
+    return names == {"size"} and isinstance(node.get("url"), str) and bool(node["url"])
+
+
 def _split_by_offer_url(
     members: list[tuple[Any, dict, dict]],
 ) -> list[list[tuple[Any, dict, dict]]]:
@@ -854,6 +862,9 @@ def build_products(
     rejected: list[str] = []
     variant_skus: dict[str, set[str]] = {}
     for node in nodes:
+        # Sizes of one product, each on its own "?size=36" page (Zalando, 2026-12-19), are
+        # one product with every size; colour variants keep their own pages.
+        group_url = node.get("url") if _varies_by_size_only(node) else None
         for unit in _units(node, settings.type_aliases):
             by_url: dict[str, list[dict[str, Any]]] = {}
             own: dict[str, list[str | None]] = {}
@@ -873,10 +884,14 @@ def build_products(
                 offer_url = offer.get("url")
                 if offer_url and _internal_address(source, urljoin(page_url, str(offer_url))):
                     offer_url = None  # the page is the offer
-                target = str(urljoin(page_url, str(unit["url"] or offer_url or page_url)))
+                target = str(
+                    urljoin(page_url, str(group_url or unit["url"] or offer_url or page_url))
+                )
+                # A size whose price differs still has a page of its own to split off to.
+                page = offer_url or (unit["url"] if group_url else None)
                 by_url.setdefault(target, []).append(offer)
                 own.setdefault(target, []).append(
-                    str(urljoin(page_url, str(offer_url))) if offer_url else None
+                    str(urljoin(page_url, str(page))) if page else None
                 )
             for url, offers in by_url.items():
                 try:

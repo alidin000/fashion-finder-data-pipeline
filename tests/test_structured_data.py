@@ -116,6 +116,49 @@ def test_a_product_name_written_on_its_link_is_the_link_text_not_the_address() -
     assert product["url"] == "https://retrojeans.com/shop/amora-blouse-pink-21263?category=73"
 
 
+def _size_group(prices: list[str]) -> str:
+    page = "https://www.zalando.hu/asics-gel-1130-a0h15o07o-q11.html"
+    variants = [
+        {
+            "@type": "Product",
+            "url": f"{page}?size={size}",
+            "sku": f"A0H15O07O-Q11000{size}",
+            "size": size,
+            "offers": {"@type": "Offer", "price": price, "priceCurrency": "HUF"},
+        }
+        for size, price in zip(("36", "37", "38"), prices, strict=True)
+    ]
+    group = {
+        "@context": "https://schema.org",
+        "@type": "ProductGroup",
+        "name": "GEL-1130 UNISEX - Sportcipő",
+        "url": page,
+        "productGroupID": "A0H15O07O-Q11",
+        "variesBy": ["https://schema.org/size"],
+        "hasVariant": variants,
+    }
+    return f'<script type="application/ld+json">{json.dumps(group)}</script>'
+
+
+def test_a_product_group_that_varies_only_by_size_is_one_product_with_every_size() -> None:
+    # Zalando (2026-12-19) gives each size a "?size=36" page; 20 sizes became 20 offers.
+    page = "https://www.zalando.hu/asics-gel-1130-a0h15o07o-q11.html"
+    one = extract(_size_group(["39990"] * 3), page, SOURCES["zalando"])
+    [product] = one.products
+    assert (product["url"], product["price"], product["sizes"]) == (
+        page,
+        "39990",
+        ["36", "37", "38"],
+    )
+    # A size on sale at its own price is still its own offer, as before.
+    split = extract(_size_group(["39990", "29990", "39990"]), page, SOURCES["zalando"])
+    assert sorted((p["url"][-7:], p["price"]) for p in split.products) == [
+        ("size=36", "39990"),
+        ("size=37", "29990"),
+        ("size=38", "39990"),
+    ]
+
+
 def test_localised_schema_types_and_comma_decimals_are_understood() -> None:
     result = extract(
         page("localised-types.html"), "https://sportano.hu/futokabat-sd4410", SOURCES["sportano"]
