@@ -9,6 +9,9 @@ For the wider October 2026 survey of networks (Dognet, Tradedoubler, CJ, Awin) a
 of shops selling in Hungary, see [affiliate feeds](data-research/affiliate-feeds.md)
 and the [shop survey](data-research/hungarian-shop-survey.md).
 
+**Latest:** where every configured shop stands, and the routes for the blocked ones,
+are in [Status on 19 December 2026](#status-on-19-december-2026) at the end.
+
 | Source | Public feed evidence | Access path |
 | --- | --- | --- |
 | ABOUT YOU Hungary | [VIVnetworks program](https://www.vivnetworks.com/hu/affiliate-katalog/aboutyouhu/) advertises an XML product feed. | Join the ABOUT YOU program through a CJ publisher account. |
@@ -132,6 +135,10 @@ and must be read before any approval.
 
 ### Candidates not added
 
+October 2026 view, kept for the record. ABOUT YOU, Footshop, Sports Direct, CCC,
+Deichmann and bonprix have been collected since; see
+[Status on 19 December 2026](#status-on-19-december-2026).
+
 | Shop | Reason |
 |---|---|
 | Answear | Web collection is the owner's decision; stays feed-only (`answear`). |
@@ -147,3 +154,85 @@ and must be read before any approval.
 | SHEIN | Terms ban automated access. |
 | C&A, Humanic, Tally Weijl, P&C, New Yorker, Orsay, LC Waikiki, KiK, Bibloo, Notino | No Hungarian clothing shop, or out of scope (survey). |
 | Zara, H&M, Pull&Bear | Already configured as `status = "blocked"` (HTTP 403 in October 2026); excluded from `collect all`. |
+
+## Status on 19 December 2026
+
+39 of the 78 configured web shops hold offers: 13,753 offers in all, from the live
+`/api/v1/shops` at 22:55 UTC. The other 39 were checked on 19 December with one
+request each, using the collector's user agent, from the local development network.
+The [shop survey re-check](data-research/hungarian-shop-survey.md#re-check-on-2026-12-19)
+has the per-shop evidence.
+
+```
+78 shops in the config
+collecting         ████████████████████ 39  (13,753 offers)
+blocked by bots    ██████████ 19  403, challenge or CAPTCHA
+not a working shop ███████ 13  dead, redirected or not Hungarian
+no answer / TLS    ███ 5   Timberland, M&S, Reebok, …
+not fashion        █ 2    eMAG, Temu
+```
+
+| Group | Shops | What answered |
+|---|---|---|
+| Collecting (39) | Largest: CCC 2,528, ABOUT YOU 522, bonprix 196, Sports Direct 184; small: Deichmann 19, Footshop 3 | 200 |
+| Blocked by Akamai (7) | Zara, H&M, Pull&Bear, Bershka, Stradivarius, Mango, Zalando | 403; Zalando gives no answer or 403 |
+| Blocked by Cloudflare (2) | Decathlon, Sportisimo | 403 challenge page |
+| Blocked, other (10) | Answear, Massimo Dutti, Exisport, Levi's, Guess, Lacoste, Lindex, Dorko (403); Fashion Days (Tencent EdgeOne CAPTCHA); SHEIN (CAPTCHA host, no Hungarian path) | 403 or CAPTCHA |
+| No answer or TLS refusal (5) | Hunkemöller, The North Face (TLS alert); Timberland, Marks & Spencer, Reebok (nothing within 25 s) | none |
+| Not a working Hungarian shop (13) | Daalarna (EUR prices), Sizeer (under construction), Tom Tailor and Unused (another site's certificate), s.Oliver (page refreshes to itself), Puma (`/hu/hu/` 404), Salamander (redirects to astormueller.com), Benetton (redirects to it.benetton.com), Nanushka (site-builder page), Je Suis Belle (no products in its sitemap), Sport Factory (no sitemap), Snipes (`/hu-hu/` 404), Abodi (three history articles) | varies |
+| Not fashion, or terms ban robots (2) | eMAG, Temu | not crawled |
+
+### What changed on 19 December
+
+- **Deichmann:** its shared `sitemap.xml` lists 21 countries before Hungary, and a
+  run reads only 3 country sitemaps. It now reads
+  `https://www.deichmann.com/hu-hu/hu-hu-sitemap-index.xml` (14,796 products). A
+  local run collected 20 of 20. Each discovery run adds up to about 200 products,
+  the per-shop request cap.
+- **Footshop:** 21,292 products in its sitemap; a local browser run collected 10 of
+  10. Why the live catalogue holds only 3 is not known yet; it needs the log of a
+  Footshop-only discovery run.
+- **Zalando:** Akamai Bot Manager answers the bare name `FashionFinderBot/0.1`, but
+  not the full user agent with its contact link. That counts as blocked: dropping
+  the contact link to get through would hide who we are.
+- **Fashion Days** is blocked by Tencent EdgeOne, not Cloudflare. **Stradivarius**
+  answers 403 now, so it is no longer "medium" difficulty.
+
+### Routes for the blocked shops
+
+The ways past a bot block (paid home-IP proxy networks, "stealth" browsers that hide
+automation, CAPTCHA-solving services) all pretend to be a person, cost money and
+break when the shop updates its protection. The collector does not use them: it
+identifies itself honestly and does not change its identity, rotate addresses or
+solve challenges.
+
+```
+our bot ──▶ Akamai / Cloudflare ──"is this a person?"──no──▶ 403
+                                        │ yes
+                                        ▼
+                                   shop page
+bypass = fake a "yes"        feed = the shop hands you the data
+```
+
+| Route | Free | Shop agrees | Data | Covers |
+|---|---|---|---|---|
+| Bypass tools | ❌ paid | ❌ | lots, until blocked again | all; not used |
+| **Affiliate feeds** (recommended) | ✅ usually | ✅ | full catalogue with prices | about 5 of 19 |
+| Ask the shop to allow `FashionFinderBot` | ✅ | ✅ if it says yes | full | any; low odds for big brands |
+| Cloudflare [Verified Bot](https://developers.cloudflare.com/bots/concepts/bot/verified-bots/) | ✅ | the shop still decides | full | Decathlon, Sportisimo |
+| Manual "save this page" button | ✅ | ⚠️ personal use only | one page per click | all; not built |
+
+- **Affiliate feeds**, from [affiliate feeds](data-research/affiliate-feeds.md):
+  Answear (CJ via VIVnetworks, XML feed listed); Decathlon and Exisport (Dognet,
+  "XML feed" ticked; Dognet asks for feeds from at least 3 advertisers);
+  Stradivarius and Lacoste (Tradedoubler, price comparison allowed, feed not
+  stated). Joining is the owner's action; `map-xml-feed` above converts the export.
+- **Verified Bot:** Cloudflare lists a checked bot as trusted. It needs signed
+  requests ([Web Bot Auth](https://developers.cloudflare.com/bots/concepts/bot/signed-agents/web-bot-auth/))
+  or fixed IP addresses, and must follow the
+  [Verified Bots Policy](https://developers.cloudflare.com/bots/reference/verified-bots-policy).
+  GitHub Actions IP addresses change, so signing would be needed. Each shop still
+  chooses whether to let verified bots in.
+- **Assessment (inference):** the Akamai shops are unlikely to open without a feed
+  or a direct agreement. The five silent shops behave like Zalando's quiet block.
+  Order to try: affiliate feeds first, then Verified Bot, then asking shops directly.
