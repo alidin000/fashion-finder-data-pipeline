@@ -1,9 +1,10 @@
 # Free Render Blueprint for the public Fashion Finder demo.
 # Both services use the Free plan. The API keeps its catalogue in temporary /tmp
-# storage: it is empty after every deploy and every wake-up (the free instance sleeps
+# storage, which is wiped on every deploy and every wake-up (the free instance sleeps
 # after 15 minutes without traffic). The scheduled GitHub Actions run
-# (.github/workflows/fashion-finder-refresh.yml) refills it through the token-protected
-# ingest API. Public display follows config/source-policies.render-listing.json:
+# (.github/workflows/fashion-finder-refresh.yml) fills it through the token-protected
+# ingest API, then publishes a catalogue snapshot as a release file; the API restores
+# that snapshot when it starts (FASHION_FINDER_SNAPSHOT_URL below). Public display follows config/source-policies.render-listing.json:
 # product names, prices, shop links and photos shown from the shops' own image
 # servers; photo processing is approved too (owner decision 2026-10-25, without
 # retailer permission). Photo search works: the same scheduled run downloads and
@@ -56,6 +57,10 @@ services:
       # Offers arrive through the ingest API, not partner CSV files.
       - key: FASHION_FINDER_FEED_WORKER
         value: "0"
+      # Restored on start (scripts/render-api-start.sh); the refresh workflow's
+      # "snapshot" job replaces this release file after every run.
+      - key: FASHION_FINDER_SNAPSHOT_URL
+        value: https://github.com/alidin000/fashion-finder-data-pipeline/releases/download/catalogue-snapshot/catalogue-snapshot.tar.gz
       # Bearer token for /api/v1/ingest/*. Copy it from the Render dashboard into the
       # GitHub secret FASHION_FINDER_API_TOKEN (docs/scraper.md, "Hosted demo").
       - key: FASHION_FINDER_INGEST_TOKEN

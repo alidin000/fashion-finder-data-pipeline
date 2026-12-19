@@ -9,7 +9,10 @@ Routes (all need ``Authorization: Bearer <FASHION_FINDER_INGEST_TOKEN>``):
 - ``GET  /api/v1/ingest/photos?source=&limit=&per_offer=&after=``: visible offers whose
   policy allows photo processing, with the photos still missing from the photo index;
 - ``POST /api/v1/ingest/image-index``: at most 500 photo embeddings encoded by a
-  runner, merged into the photo index with per-entry results.
+  runner, merged into the photo index with per-entry results;
+- ``GET  /api/v1/ingest/snapshot``: the catalogue and photo index as a gzip tar, with
+  every non-catalogue table emptied, for the runner to publish so the next start of a
+  wiped instance can restore it (``fashion_finder_data.snapshot``).
 
 Without the environment variable the API answers 503 for every call; it never falls
 back to open access. Ingest only stores offers: source policies still decide what
@@ -24,6 +27,8 @@ import hmac
 import json
 import logging
 import os
+import sqlite3
+import tempfile
 import threading
 import time
 from collections import Counter, deque
@@ -31,7 +36,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from django.db import DatabaseError
-from django.http import JsonResponse
+from django.http import FileResponse, JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from pydantic import ValidationError
 
@@ -53,6 +58,7 @@ from fashion_finder_data.scheduler import (
     save_run_row,
     summarise,
 )
+from fashion_finder_data.snapshot import build_snapshot
 from fashion_finder_data.source_policy import load_policies
 from fashion_finder_data.sources import NON_RETAIL_SOURCES, SOURCES
 from fashion_finder_data.visual_encoder import get_encoder
@@ -355,3 +361,37 @@ def image_index(request):
             "index_entries": outcome["index_entries"],
         }
     )
+
+
+@csrf_exempt
+def snapshot(request):
+    """The catalogue as a gzip tar for the runner to publish; private tables come empty."""
+    actor, problem = _guard(request, "GET")
+    if problem is not None:
+        return problem
+    database, _ = _config()
+    # FileResponse closes the file once the download ends, so no `with` block here.
+    buffer = tempfile.TemporaryFile()  # noqa: SIM115
+    try:
+        summary = build_snapshot(database.path, buffer)
+    except (sqlite3.Error, OSError):
+        buffer.close()
+        return _error("the catalogue is busy; try again shortly", 503)
+    size = buffer.tell()
+    buffer.seek(0)
+    audit_log.info(
+        "snapshot actor=%s offers=%d photo_index=%s bytes=%d",
+        actor,
+        summary["offers"],
+        summary["photo_index"],
+        size,
+    )
+    response = FileResponse(
+        buffer,
+        content_type="application/gzip",
+        as_attachment=True,
+        filename="catalogue-snapshot.tar.gz",
+    )
+    response["X-Snapshot-Offers"] = str(summary["offers"])
+    response["X-Snapshot-Photo-Index"] = "1" if summary["photo_index"] else "0"
+    return response

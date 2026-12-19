@@ -5,6 +5,8 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import tarfile
+import tempfile
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
@@ -31,9 +33,28 @@ from .ranking_evaluation import evaluate_rankings
 from .readiness import readiness_report, write_audit_sample
 from .removal import recheck_report
 from .search import search_catalogue
+from .snapshot import DATABASE_FILE, download_snapshot, restore_snapshot
 from .source_policy import load_policies
 from .sources import CRAWL_SOURCES, NON_RETAIL_SOURCES, SOURCES
 from .storage import export_catalogue, load_run, open_database
+
+
+def restore_snapshot_command(args: argparse.Namespace) -> int:
+    """Restore the published snapshot before the catalogue is opened; never overwrite."""
+    if (args.data_dir / DATABASE_FILE).exists():
+        print(json.dumps({"status": "skipped", "reason": "a catalogue already exists"}))
+        return 0
+    args.data_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        with tempfile.TemporaryDirectory(dir=args.data_dir) as folder:
+            archive = Path(folder) / "snapshot.tar.gz"
+            download_snapshot(args.url, archive)
+            result = restore_snapshot(archive, args.data_dir)
+    except (OSError, ValueError, tarfile.TarError) as exc:
+        print(json.dumps({"status": "failed", "reason": str(exc)[:300]}))
+        return 1
+    print(json.dumps({"status": "restored", **result}))
+    return 0
 
 
 def make_parser() -> argparse.ArgumentParser:
@@ -44,6 +65,11 @@ def make_parser() -> argparse.ArgumentParser:
     sources = commands.add_parser("sources", help="Show configured Hungarian storefronts")
     sources.add_argument("action", choices=["list"])
     commands.add_parser("migrate", help="Adopt or upgrade the local SQLite catalogue for Django")
+    restore = commands.add_parser(
+        "restore-snapshot",
+        help="Restore a published catalogue snapshot into a data directory without one",
+    )
+    restore.add_argument("url", help="HTTPS address of the snapshot (.tar.gz)")
     collect = commands.add_parser("collect", help="Collect a bounded product sample")
     collect.add_argument("source", choices=[*CRAWL_SOURCES, "all"])
     collect.add_argument(
@@ -291,6 +317,8 @@ def main(argv: list[str] | None = None) -> int:
             parser.error(str(exc))
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0
+    if args.command == "restore-snapshot":
+        return restore_snapshot_command(args)
     if args.command == "collect":
         if not 1 <= args.limit <= MAX_LIMIT:
             parser.error(f"--limit must be between 1 and {MAX_LIMIT}")
