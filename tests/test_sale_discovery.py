@@ -153,7 +153,22 @@ def answer(url: str, body: str) -> HtmlResponse:
     return HtmlResponse(url, body=body.encode(), encoding="utf-8", request=request)
 
 
-def test_a_category_list_entry_never_replaces_the_product_page() -> None:
+def _stored(tmp_path, records, how):
+    """What the catalogue holds for each CCC product after a run's records are applied."""
+    from fashion_finder_data.pipeline import ingest_records
+    from fashion_finder_data.runner import observation
+    from fashion_finder_data.scheduler import apply_batch
+    from fashion_finder_data.storage import offer_rows, open_database
+
+    database = open_database(tmp_path / how / "catalogue.sqlite3")
+    if how == "local run":
+        ingest_records(database, tmp_path / how, "ccc", records, archive=False)
+    else:  # the scheduled run sends every record to the ingest API, in order
+        apply_batch(database, [observation(record) for record in records])
+    return sorted((row["source_url"], row["original_price_amount"]) for row in offer_rows(database))
+
+
+def test_a_category_list_entry_never_replaces_the_product_page(tmp_path) -> None:
     product_page = (PAGES / "deal-ccc-product.html").read_text(encoding="utf-8")
     for order in ("product page first", "category page first"):
         state = CrawlState()
@@ -162,12 +177,19 @@ def test_a_category_list_entry_never_replaces_the_product_page() -> None:
         pages = [answer(CCC_PRODUCT, product_page), answer(CCC_CATEGORY, ccc_category())]
         for response in pages if order == "product page first" else pages[::-1]:
             list(spider.parse_page(response, SOURCES["ccc"]))
-        stored = sorted(
-            (record.product["url"], record.product["original_price"])
-            for record in state.records["ccc"]
-        )
-        assert stored == [(CCC_PRODUCT, "32995"), (CCC_OTHER, None)], order
-        assert state.skipped["ccc"]["list entry for a product read from its own page"] == 1
+        for how in ("local run", "through the API"):
+            stored = _stored(tmp_path / order.replace(" ", "-"), state.records["ccc"], how)
+            assert stored == [(CCC_PRODUCT, "32995"), (CCC_OTHER, None)], (order, how)
+
+
+def test_a_list_entry_is_kept_while_its_product_page_is_only_scheduled(tmp_path) -> None:
+    # The run may end before the page is read (time budget): the offer must not be lost.
+    state = CrawlState()
+    spider = ProductSpider([SOURCES["ccc"]], state, 10)
+    assert spider._reserve_product("ccc", CCC_PRODUCT)
+    list(spider.parse_page(answer(CCC_CATEGORY, ccc_category()), SOURCES["ccc"]))
+    stored = _stored(tmp_path, state.records["ccc"], "local run")
+    assert stored == [(CCC_PRODUCT, None), (CCC_OTHER, None)]
 
 
 def test_category_pages_that_list_products_wait_for_the_likelier_product_shape() -> None:
@@ -210,3 +232,31 @@ def test_sale_linked_pages_of_every_product_shape_come_before_the_rest() -> None
     for url in probes:
         learner.record(url, found_product=True)
     assert learner.next_urls(40) == [*sale_only, listed[1], listed[2], listed[4], listed[5]]
+
+
+def test_a_local_run_keeps_the_product_pages_record_when_a_list_entry_came_first(tmp_path):
+    from datetime import UTC, datetime, timedelta
+
+    from fashion_finder_data.pipeline import ingest_records
+    from fashion_finder_data.schema import RawProductRecord
+    from fashion_finder_data.storage import offer_rows, open_database
+
+    # Both name the product the same way (same SKU), so the run keeps only one of them.
+    seen = datetime.now(UTC) - timedelta(minutes=5)
+    product = {"url": CCC_PRODUCT, "sku": "5907964522614", "name": "Bokacsizma"}
+    listed = RawProductRecord(
+        source_key="ccc",
+        source_url=CCC_CATEGORY,
+        fetched_at=seen,
+        product={**product, "price": "19795", "currency": "HUF"},
+    )
+    own = RawProductRecord(
+        source_key="ccc",
+        source_url=CCC_PRODUCT,
+        fetched_at=seen + timedelta(minutes=1),
+        product={**product, "price": "19795", "original_price": "32995", "currency": "HUF"},
+    )
+    database = open_database(tmp_path / "catalogue.sqlite3")
+    report = ingest_records(database, tmp_path, "ccc", [listed, own], archive=False)
+    assert [row["original_price_amount"] for row in offer_rows(database)] == ["32995"]
+    assert report["duplicates_in_run"] == 1

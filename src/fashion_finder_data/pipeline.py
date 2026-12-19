@@ -105,6 +105,13 @@ def _dedupe_key(record: RawProductRecord) -> str | None:
         return None
 
 
+def _from_own_page(record: RawProductRecord) -> bool:
+    """Read from the product's own page, not from a list of products on another page."""
+    from .structured_data import same_page
+
+    return same_page(str(record.product.get("url") or record.source_url), record.source_url)
+
+
 def archive_raw(root: Path, source_key: str, run_id: str, records: list[RawProductRecord]) -> Path:
     path = root / "raw" / source_key / f"{run_id}.jsonl"
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -147,7 +154,9 @@ def ingest_records(
     duplicates = 0
     seen_keys: set[str] = set()
     completeness = Counter()
-    for record in records:
+    # Of two records for one product, the first stored wins. A product's own page states
+    # more (its regular price, sizes) than a category list, so its record goes first.
+    for record in sorted(records, key=lambda record: not _from_own_page(record)):
         key = _dedupe_key(record)
         if key is not None and key in seen_keys:
             duplicates += 1

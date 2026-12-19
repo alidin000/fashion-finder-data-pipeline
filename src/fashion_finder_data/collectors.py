@@ -1452,21 +1452,23 @@ class ProductSpider(scrapy.Spider):
     def _prefer_own_pages(
         self, source: Source, records: list[RawProductRecord], response: Response
     ) -> list[RawProductRecord]:
-        """Leave out list entries for products this run reads from their own pages.
+        """Leave out list entries for products this run has read from their own pages.
 
         A category page's ItemList names each product's current price but not its
-        regular price; stored after the product's own page, it would erase that.
+        regular price; stored after the product's own page, it would erase that. An
+        entry for a product whose page is only scheduled is kept, so the offer is not
+        lost when the run ends first; the page's record wins when it is read (stored
+        later through the API, put first by ``pipeline.ingest_records`` locally).
         """
         pages = (self._requested(response), response.url)
         own = self.own_pages.setdefault(source.key, set())
-        scheduled = {product_key(url) for url in self.scheduled_products[source.key]}
         kept = []
         for record in records:
             url = str(record.product["url"])
             if any(same_page(url, page) for page in pages):
                 own.add(product_key(url))
                 kept.append(record)
-            elif product_key(url) not in own and product_key(url) not in scheduled:
+            elif product_key(url) not in own:
                 kept.append(record)
         if len(kept) < len(records):
             self.state.skip(
