@@ -16,6 +16,10 @@
   bottom sheet on phones, and size tiers that keep shops without size lists.
 - **Deals:** a Deals tab and deal badges, from the shop's crossed-out price or our own
   30-day price history. Stale prices on screen are re-checked live (after 6 hours).
+- **Look:** the shopper page was redrawn as a calm shop layout: a plain header with
+  Search and Deals tabs, one rounded search bar that stays at the top after a search,
+  one row of filter dropdowns with Sort beside the heading, and borderless product
+  cards, two to a row on phones.
 - **Checks at `e6b33f7` and `93ce29b`:** Python tests, ruff, and the web tests, lint,
   typecheck and build pass in CI.
 

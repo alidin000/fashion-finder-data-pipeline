@@ -26,7 +26,7 @@ Store API.
 
 Screenshots from 19 December 2026, taken on the [synthetic local demo](docs/local-demo.md).
 
-![The landing page: floating header with the Deals tab, headline and search panel](docs/images/ui-home.jpg)
+![The landing page: header with the Search and Deals tabs, headline and one search bar](docs/images/ui-home.jpg)
 
 **The search reads your words.** Typed: `women's red dress M`. The search keeps *red
 dress* as the words, turns *women's* and *M* into the **For** and **Size** filters, and
@@ -34,11 +34,11 @@ says what it is showing ("Showing: red dress · Women · size M").
 
 ![Results for "red dress" with Women and size M chosen from the typed words](docs/images/ui-smart-words.jpg)
 
-**Live filters above the results.** Each choice changes the results at once. Every
-chip shows how many offers it would leave, and chosen filters appear as removable
-chips.
+**Live filters above the results.** One row of dropdowns changes the results at once.
+Each option shows how many offers it would leave, and a chosen filter shows in its own
+dropdown.
 
-![The filter toolbar: For, Size, Shop, Category, Colour, price range, On sale only and Sort](docs/images/ui-live-filters.jpg)
+![The filter row: For, Size, Shop, Category, Colour, a price range, On sale, Clear all, with Sort beside the heading](docs/images/ui-live-filters.jpg)
 
 **Deals.** The Deals tab lists what is on sale, biggest discount first. Each card shows
 the discount badge and the crossed-out "Was" price.
@@ -55,7 +55,7 @@ the discount badge and the crossed-out "Was" price.
   </tr>
 </table>
 
-**On a phone** the results stack in one column, and the filters open in a sheet with a
+**On a phone** the results show two to a row, and the filters open in a sheet with a
 "Show N offers" button.
 
 <table>
@@ -90,10 +90,10 @@ stored in this repository.
 
    When no offer has every word, the search drops the words that match nothing, then
    the most common one, and says which it left out. It never drops them all.
-2. **Narrow the results live** from the toolbar above them: For, Size, Shop, Category,
-   Colour, a price range, **On sale only**, and Sort (best match, lowest or highest
-   price, freshest price, biggest discount). Each option shows how many offers it would
-   leave. Offers that
+2. **Narrow the results live** from the filter row above them: For, Size, Shop,
+   Category, Colour, a price range and **On sale**, with Sort (best match, lowest or
+   highest price, freshest price, biggest discount) beside the heading. Each option shows
+   how many offers it would leave. Offers that
    list your size come first; offers from shops that list no sizes follow them instead
    of disappearing.
 3. **Open Deals** to see what is on sale, biggest discount first. An offer counts as
@@ -121,24 +121,27 @@ search never starts a crawl; at most it re-checks a few stale offers on screen.
 
 ### Visual design
 
-An editorial, fashion-magazine feel: a serif display face for headlines, a warm
-off-white background, coral accents for actions and prices, and a calm sage panel for
-photo search. A floating header holds the logo, the **Deals** tab and the fixed
-"Hungary · HUF" market label. The start page shows only the headline, the search panel
-and three example searches.
+A calm shop layout, in the spirit of large fashion retailers: a serif display face for
+headlines, a warm off-white background, dark ink for the main button, and coral kept
+for sale prices and discount badges. A plain header strip stays at the top with the
+logo, the **Search** and **Deals** tabs and the fixed "Hungary · HUF" market label. The
+start page shows only the headline, one rounded search bar (words, a **Photo** button
+and **Search**) and a few example searches.
 
-Results sit under one heading ("Results for …", "Deals right now", "Like your photo")
-with a **Change search** button that scrolls back up. Above the cards, a white filter
-toolbar holds chips for For and Size (each with its count), menus for Shop, Category
-and Colour, a price range and an **On sale only** toggle; chosen filters repeat as
-removable chips beside the Sort menu. The grid has four columns on a wide screen and
-one on a phone, where a **Filters** button opens the toolbar as a bottom sheet.
+After a search the headline folds away and the search bar stays at the top for the
+next search. The results sit under one heading ("Results for …", "Deals right now",
+"Like your photo") with the count and the Sort menu on the same row. Below it, one row
+of dropdowns holds For, Size, Shop, Category and Colour (each option with its count), a
+price range, an **On sale** toggle and **Clear all**. On a phone a **Filters** button
+opens them in a bottom sheet, and the chosen filters show as removable chips.
 
-Each card leads with the photo (a discount badge in its corner when on sale), then
-the shop, the title, the HUF price in a coral tag with the crossed-out "Was" price
-below it, and a quiet line about when the price was checked and what is known about
-stock. The page always says what it did: what it read from your words, which words it
-left out, the box it compared in a photo, and labels for demo or practice items.
+Cards have no box: a 3:4 photo with a discount badge in its corner when on sale, then
+the shop in small capitals, a two-line title, the HUF price (coral with the crossed-out
+"Was" price when on sale) and one quiet line about when the price was checked and what
+is known about stock. The whole card opens the shop's page. The grid has five or six
+columns on a wide screen and two on a phone. The page always says what it did: what it
+read from your words, which words it left out, the box it compared in a photo, and
+labels for demo or practice items.
 
 ### System design
 
@@ -260,7 +263,7 @@ person wearing the product is not measured: no licence-safe test set exists.
 
 | Path | Responsibility |
 | --- | --- |
-| `web/app/page.tsx`, `web/app/_components/` | Shopper page, floating header with the Deals tab, and the live filter toolbar (`live-filters.tsx`). |
+| `web/app/page.tsx`, `web/app/_components/` | Shopper page, header with the Search and Deals tabs, and the live filter row (`live-filters.tsx`). |
 | `web/lib/` | Filter state and URLs (`filters.ts`, `search-url.ts`), deal and re-check answers (`deals.ts`, `recheck.ts`), budget phrases (`query.ts`), photo crop and upload, look-search display. |
 | `src/fashion_finder_data/collectors.py`, `discovery.py`, `structured_data.py`, `politeness.py` | Discovery crawls, schema.org and embedded-JSON extraction, robots and pacing. |
 | `src/fashion_finder_data/shape_learning.py`, `page_events.py` | Product-page shapes learned from a sitemap or a site walk; prices read from a shop's analytics event. |
