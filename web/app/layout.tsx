@@ -23,8 +23,8 @@ const fraunces = Fraunces({
   fallback: ["Georgia", "ui-serif", "serif"],
 });
 
-const title = "Fashion Finder | Find the look";
-const description = "Search current Hungarian fashion offers by style and budget.";
+const title = "Fashion Finder | Hungarian fashion, priced in forint";
+const description = "Describe the piece and your budget in English or Hungarian, or start from a photo, then compare Hungarian fashion offers in forint.";
 
 export const metadata: Metadata = {
   // The public demo address from the README; share images need an absolute URL.
