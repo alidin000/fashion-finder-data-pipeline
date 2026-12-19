@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Geist } from "next/font/google";
+import { Fraunces, Geist } from "next/font/google";
 import "./globals.css";
 
 // Downloaded at build time and served from this origin, so the CSP's font-src 'self' holds.
@@ -12,8 +12,19 @@ const geist = Geist({
   fallback: ["ui-sans-serif", "system-ui", "sans-serif"],
 });
 
-const title = "Fashion Finder | Find the look";
-const description = "Search current Hungarian fashion offers by style and budget.";
+// The serif display face for headings (SIL Open Font License). The optical-size axis keeps it
+// crisp from heading-6 to heading-1. Hungarian ő and ű come from the latin-ext file, fetched
+// on demand by unicode-range. Keeps the Times-based metric fallback to limit layout shift.
+const fraunces = Fraunces({
+  subsets: ["latin"],
+  axes: ["opsz"],
+  display: "swap",
+  variable: "--font-fraunces",
+  fallback: ["Georgia", "ui-serif", "serif"],
+});
+
+const title = "Fashion Finder | Hungarian fashion, priced in forint";
+const description = "Describe the piece and your budget in English or Hungarian, or start from a photo, then compare Hungarian fashion offers in forint.";
 
 export const metadata: Metadata = {
   // The public demo address from the README; share images need an absolute URL.
@@ -31,7 +42,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={geist.variable}>
+    <html lang="en" className={`${geist.variable} ${fraunces.variable}`}>
       <body>
         <a className="skip-link button-sm" href="#main">Skip to content</a>
         {children}

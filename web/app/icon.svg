@@ -1,5 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <rect width="32" height="32" rx="8" fill="#152840"/>
-  <path fill="#ffffff" d="M7 8H15V11H10V14.5H14V17.5H10V24H7Z"/>
-  <path fill="#ef765f" d="M17 8H25V11H20V14.5H24V17.5H20V24H17Z"/>
+  <!-- The swing-tag mark from app/_components/brand-mark.tsx; keep the two in step. -->
+  <path fill="#152840" fill-rule="evenodd" d="M10 1.5H22L29.5 9V27.5A3 3 0 0 1 26.5 30.5H5.5A3 3 0 0 1 2.5 27.5V9ZM16 4.75A2.25 2.25 0 1 0 16 9.25A2.25 2.25 0 1 0 16 4.75Z"/>
+  <path fill="#ffffff" d="M7 12H15V15H10V18H14V21H10V27H7Z"/>
+  <path fill="#ef765f" d="M17 12H25V15H20V18H24V21H20V27H17Z"/>
 </svg>
