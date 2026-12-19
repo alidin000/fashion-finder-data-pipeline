@@ -9,7 +9,7 @@ import { SiteFooter } from "./_components/site-footer";
 import { SiteHeader } from "./_components/site-header";
 import { clickEvent, errorEvent, MetricEvent, searchEvent, SearchType } from "../lib/analytics";
 import { Box, boxFromPoints, containedRect, CROP_PRESETS, fitSide, imagePoint, keyBox, overlayRect, pixelBox, Point, Rect, sameGeometry } from "../lib/crop";
-import { Alternative, categoryName, parsePhotoQuery, PhotoQuery, priceFreshness, understandingLabel, variantLabel } from "../lib/photo";
+import { Alternative, categoryName, MatchType, matchLabel, parsePhotoQuery, PhotoQuery, priceFreshness, understandingLabel, variantLabel } from "../lib/photo";
 import { lookReading, LookReading, parseInterpretation } from "../lib/look";
 import { parseSearchInput } from "../lib/query";
 import { CATEGORIES, EMPTY_SEARCH, isSort, SearchState, searchFromUrl, searchToUrl, Sort } from "../lib/search-url";
@@ -27,7 +27,7 @@ type Offer = {
   size_options: string[];
   availability_status: "in_stock" | "out_of_stock" | "unknown";
   last_checked_at?: string;
-  match_type: "same_item" | "close_alternative" | "style_inspiration";
+  match_type: MatchType;
   attribution: string | null;
   variant_count?: number;
   variant_colours?: string[];
@@ -109,28 +109,22 @@ function sourceName(key: string) {
 // Demo and practice offers are not for sale and their links do not resolve.
 const SAMPLE_LABELS: Record<string, string> = { demo: "Sample item", practice: "Practice item" };
 
-function matchName(value: Offer["match_type"]) {
-  return {
-    same_item: "Verified same item",
-    close_alternative: "Close alternative",
-    style_inspiration: "Style inspiration",
-  }[value];
-}
-
 // Retailer images get no referrer and fall back to the placeholder when the CDN refuses them or the URL is gone.
 // `stagger` is the card position within its batch; the CSS turns it into an entrance delay, capped so long grids never wait.
-function OfferCard({ item, stagger, onOpen, now }: { item: Offer; stagger: number; onOpen: (sourceKey: string) => void; now: Date | null }) {
+// `searchType` decides the match badge: photo results say how alike they are, word results say nothing.
+function OfferCard({ item, stagger, searchType, onOpen, now }: { item: Offer; stagger: number; searchType: SearchType; onOpen: (sourceKey: string) => void; now: Date | null }) {
   const [imageFailed, setImageFailed] = useState(false);
   const image = imageFailed ? undefined : item.image_urls[0];
   const variants = variantLabel(item.variant_count ?? 0, item.variant_colours);
   const freshness = now ? priceFreshness(item.last_checked_at, now) : null;
   const sample = SAMPLE_LABELS[item.source_key];
   const stock = item.availability_status === "unknown" ? "not confirmed" : item.availability_status.replace("_", " ");
+  const match = matchLabel(searchType, item.match_type);
   return (
     <article className="offer-card" style={{ "--i": stagger } as CSSProperties}>
       <div className="offer-image">
         {image ? <img src={image} alt={item.title} lang="hu" loading="lazy" referrerPolicy="no-referrer" onError={() => setImageFailed(true)} /> : <div className="image-placeholder"><Icon name="coat-hanger" size={32} /><small className="caption-4">Image not available</small></div>}
-        <span className="match-pill caption-4">{matchName(item.match_type)}</span>
+        {match && <span className="match-pill caption-4">{match}</span>}
         {variants && <span className="variant-pill caption-4" title={item.variant_colours?.length ? `Also in: ${item.variant_colours.join(", ")}` : "Similar listings of this product from the same shop"}>{variants}<span className="visually-hidden">{item.variant_colours?.length ? `: also in ${item.variant_colours.join(", ")}` : " similar listings of this product"}</span></span>}
       </div>
       <div className="offer-info">
@@ -153,8 +147,8 @@ function OfferCard({ item, stagger, onOpen, now }: { item: Offer; stagger: numbe
 // Memoised so typing in the search form does not re-render every card. Cards from `firstNew` on are
 // the latest batch (a new search, "Load more" or "Show more"); they stagger from zero, so the first
 // new card appears at once. Earlier cards have finished their entrance and keep it.
-const OfferGrid = memo(function OfferGrid({ items, firstNew, onOpen, now }: { items: Offer[]; firstNew: number; onOpen: (sourceKey: string) => void; now: Date | null }) {
-  return <div className="offer-grid">{items.map((item, index) => <OfferCard key={item.id} item={item} stagger={Math.max(index - firstNew, 0)} onOpen={onOpen} now={now} />)}</div>;
+const OfferGrid = memo(function OfferGrid({ items, firstNew, searchType, onOpen, now }: { items: Offer[]; firstNew: number; searchType: SearchType; onOpen: (sourceKey: string) => void; now: Date | null }) {
+  return <div className="offer-grid">{items.map((item, index) => <OfferCard key={item.id} item={item} stagger={Math.max(index - firstNew, 0)} searchType={searchType} onOpen={onOpen} now={now} />)}</div>;
 });
 
 // Decorative: three swing tags on a clothes rail, sorted cheapest first as a budget search would be.
@@ -604,7 +598,7 @@ export default function Home() {
       lastSearchType.current = "photo";
       sendMetric(searchEvent("photo", FILTER_KEYS.some((key) => filters.has(key)), Math.min(PHOTO_SHOWN, result.items.length)));
       const grouped = result.preferred_category ? ` Most close matches are ${result.preferred_category}, so those come first.` : "";
-      setPhotoMessage((demoMode ? "Showing visual matches from five CC0 sample images. Results are style inspiration, not verified products." : "Showing experimental visual matches. Check each product on the retailer website.") + grouped);
+      setPhotoMessage((demoMode ? "Showing the closest of five sample photos. They look alike; they are not the same product." : "Showing clothes that look like your photo. Check each one on the shop's website.") + grouped);
     } catch {
       if (stale()) return;
       fail(responseStatus === null ? OFFLINE : "The photo search response could not be read.");
@@ -677,7 +671,7 @@ export default function Home() {
       <main id="main" tabIndex={-1}>
         <div className="site-shell">
           <p className="visually-hidden" role="status" aria-live="polite">{announcement}</p>
-          {demoMode && <div className="demo-banner body-6"><Icon name="info" size={16} /><p><strong className="body-4">LOCAL DEMO</strong> · Synthetic products and prices. No retailer links or live stock.</p></div>}
+          {demoMode && <div className="demo-banner body-6"><Icon name="info" size={16} /><p><strong className="body-4">LOCAL DEMO</strong> · Made-up products and prices. No shop links or live stock.</p></div>}
 
           <section className="hero" aria-labelledby="hero-title">
             <div className="hero-copy">
@@ -696,7 +690,7 @@ export default function Home() {
                 <div className="search-row"><input id="query" className="field body-3" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="e.g. black jacket under 15 000 Ft" /><button className="btn btn-primary button-md" type="submit" aria-disabled={busy || undefined} aria-busy={textBusy || undefined}>{textBusy ? "Searching…" : <>Search<Icon name="arrow-right" /></>}</button></div>
                 {textOutcome && <a className="jump-link button-sm" href="#results">{textOutcome}<Icon name="arrow-down" size={16} /></a>}
                 <p className="field-hint caption-2">English or Hungarian both work. A budget in your words, like <span lang="hu">“10 000 Ft alatt”</span>, fills the price field.</p>
-                {lookCapability && <label className="look-toggle body-5"><input type="checkbox" checked={matchByLook} onChange={(event) => setMatchByLook(event.target.checked)} /> Match by look: rank product photos by your description</label>}
+                {lookCapability && <label className="look-toggle body-5"><input type="checkbox" checked={matchByLook} onChange={(event) => setMatchByLook(event.target.checked)} /> Search by look: find clothes whose photos fit your words</label>}
                 <div className="filter-grid">
                   <label className="title-4">Category<select className="field body-3" value={category} onChange={(event) => setCategory(event.target.value)}><option value="">All categories</option>{CATEGORIES.map((value) => <option key={value} value={value}>{value[0].toUpperCase() + value.slice(1)}</option>)}</select></label>
                   <label className="title-4">Colour<input className="field body-3" value={colour} onChange={(event) => setColour(event.target.value)} placeholder="Any colour, e.g. black or fekete" /></label>
@@ -713,7 +707,7 @@ export default function Home() {
               <div className="photo-panel" aria-busy={photoBusy}>
                 <span className="photo-icon" aria-hidden="true"><Icon name="camera" size={24} /></span>
                 <h3 className="heading-5">Or start from a photo</h3>
-                <p className="photo-intro body-6">{demoMode ? "Upload a photo to compare it with five CC0 demo images. Colour and layout guide this prototype search." : photoCapability ? "Compare your photo with offers from the shops. We focus on the main garment; you can crop it yourself. Visual ranking is experimental." : "Preview your photo here. Photo search is not switched on yet."}</p>
+                <p className="photo-intro body-6">{demoMode ? "Upload a photo to compare it with five sample photos." : photoCapability ? "Find clothes that look like your photo. We look at the main garment; you can crop it yourself." : "Preview your photo here. Photo search is not switched on yet."}</p>
                 <label className="upload-button btn btn-secondary button-md" htmlFor="photo"><Icon name="upload-simple" />{photo ? "Choose another photo" : "Choose a photo"}</label>
                 <input id="photo" type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => choosePhoto(event.target.files?.[0] ?? null)} />
                 {preview && (
@@ -725,7 +719,7 @@ export default function Home() {
                 )}
                 <div className={`photo-preview${preview ? " has-photo" : ""}${cropMode ? " cropping" : ""}${photoBusy ? " scanning" : ""}`} onPointerDown={cropMode ? startCrop : undefined} onPointerMove={cropMode ? moveCrop : undefined} onPointerUp={cropMode ? endCrop : undefined} onPointerCancel={cropMode ? cancelCrop : undefined} onLostPointerCapture={cropMode ? cancelCrop : undefined}>
                   {preview ? <img ref={previewImage} src={preview} alt="Your selected clothing photo" draggable={false} onLoad={() => setImageRect(keepIfSame(measure(previewImage.current)?.image ?? null))} /> : <span className="preview-empty caption-5"><Icon name="image" size={24} />Your preview appears here</span>}
-                  {autoOverlay && <div className="auto-box" style={{ left: autoOverlay.left, top: autoOverlay.top, width: autoOverlay.width, height: autoOverlay.height }} aria-hidden="true"><span className="caption-3">Auto focus</span></div>}
+                  {autoOverlay && <div className="auto-box" style={{ left: autoOverlay.left, top: autoOverlay.top, width: autoOverlay.width, height: autoOverlay.height }} aria-hidden="true"><span className="caption-3">We looked here</span></div>}
                   {highlightOverlay && <div className="alt-box" style={{ left: highlightOverlay.left, top: highlightOverlay.top, width: highlightOverlay.width, height: highlightOverlay.height }} aria-hidden="true" />}
                   {cropOverlay && <div className="crop-box" style={{ left: cropOverlay.left, top: cropOverlay.top, width: cropOverlay.width, height: cropOverlay.height }} tabIndex={cropMode && crop ? 0 : undefined} role={cropMode && crop ? "group" : undefined} aria-label={cropMode ? cropLabel : undefined} aria-describedby={cropMode && crop ? "crop-hint" : undefined} onKeyDown={cropMode ? nudgeCrop : undefined} />}
                 </div>
@@ -765,7 +759,7 @@ export default function Home() {
                 {(look.chips.length > 0 || look.rankedFor) && (
                   <div className="understood-row">
                     {look.chips.map((chip) => <span className="chip chip-light caption-3" key={chip}>{chip}</span>)}
-                    {look.rankedFor && <span className="ranked-for caption-2">Ranked for: {look.rankedFor}</span>}
+                    {look.rankedFor && <span className="ranked-for caption-2">Best matches for: {look.rankedFor}</span>}
                   </div>
                 )}
                 {look.notUnderstood && <p className="not-understood">Not understood: <span lang="hu">{look.notUnderstood}</span>. Try other words.</p>}
@@ -775,14 +769,14 @@ export default function Home() {
             {status === "loading" && items.length === 0 && <><p className="loading-note body-6">{photoBusy ? "Looking at your photo and finding similar styles…" : searchingText}</p><LoadingGrid /></>}
             {status === "error" && <div className="empty-state error-state" role="alert"><span className="empty-icon" aria-hidden="true"><Icon name="warning-circle" size={24} /></span><h3 className="heading-6">Search failed</h3><p className="body-6">{error}</p><button className="btn btn-secondary button-md" type="button" disabled={busy} onClick={() => { resultsTitle.current?.focus({ preventScroll: true }); retryRequest.current?.(); }}>Try the search again<Icon name="magnifying-glass" /></button></div>}
             {status === "ready" && items.length === 0 && <div className="empty-state"><span className="empty-icon" aria-hidden="true"><Icon name="magnifying-glass" size={24} /></span><h3 className="heading-6">{emptyTitle}</h3><p className="body-6">{shown !== null ? "Nothing looks close enough. Try a wider budget, fewer filters, or crop the garment." : demoMode ? "Try a wider budget or another category." : "Try a wider budget or category. Only recently checked offers appear here."}</p>{filtersUsed && <button className="btn btn-secondary button-md" type="button" disabled={busy} onClick={clearFilters}>Clear filters and search again</button>}</div>}
-            {visibleItems.length > 0 && <OfferGrid items={visibleItems} firstNew={firstNew} onOpen={openOffer} now={resultsAt} />}
+            {visibleItems.length > 0 && <OfferGrid items={visibleItems} firstNew={firstNew} searchType={shown === null ? "text" : "photo"} onOpen={openOffer} now={resultsAt} />}
             {nextCursor && items.length > 0 && shown === null && (status === "ready" || loadingMore) && <button className="load-more btn btn-secondary button-md" type="button" aria-disabled={busy || undefined} aria-busy={loadingMore || undefined} onClick={() => { if (!busy) loadMore(); }}>{loadingMore ? "Loading more finds…" : <>Load more finds<Icon name="arrow-down" /></>}</button>}
             {status === "ready" && shown !== null && shown < items.length && <button className="load-more btn btn-secondary button-md" type="button" onClick={() => { setFirstNew(shown); setShown(items.length); }}>Show {items.length - shown} more similar styles<Icon name="arrow-down" /></button>}
           </section>
         </div>
       </main>
       <SiteFooter reveal>
-        <p>{demoMode ? "Local demo uses synthetic offers and prices; photo search compares five CC0 examples and cannot verify product identity." : "Prices and availability are checked at the time shown. Final details are on the retailer website."}</p>{analyticsEnabled && <p>We count anonymous searches, errors, and retailer clicks. We do not store your query or photo.</p>}
+        <p>{demoMode ? "The local demo uses made-up offers and prices. Photo search compares five sample photos and cannot tell whether two products are the same." : "Prices and availability are checked at the time shown. Final details are on the retailer website."}</p>{analyticsEnabled && <p>We count anonymous searches, errors, and retailer clicks. We do not store your query or photo.</p>}
       </SiteFooter>
     </>
   );
