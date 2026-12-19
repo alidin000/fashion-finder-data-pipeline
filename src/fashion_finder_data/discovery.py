@@ -83,6 +83,11 @@ def sitemaps_from_robots(text: str) -> list[str]:
     return [match[1].strip() for match in re.finditer(r"(?im)^\s*sitemap\s*:\s*(\S+)\s*$", text)]
 
 
+PRODUCT_SITEMAP = re.compile(
+    r"product|produkt|termek|offer|commodit|goods", re.IGNORECASE
+)
+
+
 def choose_child_sitemaps(
     entries: Iterable[SitemapEntry],
     follow: str | None,
@@ -98,13 +103,15 @@ def choose_child_sitemaps(
     candidates = [entry for entry in entries if pattern is None or pattern.search(entry.url)]
     floor = datetime.min.replace(tzinfo=UTC)
 
-    def order(entry: SitemapEntry) -> tuple[int, datetime]:
+    def order(entry: SitemapEntry) -> tuple[int, int, datetime]:
+        # Without a configured filter, child sitemaps that look like product lists first.
+        rank = 0 if pattern is not None or PRODUCT_SITEMAP.search(entry.url) else 1
         last = fetched.get(entry.url)
         if last is None:
-            return (0, floor)
+            return (rank, 0, floor)
         if entry.lastmod is not None and entry.lastmod > last:
-            return (0, last)
-        return (1, last)
+            return (rank, 0, last)
+        return (rank, 1, last)
 
     return sorted(candidates, key=order)[:limit]
 

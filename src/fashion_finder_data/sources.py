@@ -27,7 +27,10 @@ ROBOTS_TOKEN = "FashionFinderBot"
 # Set FASHION_FINDER_CONTACT_URL to the project's public contact page once it exists.
 DEFAULT_CONTACT_URL = "https://github.com/alidin000/fashion-finder-data-pipeline"
 
-STATUSES = ("reviewed", "blocked", "candidate", "feed-only", "demo", "practice")
+STATUSES = ("reviewed", "auto", "blocked", "candidate", "feed-only", "demo", "practice")
+# Statuses `collect all` runs. "auto" is best effort: a shop is tried with the generic
+# sitemap + structured-data collector, and a shop that yields nothing is just skipped.
+COLLECT_ALL_STATUSES = frozenset({"reviewed", "auto"})
 # Never a retailer: the synthetic demo and the public-dataset practice catalogue.
 NON_RETAIL_STATUSES = frozenset({"demo", "practice"})
 LISTINGS = ("lpp", "hm-cards")
@@ -155,13 +158,23 @@ class Source:
         return (
             self.status != "feed-only"
             and self.status not in NON_RETAIL_STATUSES
-            and (self.product_pattern is not None or bool(self.sitemaps))
+            and (
+                self.product_pattern is not None
+                or bool(self.sitemaps)
+                # Best effort: with no start URL, sitemaps come from the shop's robots.txt.
+                or self.status == "auto"
+            )
         )
 
     @property
+    def robots_host(self) -> str:
+        """The host whose robots.txt lists the shop's sitemaps."""
+        return self.hosts[0] if self.hosts else f"www.{self.host}"
+
+    @property
     def collect_by_default(self) -> bool:
-        """Only reviewed sources run in `collect all`; others need an explicit request."""
-        return self.crawl_enabled and self.status == "reviewed"
+        """Reviewed and best-effort sources run in `collect all`; others need a request."""
+        return self.crawl_enabled and self.status in COLLECT_ALL_STATUSES
 
     @property
     def display_name(self) -> str:

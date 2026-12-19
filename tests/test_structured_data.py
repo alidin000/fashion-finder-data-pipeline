@@ -80,6 +80,8 @@ def test_listing_ignores_priceless_category_node_and_follows_product_links() -> 
     assert [request.url for request in requests] == [
         "https://modivo.hu/p/gyapju-kabat-md1001",
         "https://modivo.hu/p/steppelt-dzseki-md1002",
+        # rel-next pagination: the category's next page is queued after its products.
+        "https://modivo.hu/c/noi/ruhazat/kabatok?page=2",
     ]
     # A product page with only a price range is rejected with a reason, not guessed.
     on_product_page = extract(

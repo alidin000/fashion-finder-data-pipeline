@@ -572,8 +572,8 @@ class ProductSpider(scrapy.Spider):
             return entries
         if mode in {"auto", "sitemap"} and source.sitemaps:
             return [PlanEntry(url, "sitemap") for url in source.sitemaps]
-        if mode == "sitemap":
-            return [PlanEntry(f"https://www.{source.host}/robots.txt", "robots-sitemaps")]
+        if mode == "sitemap" or (mode == "auto" and source.status == "auto"):
+            return [PlanEntry(f"https://{source.robots_host}/robots.txt", "robots-sitemaps")]
         return []
 
     def start_requests(self):

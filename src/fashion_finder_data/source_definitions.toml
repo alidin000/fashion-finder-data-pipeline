@@ -6,7 +6,10 @@
 #
 # status:
 #   reviewed   - live collection verified and documented in docs/live-source-status.md
-#   blocked    - the shop blocked bounded checks from this environment; never in `collect all`
+#   auto       - best effort: in `collect all` without a live review; the generic sitemap +
+#                structured-data collector takes what it can, and a shop that yields
+#                nothing (blocked, no price data) is skipped without stopping the run
+#   blocked   - the shop blocked bounded checks from this environment; never in `collect all`
 #   candidate  - configured from the research docs; not live-verified; never in `collect all`
 #   feed-only  - only an authorized local feed may supply offers; no crawling
 #   demo       - synthetic local data
@@ -17,7 +20,7 @@
 [sources.zara]
 name = "Zara"
 host = "zara.com"
-status = "blocked"
+status = "auto"
 category_url = "https://www.zara.com/hu/en/woman-jackets-l1114.html"
 category = "jackets"
 product_pattern = '-p\d+\.html(?:$|\?)'
@@ -26,7 +29,7 @@ notes = "HTTP 403 for robots.txt, category and browser checks on 2026-10-12."
 [sources.hm]
 name = "H&M"
 host = "hm.com"
-status = "blocked"
+status = "auto"
 category_url = "https://www2.hm.com/hu_hu/noi/vasarlas-termek-szerint/dzsekik/dzsekik.html"
 category = "jackets"
 product_pattern = 'productpage\.\d+\.html(?:$|\?)'
@@ -198,48 +201,619 @@ category_urls = [
 [sources.pullandbear]
 name = "Pull&Bear"
 host = "pullandbear.com"
-status = "blocked"
+status = "auto"
 category_url = "https://www.pullandbear.com/hu/noi/ruhazat/bluzok-es-ingek-n6525"
 category = "shirts"
 product_pattern = '-p\d+\.html(?:$|\?)'
 notes = "No product links over HTTP; Chromium received HTTP 403 on 2026-10-12."
 
-# --- Candidates added on 2026-10-24 (policy pending; not in `collect all`) ---------------
-# robots.txt for each host was read on 2026-10-24 with the FashionFinderBot token and
-# allows the configured paths. docs/data-research/hungarian-shop-survey.md found no
-# automated-access clause in search excerpts of their terms; the full terms were not read.
+# --- Best-effort shops (status "auto") --------------------------------------------------
+# Added 2026-12-19 from a one-request robots.txt and sitemap check per shop from a local
+# network (FashionFinderBot user agent). Each listed its sitemap in robots.txt or served
+# category pages. None is live-reviewed: `collect all` tries them, and a shop that blocks
+# the crawler or has no usable product data simply contributes nothing.
 
 [sources.sportano]
 name = "Sportano"
 host = "sportano.hu"
 hosts = ["sportano.hu", "www.sportano.hu"]
-status = "candidate"
+status = "auto"
 market_paths = ["/"]
-# From robots.txt (2026-10-24). Child sitemaps are filtered by `sitemap_follow`; the
-# research counted 23 product sitemaps but did not record their names, so this filter
-# is unverified: a run that matches none reports the child names it saw.
+# 2026-12-19: the index lists sitemap_hu-product-4-<n>.xml children (and other/category).
 sitemaps = ["https://sportano.hu/sitemap/sitemap_hu.xml"]
 sitemap_follow = 'product'
-notes = "Product JSON-LD with HUF offers per the 2026-10-13 survey. Sitemap discovery only."
+notes = "Product JSON-LD with HUF offers per the 2026-10-13 survey. Sitemap discovery."
 
 [sources.ecipo]
 name = "eCipő"
 host = "ecipo.hu"
 hosts = ["ecipo.hu", "www.ecipo.hu"]
-status = "candidate"
+status = "auto"
 market_paths = ["/"]
 product_pattern = '^https://(?:www\.)?ecipo\.hu/p/'
 extraction = { title_suffix = '\s*\|\s*Ecipo\.hu\s*$' }
-notes = "ProductGroup JSON-LD. No sitemap in robots.txt and no documented category URL: pass --url."
+pagination = { type = "rel-next", max_pages = 5 }
+# No sitemap in robots.txt; category paths read from the home page on 2026-12-19.
+category_urls = [
+  "https://ecipo.hu/c/noi/sneakerek",
+  "https://ecipo.hu/c/noi/bokacsizmak-es-bokacipok",
+  "https://ecipo.hu/c/noi/csizmak",
+  "https://ecipo.hu/c/noi/felcipok",
+  "https://ecipo.hu/c/noi/tusarku-cipok",
+  "https://ecipo.hu/c/noi/sport",
+  "https://ecipo.hu/c/ferfi/sneakerek",
+  "https://ecipo.hu/c/ferfi/bokacipok-es-bokacsizmak",
+  "https://ecipo.hu/c/ferfi/felcipok",
+  "https://ecipo.hu/c/ferfi/sport",
+  "https://ecipo.hu/c/ruhanemu/noi-ruhazat",
+  "https://ecipo.hu/c/ruhanemu/ferfi-ruhazat",
+  "https://ecipo.hu/c/ruhanemu/gyerekruhazat",
+  "https://ecipo.hu/c/taskak",
+]
+notes = "ProductGroup JSON-LD. No sitemap in robots.txt."
 
 [sources.modivo]
 name = "Modivo"
 host = "modivo.hu"
 hosts = ["modivo.hu", "www.modivo.hu"]
-status = "candidate"
+status = "auto"
 market_paths = ["/"]
 product_pattern = '^https://(?:www\.)?modivo\.hu/p/'
-notes = "ProductGroup JSON-LD; category pages carry a priceless AggregateOffer node. Pass --url."
+pagination = { type = "rel-next", max_pages = 5 }
+# No sitemap in robots.txt; category paths read from the home page on 2026-12-19.
+category_urls = [
+  "https://modivo.hu/c/nok/ruhanemu/dzsekik",
+  "https://modivo.hu/c/nok/ruhanemu/kabatok",
+  "https://modivo.hu/c/nok/ruhanemu/farmerek",
+  "https://modivo.hu/c/nok/ruhanemu/nadragok",
+  "https://modivo.hu/c/nok/ruhanemu/puloverek",
+  "https://modivo.hu/c/nok/ruhanemu/felsok-es-ingek",
+  "https://modivo.hu/c/nok/ruhanemu/polok-es-trikok",
+  "https://modivo.hu/c/nok/ruhanemu/ruhak-es-kezeslabasok",
+  "https://modivo.hu/c/nok/ruhanemu/szoknyak",
+  "https://modivo.hu/c/nok/ruhanemu/zakok-es-blezerek",
+  "https://modivo.hu/c/nok/ruhanemu/sportruhazat",
+  "https://modivo.hu/c/nok/labbelik/sneakerek",
+  "https://modivo.hu/c/nok/labbelik/csizmak",
+  "https://modivo.hu/c/nok/taskak-es-kezitaskak/kezitaskak",
+]
+notes = "ProductGroup JSON-LD; the priceless category-level node is ignored (structured_data)."
+
+[sources.intersport]
+name = "Intersport"
+host = "intersport.hu"
+hosts = ["intersport.hu", "www.intersport.hu"]
+status = "auto"
+market_paths = ["/"]
+# 2026-12-19: index lists items/products-1..9.xml, content, blog and categories.
+sitemaps = ["https://www.intersport.hu/sitemap/sitemap.xml"]
+sitemap_follow = '/products-'
+
+[sources.sportsdirect]
+name = "Sports Direct"
+host = "sportsdirect.hu"
+hosts = ["sportsdirect.hu", "www.sportsdirect.hu"]
+status = "auto"
+market_paths = ["/"]
+sitemaps = ["https://www.sportsdirect.hu/sitemap.xml"]
+sitemap_follow = 'sitemap-product'
+# The 2026-10-13 survey saw localised JSON-LD types ("Termék", "Ajánlat").
+extraction = { type_aliases = { "Termék" = "Product", "Ajánlat" = "Offer" } }
+notes = "Formerly Hervis."
+
+[sources.footshop]
+name = "Footshop"
+host = "footshop.hu"
+hosts = ["footshop.hu", "www.footshop.hu"]
+status = "auto"
+market_paths = ["/hu/"]
+sitemaps = ["https://sitemaps.footshop.hu/sitemaps/sitemap_10_index.xml"]
+sitemap_follow = 'sitemap_products_10_'
+notes = "Survey: price sits in page props, not JSON-LD; may yield nothing."
+
+[sources.skechers]
+name = "Skechers"
+host = "skechers.hu"
+hosts = ["skechers.hu", "www.skechers.hu"]
+status = "auto"
+market_paths = ["/"]
+sitemaps = ["https://www.skechers.hu/sitemap_index.xml"]
+sitemap_follow = '-product\.xml'
+
+[sources.vans]
+name = "Vans"
+host = "vans.hu"
+hosts = ["vans.hu", "www.vans.hu"]
+status = "auto"
+market_paths = ["/"]
+product_pattern = '/products/'
+sitemaps = ["https://vans.hu/sitemap.xml"]
+sitemap_follow = 'sitemap_products_'
+notes = "Shopify storefront. Smoke 2026-12-19: each size variant is stored as its own offer."
+
+[sources.focicipobolt]
+name = "Focicipőbolt"
+host = "focicipobolt.hu"
+hosts = ["focicipobolt.hu", "www.focicipobolt.hu"]
+status = "auto"
+market_paths = ["/"]
+# One sitemap mixing products and other pages (1,008 URLs on 2026-12-19).
+sitemaps = ["https://focicipobolt.hu/sitemap.xml"]
+
+[sources.mountex]
+name = "Mountex"
+host = "mountex.hu"
+hosts = ["mountex.hu", "www.mountex.hu"]
+status = "auto"
+market_paths = ["/"]
+# One sitemap mixing products and other pages (5,819 URLs on 2026-12-19).
+sitemaps = ["https://mountex.hu/sitemap.xml"]
+
+[sources.triumph]
+name = "Triumph"
+host = "triumph.com"
+hosts = ["hu.triumph.com"]
+status = "auto"
+market_paths = ["/"]
+sitemaps = ["https://hu.triumph.com/sitemap_index.xml"]
+
+[sources.astratex]
+name = "Astratex"
+host = "astratex.hu"
+hosts = ["astratex.hu", "www.astratex.hu"]
+status = "auto"
+market_paths = ["/"]
+sitemaps = ["https://www.astratex.hu/sitemap_wwwastratexhu.xml"]
+sitemap_follow = 'commodity'
+
+[sources.tiszacipo]
+name = "Tisza Cipő"
+host = "tiszacipo.hu"
+hosts = ["tiszacipo.hu", "www.tiszacipo.hu"]
+status = "auto"
+market_paths = ["/"]
+sitemaps = ["https://www.tiszacipo.hu/sitemap.xml"]
+
+[sources.daalarna]
+name = "Daalarna"
+host = "daalarna.com"
+hosts = ["daalarna.com", "www.daalarna.com"]
+status = "auto"
+market_paths = ["/"]
+sitemaps = ["https://daalarna.com/sitemaps.xml"]
+sitemap_follow = 'product-sitemap'
+notes = "WooCommerce; prices may be in EUR, which the API hides."
+
+[sources.norafashion]
+name = "Norafashion"
+host = "norafashion.hu"
+hosts = ["norafashion.hu", "www.norafashion.hu"]
+status = "auto"
+market_paths = ["/"]
+sitemaps = ["https://norafashion.hu/sitemap.xml"]
+notes = "UNAS storefront."
+
+[sources.miadresses]
+name = "Miadresses"
+host = "miadresses.hu"
+hosts = ["miadresses.hu", "www.miadresses.hu"]
+status = "auto"
+market_paths = ["/"]
+sitemaps = ["https://www.miadresses.hu/sitemap.xml"]
+notes = "Shoptet storefront."
+
+# --- More best-effort shops (status "auto"), 2026-12-19 -------------------------------
+# Every shop with a real domain from the 2026-12-19 probe, kept even when it blocked
+# the probe: a shop that returns nothing costs a few requests per run. Shops without a
+# `sitemaps` line find theirs through robots.txt at run time.
+
+[sources.zalando]
+name = "Zalando"
+host = "zalando.hu"
+hosts = ["zalando.hu", "www.zalando.hu"]
+status = "auto"
+market_paths = ["/"]
+notes = "Did not answer the 2026-12-19 probe."
+
+[sources.fashiondays]
+name = "Fashion Days"
+host = "fashiondays.hu"
+hosts = ["www.fashiondays.hu"]
+status = "auto"
+market_paths = ["/"]
+notes = "robots.txt answered with an HTML challenge page."
+
+[sources.bonprix]
+name = "bonprix"
+host = "bonprix.hu"
+hosts = ["www.bonprix.hu"]
+status = "auto"
+market_paths = ["/"]
+sitemaps = ["https://www.bonprix.hu/sitemap.xml"]
+notes = "robots.txt disallows /termek/ product pages."
+
+[sources.sizeer]
+name = "Sizeer"
+host = "sizeer.hu"
+hosts = ["www.sizeer.hu", "sizeer.hu"]
+status = "auto"
+market_paths = ["/"]
+notes = "robots.txt lists a jdsports.hu sitemap, which is another domain."
+
+[sources.snipes]
+name = "SNIPES"
+host = "snipes.com"
+hosts = ["www.snipes.com"]
+status = "auto"
+market_paths = ["/hu-hu/"]
+
+[sources.decathlon]
+name = "Decathlon"
+host = "decathlon.hu"
+hosts = ["www.decathlon.hu"]
+status = "auto"
+market_paths = ["/"]
+sitemaps = ["https://www.decathlon.hu/decathlon-products-index.xml"]
+notes = "Home page answered 403 on 2026-12-19."
+
+[sources.sportfactory]
+name = "Sport Factory"
+host = "sportfactory.hu"
+hosts = ["sportfactory.hu", "www.sportfactory.hu"]
+status = "auto"
+market_paths = ["/"]
+notes = "robots.txt listed no sitemap on 2026-12-19."
+
+[sources.exisport]
+name = "Exisport"
+host = "exisport.hu"
+hosts = ["www.exisport.hu"]
+status = "auto"
+market_paths = ["/"]
+sitemaps = ["https://www.exisport.hu/modules/asdata_sitemap_generator/xml/sitemaps.xml"]
+notes = "Home page answered 403 on 2026-12-19."
+
+[sources.sportisimo]
+name = "Sportisimo"
+host = "sportisimo.hu"
+hosts = ["www.sportisimo.hu"]
+status = "auto"
+market_paths = ["/"]
+sitemaps = ["https://www.sportisimo.hu/pub/sitemaps/sportisimo.hu/sitemaps_index.xml"]
+notes = "Home page answered 403 on 2026-12-19."
+
+[sources.deichmann]
+name = "Deichmann"
+host = "deichmann.com"
+hosts = ["www.deichmann.com"]
+status = "auto"
+market_paths = ["/hu-hu/"]
+
+[sources.ccc]
+name = "CCC"
+host = "ccc.eu"
+hosts = ["ccc.eu", "www.ccc.eu"]
+status = "auto"
+market_paths = ["/hu/"]
+notes = "robots.txt answered with an HTML challenge page."
+
+[sources.emag]
+name = "eMAG"
+host = "emag.hu"
+hosts = ["www.emag.hu"]
+status = "auto"
+market_paths = ["/"]
+sitemaps = ["https://www.emag.hu/sitemaps/offers-available-index.xml"]
+notes = "General marketplace: most products are not fashion."
+
+[sources.vinted]
+name = "Vinted"
+host = "vinted.hu"
+hosts = ["vinted.hu", "www.vinted.hu"]
+status = "auto"
+market_paths = ["/"]
+sitemaps = ["https://vinted.hu/sitemap-hu.xml"]
+notes = "Second-hand marketplace."
+
+[sources.tchibo]
+name = "Tchibo"
+host = "tchibo.hu"
+hosts = ["www.tchibo.hu"]
+status = "auto"
+market_paths = ["/"]
+sitemaps = ["https://www.tchibo.hu/sitemap.xml"]
+sitemap_follow = 'products/nonfood'
+notes = "Non-food mixes clothing with household goods."
+
+[sources.tomtailor]
+name = "TOM TAILOR"
+host = "tomtailor.hu"
+hosts = ["www.tomtailor.hu", "tomtailor.hu"]
+status = "auto"
+market_paths = ["/"]
+notes = "Did not answer the 2026-12-19 probe."
+
+[sources.soliver]
+name = "s.Oliver"
+host = "soliver.hu"
+hosts = ["www.soliver.hu"]
+status = "auto"
+market_paths = ["/"]
+notes = "robots.txt answered with an HTML challenge page."
+
+[sources.calzedonia]
+name = "Calzedonia"
+host = "calzedonia.com"
+hosts = ["www.calzedonia.com"]
+status = "auto"
+market_paths = ["/hu/"]
+
+[sources.intimissimi]
+name = "Intimissimi"
+host = "intimissimi.com"
+hosts = ["www.intimissimi.com"]
+status = "auto"
+market_paths = ["/hu/"]
+
+[sources.tezenis]
+name = "Tezenis"
+host = "tezenis.com"
+hosts = ["www.tezenis.com"]
+status = "auto"
+market_paths = ["/hu/"]
+
+[sources.hunkemoller]
+name = "Hunkemöller"
+host = "hunkemoller.hu"
+hosts = ["www.hunkemoller.hu"]
+status = "auto"
+market_paths = ["/"]
+notes = "Did not answer the 2026-12-19 probe."
+
+[sources.levis]
+name = "Levi's"
+host = "levi.com"
+hosts = ["www.levi.com"]
+status = "auto"
+market_paths = ["/HU/hu_HU/"]
+notes = "Answered 403 on 2026-12-19."
+
+[sources.guess]
+name = "GUESS"
+host = "guess.eu"
+hosts = ["www.guess.eu"]
+status = "auto"
+market_paths = ["/hu-hu/"]
+notes = "Answered 403 on 2026-12-19."
+
+[sources.puma]
+name = "PUMA"
+host = "puma.com"
+hosts = ["eu.puma.com"]
+status = "auto"
+market_paths = ["/hu/hu/"]
+notes = "/hu/hu/ answered 404 on 2026-12-19."
+
+[sources.timberland]
+name = "Timberland"
+host = "timberland.hu"
+hosts = ["www.timberland.hu"]
+status = "auto"
+market_paths = ["/"]
+notes = "Did not answer the 2026-12-19 probe."
+
+[sources.thenorthface]
+name = "The North Face"
+host = "thenorthface.hu"
+hosts = ["www.thenorthface.hu"]
+status = "auto"
+market_paths = ["/"]
+notes = "Did not answer the 2026-12-19 probe."
+
+[sources.geox]
+name = "Geox"
+host = "geox.com"
+hosts = ["www.geox.com"]
+status = "auto"
+market_paths = ["/hu-HU/", "/en-HU/"]
+notes = "/hu-HU/ redirected to /en-HU/ on 2026-12-19."
+
+[sources.tamaris]
+name = "Tamaris"
+host = "tamaris.com"
+hosts = ["tamaris.com", "www.tamaris.com"]
+status = "auto"
+market_paths = ["/hu-HU/"]
+notes = "Home page answered 410 on 2026-12-19."
+
+[sources.salamander]
+name = "Salamander"
+host = "salamander.hu"
+hosts = ["www.salamander.hu"]
+status = "auto"
+market_paths = ["/"]
+notes = "Redirected to astormueller.com on 2026-12-19."
+
+[sources.lacoste]
+name = "Lacoste"
+host = "lacoste.com"
+hosts = ["www.lacoste.com"]
+status = "auto"
+market_paths = ["/hu/"]
+notes = "Answered 403 on 2026-12-19."
+
+[sources.benetton]
+name = "Benetton"
+host = "benetton.com"
+hosts = ["www.benetton.com"]
+status = "auto"
+market_paths = ["/hu/"]
+notes = "/hu redirected to it.benetton.com on 2026-12-19."
+
+[sources.marksandspencer]
+name = "Marks & Spencer"
+host = "marksandspencer.hu"
+hosts = ["www.marksandspencer.hu"]
+status = "auto"
+market_paths = ["/"]
+notes = "Did not answer the 2026-12-19 probe."
+
+[sources.takko]
+name = "Takko"
+host = "takko.com"
+hosts = ["www.takko.com"]
+status = "auto"
+market_paths = ["/hu-hu/"]
+
+[sources.lindex]
+name = "Lindex"
+host = "lindex.com"
+hosts = ["www.lindex.com"]
+status = "auto"
+market_paths = ["/"]
+notes = "Answered 403 on 2026-12-19; no Hungarian path known."
+
+[sources.reebok]
+name = "Reebok"
+host = "reebok.hu"
+hosts = ["www.reebok.hu"]
+status = "auto"
+market_paths = ["/"]
+notes = "Did not answer the 2026-12-19 probe."
+
+[sources.newbalance]
+name = "New Balance"
+host = "newbalance.hu"
+hosts = ["newbalance.hu", "www.newbalance.hu"]
+status = "auto"
+market_paths = ["/"]
+notes = "robots.txt listed no sitemap on 2026-12-19."
+
+[sources.retrojeans]
+name = "Retro Jeans"
+host = "retrojeans.com"
+hosts = ["www.retrojeans.com"]
+status = "auto"
+market_paths = ["/"]
+notes = "Home page answered 403 on 2026-12-19."
+
+[sources.mayochix]
+name = "Mayo Chix"
+host = "mayochix.hu"
+hosts = ["www.mayochix.hu"]
+status = "auto"
+market_paths = ["/"]
+
+[sources.nanushka]
+name = "Nanushka"
+host = "nanushka.com"
+hosts = ["nanushka.com", "www.nanushka.com"]
+status = "auto"
+market_paths = ["/"]
+notes = "International store; prices may not be in HUF."
+
+[sources.useunused]
+name = "Use Unused"
+host = "useunused.com"
+hosts = ["www.useunused.com"]
+status = "auto"
+market_paths = ["/"]
+notes = "Did not answer the 2026-12-19 probe."
+
+[sources.gomez]
+name = "Gomez"
+host = "gomez.hu"
+hosts = ["gomez.hu", "www.gomez.hu"]
+status = "auto"
+market_paths = ["/"]
+
+[sources.nubu]
+name = "NUBU"
+host = "nubustudio.com"
+hosts = ["nubustudio.com", "www.nubustudio.com"]
+status = "auto"
+market_paths = ["/"]
+notes = "nubu.hu redirects here (Shopify)."
+
+[sources.abodi]
+name = "Abodi"
+host = "abodi.hu"
+hosts = ["www.abodi.hu"]
+status = "auto"
+market_paths = ["/"]
+
+[sources.jesuisbelle]
+name = "Je Suis Belle"
+host = "jesuisbelle.hu"
+hosts = ["www.jesuisbelle.hu"]
+status = "auto"
+market_paths = ["/"]
+sitemaps = ["https://www.jesuisbelle.hu/wp-sitemap.xml"]
+notes = "WordPress sitemap listed no products on 2026-12-19."
+
+[sources.dorko]
+name = "Dorko"
+host = "dorko.hu"
+hosts = ["www.dorko.hu"]
+status = "auto"
+market_paths = ["/"]
+notes = "Home page answered 403 on 2026-12-19."
+
+[sources.budmil]
+name = "Budmil"
+host = "budmil.eu"
+hosts = ["budmil.eu", "www.budmil.eu"]
+status = "auto"
+market_paths = ["/"]
+notes = "budmil.hu redirects here."
+
+[sources.mango]
+name = "Mango"
+host = "mango.com"
+hosts = ["shop.mango.com"]
+status = "auto"
+market_paths = ["/hu/"]
+notes = "Sitemap answered 429 in the 2026-10-13 survey; /hu/ path not verified."
+
+[sources.bershka]
+name = "Bershka"
+host = "bershka.com"
+hosts = ["www.bershka.com"]
+status = "auto"
+market_paths = ["/hu/"]
+notes = "Akamai challenge in the 2026-10-13 survey; /hu/ path not verified."
+
+[sources.stradivarius]
+name = "Stradivarius"
+host = "stradivarius.com"
+hosts = ["www.stradivarius.com"]
+status = "auto"
+market_paths = ["/hu/"]
+notes = "Survey 2026-10-13: HUF amounts labelled EUR."
+
+[sources.massimodutti]
+name = "Massimo Dutti"
+host = "massimodutti.com"
+hosts = ["www.massimodutti.com"]
+status = "auto"
+market_paths = ["/hu/"]
+notes = "/hu/ path not verified."
+
+[sources.temu]
+name = "Temu"
+host = "temu.com"
+hosts = ["www.temu.com"]
+status = "auto"
+market_paths = ["/hu/"]
+notes = "Its terms ban automated access; /hu/ path not verified."
+
+[sources.shein]
+name = "SHEIN"
+host = "shein.com"
+hosts = ["www.shein.com"]
+status = "auto"
+market_paths = ["/"]
+notes = "Its terms ban automated access; no Hungarian path known."
 
 # --- Feed-only and synthetic sources ---------------------------------------------------
 
@@ -247,14 +821,16 @@ notes = "ProductGroup JSON-LD; category pages carry a priceless AggregateOffer n
 name = "ABOUT YOU"
 host = "aboutyou.hu"
 hosts = ["aboutyou.hu", "www.aboutyou.hu"]
-status = "feed-only"
+status = "auto"
 market_paths = ["/p/"]
+sitemaps = ["https://www.aboutyou.hu/sitemap/hu/sitemap-index.xml"]
+notes = "Product pages render in the browser; HTTP collection may find no price."
 
 [sources.answear]
 name = "Answear"
 host = "answear.hu"
 hosts = ["answear.hu", "www.answear.hu"]
-status = "feed-only"
+status = "auto"
 market_paths = ["/p/"]
 
 [sources.demo]

@@ -12,7 +12,7 @@ from fashion_finder_data.api.views import api_context
 from fashion_finder_data.cli import main
 from fashion_finder_data.feed import validate_feed
 from fashion_finder_data.refresh import refresh_once
-from fashion_finder_data.sources import CRAWL_SOURCES, SOURCES, allowed_url
+from fashion_finder_data.sources import SOURCES, allowed_url
 from fashion_finder_data.storage import open_database
 
 
@@ -33,7 +33,7 @@ def test_candidate_feed_requires_policy_before_public_search(tmp_path, source, u
         f"{url},Blue jacket,12990,HUF,jackets,{observed}\n",
         encoding="utf-8",
     )
-    assert source not in CRAWL_SOURCES
+    # Also crawled best effort now (status "auto"); a feed import still works for them.
     assert SOURCES[source].category_url is None
     assert validate_feed(feed, source)["status"] == "valid"
 
