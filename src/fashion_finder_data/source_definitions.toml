@@ -309,7 +309,8 @@ status = "auto"
 market_paths = ["/hu/"]
 sitemaps = ["https://sitemaps.footshop.hu/sitemaps/sitemap_10_index.xml"]
 sitemap_follow = 'sitemap_products_10_'
-notes = "Survey: price sits in page props, not JSON-LD; may yield nothing."
+rendering = "browser"
+notes = "Survey: price sits in page props, not JSON-LD; rendered in a browser to try the live page."
 
 [sources.skechers]
 name = "Skechers"
@@ -327,9 +328,12 @@ hosts = ["vans.hu", "www.vans.hu"]
 status = "auto"
 market_paths = ["/"]
 product_pattern = '/products/'
+listing = "shopify"
+category_url = "https://vans.hu/products.json?limit=250"
+extraction = { currency = "HUF" }
 sitemaps = ["https://vans.hu/sitemap.xml"]
 sitemap_follow = 'sitemap_products_'
-notes = "Shopify storefront. Smoke 2026-12-19: each size variant is stored as its own offer."
+notes = "Shopify: read from /products.json, one offer per shoe (the sitemap path stored one per size). Currency from cart.js, 2026-12-19."
 
 [sources.focicipobolt]
 name = "Focicipőbolt"
@@ -380,9 +384,11 @@ host = "daalarna.com"
 hosts = ["daalarna.com", "www.daalarna.com"]
 status = "auto"
 market_paths = ["/"]
+listing = "woocommerce"
+category_url = "https://daalarna.com/wp-json/wc/store/v1/products?per_page=100"
 sitemaps = ["https://daalarna.com/sitemaps.xml"]
 sitemap_follow = 'product-sitemap'
-notes = "WooCommerce; prices may be in EUR, which the API hides."
+notes = "WooCommerce Store API. Prices are in EUR (2026-12-19), so the HUF-only public site hides them."
 
 [sources.norafashion]
 name = "Norafashion"
@@ -733,7 +739,10 @@ host = "nubustudio.com"
 hosts = ["nubustudio.com", "www.nubustudio.com"]
 status = "auto"
 market_paths = ["/"]
-notes = "nubu.hu redirects here (Shopify)."
+listing = "shopify"
+category_url = "https://nubustudio.com/products.json?limit=250"
+extraction = { currency = "HUF" }
+notes = "nubu.hu redirects here. Shopify /products.json; currency HUF from cart.js, 2026-12-19."
 
 [sources.abodi]
 name = "Abodi"
@@ -824,7 +833,8 @@ hosts = ["aboutyou.hu", "www.aboutyou.hu"]
 status = "auto"
 market_paths = ["/p/"]
 sitemaps = ["https://www.aboutyou.hu/sitemap/hu/sitemap-index.xml"]
-notes = "Product pages render in the browser; HTTP collection may find no price."
+rendering = "browser"
+notes = "Product pages render in the browser, so this shop is collected with Chromium."
 
 [sources.answear]
 name = "Answear"

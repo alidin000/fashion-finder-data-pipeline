@@ -33,9 +33,18 @@ STATUSES = ("reviewed", "auto", "blocked", "candidate", "feed-only", "demo", "pr
 COLLECT_ALL_STATUSES = frozenset({"reviewed", "auto"})
 # Never a retailer: the synthetic demo and the public-dataset practice catalogue.
 NON_RETAIL_STATUSES = frozenset({"demo", "practice"})
-LISTINGS = ("lpp", "hm-cards")
+LISTINGS = ("lpp", "hm-cards", "shopify", "woocommerce")
+# Listings read from a shop platform's public JSON product API, not from HTML.
+JSON_LISTINGS = frozenset({"shopify", "woocommerce"})
 PAGINATION_TYPES = ("lpp", "query", "rel-next")
-EXTRACTION_KEYS = {"type_aliases", "title_suffix", "listing_structured_data", "state", "brand"}
+EXTRACTION_KEYS = {
+    "type_aliases",
+    "title_suffix",
+    "listing_structured_data",
+    "state",
+    "brand",
+    "currency",
+}
 REFRESH_KEYS = {"strategy", "interval_hours"}
 REFRESH_STRATEGIES = ("product", "listing")
 RENDERINGS = ("http", "browser")
@@ -119,6 +128,7 @@ class Source:
     market_paths: tuple[str, ...] = ("/hu/", "/hu_hu/")
     # "lpp": category pages embed their product list (LPP group storefronts).
     # "hm-cards": complete offers on H&M category cards.
+    # "shopify": /products.json pages; "woocommerce": the Store API product list.
     listing: str | None = None
     name: str = ""
     status: str = "reviewed"
@@ -229,6 +239,9 @@ def _source(key: str, raw: dict[str, Any]) -> Source:
     listing = values.get("listing")
     if listing is not None and listing not in LISTINGS:
         raise ValueError(f"{key}: listing must be one of {LISTINGS}")
+    if listing == "shopify" and not (values.get("extraction") or {}).get("currency"):
+        # products.json carries no currency; guessing one would mislabel every price.
+        raise ValueError(f"{key}: a shopify listing needs extraction.currency")
     for pattern_key in ("product_pattern", "sitemap_follow"):
         if values.get(pattern_key) is not None:
             re.compile(values[pattern_key])

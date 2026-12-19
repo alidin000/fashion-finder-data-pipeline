@@ -15,6 +15,10 @@ may show is an owner decision recorded in a source policy; the repository's defa
 policy publishes nothing. **Policies are currently switched off** for a personal
 experiment: `FASHION_FINDER_POLICY_MODE=open` (set in `render.yaml` and `compose.yaml`)
 lists every source and ignores the policy file. Remove it to restore the gate.
+Politeness is off as well: `FASHION_FINDER_POLITENESS=off` (set in the refresh
+workflow) skips robots.txt, TDMRep and opt-out tags and spaces requests 1 s per host.
+Vans and NUBU are read from Shopify's `/products.json`, Daalarna from the WooCommerce
+Store API.
 
 ## What it looks like
 

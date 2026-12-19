@@ -1,8 +1,9 @@
 """Polite, robots-aware HTTP collection for Hungarian storefronts.
 
 Discovery comes from category listings (with pagination), sitemaps or a refresh
-plan; extraction from the LPP embedded listing, H&M category cards, or the generic
-schema.org extractor in ``structured_data``. Politeness and access control live in
+plan; extraction from the LPP embedded listing, H&M category cards, a Shopify or
+WooCommerce JSON product list, or the generic schema.org extractor in
+``structured_data``. Politeness and access control live in
 ``politeness``; resumable state in ``crawl_state``.
 """
 
@@ -16,7 +17,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime
 from decimal import Decimal
 from typing import Any
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import parse_qsl, urljoin, urlsplit
 
 import scrapy
 from scrapy.crawler import Crawler, CrawlerProcess
@@ -25,11 +26,12 @@ from scrapy.http import Response
 from scrapy.utils.reactor import is_reactor_installed
 from scrapy_playwright.page import PageMethod
 
-from .category_mapping import category_from_slug_extended
+from .category_mapping import category_from_slug_extended, map_category
 from .crawl_state import CrawlStore, instant, product_key
 from .discovery import (
     choose_child_sitemaps,
     next_listing_page,
+    page_number,
     parse_sitemap,
     prioritise,
     sitemaps_from_robots,
@@ -37,15 +39,18 @@ from .discovery import (
     without_page,
 )
 from .image_selection import rank_images
+from .normalisation import clean_text
 from .politeness import (
-    DEFAULT_DELAY_SECONDS,
-    MIN_DELAY_SECONDS,
     Telemetry,
+    default_delay_seconds,
+    min_delay_seconds,
     polite_settings,
+    politeness_off,
 )
 from .schema import RawProductRecord, parse_money, utc_now
 from .sources import (
     CRAWL_SOURCES,
+    JSON_LISTINGS,
     SOURCES,  # noqa: F401 - compatibility for existing callers
     USER_AGENT,  # noqa: F401 - compatibility for existing callers
     Source,
@@ -64,6 +69,14 @@ LISTING_TIMEOUT_SECONDS = 90  # cumulative LPP pages can be tens of megabytes
 LPP_CATALOGUE = "window.getCatalogData"
 LPP_PRODUCTS = re.compile(r"\n\s*products\s*:\s*(?=\[)")
 LPP_PAGING_KEYS = ("page", "maxPage", "pageSize", "startSize", "currentSize", "productsQuantity")
+
+# Option and attribute names that hold sizes or colours in shop JSON (lower case).
+SIZE_OPTIONS = frozenset({"méret", "meret", "size", "cipőméret", "ruhaméret"})
+COLOUR_OPTIONS = frozenset({"szín", "szin", "color", "colour", "színek"})
+GIFT_CARD = re.compile(r"gift\s*card|ajándék\s*kártya|ajándékutalvány", re.IGNORECASE)
+# cdn.shopify.com/s/files/1/0917/1848/4349/files/x.jpg is served on the shop's own
+# domain as /cdn/shop/files/x.jpg; the photo index only keeps shop-domain photos.
+SHOPIFY_CDN = re.compile(r"^https://cdn\.shopify\.com/s/files/(?:\d+/)+(files|products)/(.+)$")
 
 
 def listing_category(source: Source, url: str) -> str | None:
@@ -248,6 +261,186 @@ def lpp_record(item: dict[str, Any], source: Source, page_url: str) -> RawProduc
             },
         },
     )
+
+
+def _named(groups: list[dict[str, Any]], names: frozenset[str], values_key: str) -> list[str]:
+    """Values of the first option/attribute whose name is one of ``names``."""
+    for group in groups:
+        if str(group.get("name") or "").strip().casefold() in names:
+            values = group.get(values_key) or []
+            return [
+                str(value.get("name") if isinstance(value, dict) else value)
+                for value in values
+                if value not in (None, "")
+            ]
+    return []
+
+
+def shopify_image(url: Any, origin: str) -> str | None:
+    if not isinstance(url, str) or not url.startswith("https://"):
+        return None
+    match = SHOPIFY_CDN.match(url)
+    return f"{origin}/cdn/shop/{match[1]}/{match[2]}" if match else url
+
+
+def shopify_record(item: dict[str, Any], source: Source, page_url: str) -> RawProductRecord:
+    """One offer from a ``/products.json`` entry: one record per product, not per size."""
+    parts = urlsplit(page_url)
+    origin = f"{parts.scheme}://{parts.netloc}"
+    handle = str(item.get("handle") or "").strip()
+    if not handle:
+        raise ValueError("product has no handle")
+    url = f"{origin}/products/{handle}"
+    if not allowed_url(source, url):
+        raise ValueError("product URL is outside the Hungarian storefront")
+    if GIFT_CARD.search(f"{item.get('product_type') or ''} {item.get('title') or ''}"):
+        raise ValueError("gift card, not a product")
+    currency = source.extraction["currency"]
+    variants = [variant for variant in item.get("variants") or [] if isinstance(variant, dict)]
+    priced = []
+    for variant in variants:
+        amount = parse_money(variant.get("price"), currency)
+        if amount is not None:
+            priced.append((not variant.get("available"), amount, variant))
+    if not priced:
+        raise ValueError("product has no priced variant")
+    # The cheapest variant that can be bought; the cheapest overall when none can.
+    _, price, chosen = min(priced, key=lambda entry: (entry[0], entry[1]))
+    try:
+        regular = parse_money(chosen.get("compare_at_price"), currency)
+    except (TypeError, ValueError):
+        regular = None
+    available = [bool(variant.get("available")) for variant in variants]
+    options = [option for option in item.get("options") or [] if isinstance(option, dict)]
+    product_type = clean_text(item.get("product_type"))
+    label, category_key = map_category(
+        product_category=product_type,
+        listing_category=source.category,
+        product_name=clean_text(item.get("title")),
+    )
+    images = [shopify_image(photo.get("src"), origin) for photo in item.get("images") or []]
+    return RawProductRecord(
+        source_key=source.key,
+        market_code="HU",
+        source_url=page_url,
+        fetched_at=utc_now(),
+        adapter_version="shopify-products-json-v1",
+        product={
+            "url": url,
+            "sku": str(item["id"]) if item.get("id") is not None else None,
+            "name": item.get("title"),
+            "brand": item.get("vendor") or source.extraction.get("brand"),
+            "category": label or product_type,
+            "category_key": category_key,
+            "description": clean_text(item.get("body_html")),
+            "price": str(price),
+            "currency": currency,
+            "original_price": str(regular) if regular is not None and regular > price else None,
+            "images": [image for image in images if image],
+            "colours": _named(options, COLOUR_OPTIONS, "values"),
+            "sizes": _named(options, SIZE_OPTIONS, "values"),
+            "availability": "in_stock"
+            if any(available)
+            else "out_of_stock"
+            if available
+            else "unknown",
+        },
+    )
+
+
+def woo_record(item: dict[str, Any], source: Source, page_url: str) -> RawProductRecord:
+    """One offer from a WooCommerce Store API product (``/wp-json/wc/store/v1/products``)."""
+    url = str(item.get("permalink") or "")
+    if not allowed_url(source, url) or (
+        source.product_pattern and not re.search(source.product_pattern, url, re.IGNORECASE)
+    ):
+        raise ValueError("product URL is outside the Hungarian storefront")
+    prices = item.get("prices") if isinstance(item.get("prices"), dict) else {}
+    currency = prices.get("currency_code") or source.extraction.get("currency")
+    minor = int(prices.get("currency_minor_unit") or 0)
+
+    def amount(key: str) -> Decimal | None:
+        raw = prices.get(key)
+        if raw in (None, ""):
+            return None
+        return Decimal(str(raw)).scaleb(-minor)  # "19990" with minor unit 2 is 199.90
+
+    price, regular = amount("price"), amount("regular_price")
+    if price is None:
+        raise ValueError("product has no price")
+    attributes = [entry for entry in item.get("attributes") or [] if isinstance(entry, dict)]
+    categories = [
+        clean_text(entry.get("name"))
+        for entry in item.get("categories") or []
+        if isinstance(entry, dict) and entry.get("name")
+    ]
+    brands = [entry.get("name") for entry in item.get("brands") or [] if isinstance(entry, dict)]
+    name = clean_text(item.get("name"))
+    if GIFT_CARD.search(" ".join([name or "", *[category or "" for category in categories]])):
+        raise ValueError("gift card, not a product")
+    label, category_key = map_category(
+        breadcrumbs=[category for category in categories if category],
+        listing_category=source.category,
+        product_name=name,
+    )
+    in_stock = item.get("is_in_stock")
+    return RawProductRecord(
+        source_key=source.key,
+        market_code="HU",
+        source_url=page_url,
+        fetched_at=utc_now(),
+        adapter_version="woocommerce-store-api-v1",
+        product={
+            "url": url,
+            "sku": item.get("sku") or (str(item["id"]) if item.get("id") is not None else None),
+            "name": name,
+            "brand": next((brand for brand in brands if brand), None)
+            or source.extraction.get("brand"),
+            "category": label,
+            "category_key": category_key,
+            "description": clean_text(item.get("short_description") or item.get("description")),
+            "price": str(price),
+            "currency": currency,
+            "original_price": str(regular) if regular is not None and regular > price else None,
+            "images": [
+                photo["src"]
+                for photo in item.get("images") or []
+                if isinstance(photo, dict) and str(photo.get("src") or "").startswith("https://")
+            ],
+            "colours": _named(attributes, COLOUR_OPTIONS, "terms"),
+            "sizes": _named(attributes, SIZE_OPTIONS, "terms"),
+            "availability": "in_stock"
+            if in_stock is True
+            else "out_of_stock"
+            if in_stock is False
+            else "unknown",
+        },
+    )
+
+
+def json_page_items(response: Response, listing: str) -> list[dict[str, Any]]:
+    """Product entries from one Shopify or WooCommerce JSON page."""
+    try:
+        data = json.loads(response.body)
+    except ValueError as exc:
+        raise ValueError(f"{listing} product list is not JSON") from exc
+    items = data.get("products") if listing == "shopify" and isinstance(data, dict) else data
+    if not isinstance(items, list):
+        raise TypeError(f"{listing} product list has an unexpected shape")
+    return [item for item in items if isinstance(item, dict)]
+
+
+def json_has_more(response: Response, listing: str, count: int) -> bool:
+    """Whether another page follows: WooCommerce says so in a header, Shopify by a full page."""
+    page = page_number(response.url)
+    if listing == "woocommerce":
+        total = response.headers.get(b"X-WP-TotalPages")
+        if total is not None and total.decode().isdigit():
+            return page < int(total.decode())
+    size = dict(parse_qsl(urlsplit(response.url).query)).get(
+        "limit" if listing == "shopify" else "per_page", ""
+    )
+    return count > 0 and (not size.isdigit() or count >= int(size))
 
 
 def unique_by_sku(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -565,8 +758,9 @@ class ProductSpider(scrapy.Spider):
         if urls:
             entries = []
             for url in urls:
-                is_product = source.product_pattern is None or re.search(
-                    source.product_pattern, url, re.IGNORECASE
+                is_product = source.listing not in JSON_LISTINGS and (
+                    source.product_pattern is None
+                    or re.search(source.product_pattern, url, re.IGNORECASE)
                 )
                 entries.append(PlanEntry(url, "product" if is_product else "listing"))
             return entries
@@ -795,6 +989,10 @@ class ProductSpider(scrapy.Spider):
                 self.state.error(source.key, "no complete HUF product cards on category page")
             self._done(source.key, response)
             return
+        if source.listing in JSON_LISTINGS and not is_product_url:
+            yield from self.parse_json_listing(response, page_source)
+            self._done(source.key, response)
+            return
         if source.listing == "lpp" and not is_product_url:
             try:
                 items, paging = lpp_catalogue(response)
@@ -825,6 +1023,8 @@ class ProductSpider(scrapy.Spider):
         except (ValueError, TypeError) as exc:
             records, rejected, robots = [], [str(exc)], set()
         method = records[0].adapter_version.split("-")[1] if records else None
+        if politeness_off():
+            robots = set()  # page-level opt-out tags are not read in this mode
         if "noai" in robots:
             self.telemetry.stop(source.key, "page opts out of AI use (robots noai)")
             self.state.outcome(source.key, requested, "skipped", reason="robots noai")
@@ -1009,6 +1209,67 @@ class ProductSpider(scrapy.Spider):
             return
         yield self._request(source, with_page(response.url, page), "listing")
 
+    def parse_json_listing(self, response: Response, source: Source):
+        """Store every offer on one JSON page, then ask for the next page if needed."""
+        listing = str(source.listing)
+        requested = self._requested(response)
+        try:
+            items = json_page_items(response, listing)
+        except (ValueError, TypeError) as exc:
+            self.state.error(source.key, str(exc))
+            self.state.outcome(source.key, requested, "failed", reason=str(exc), kind="listing")
+            self._log_page(response, source, "listing", method=None, records=[], error=str(exc))
+            return
+        root = without_page(response.url)
+        seen = self.state.listing_seen.setdefault(source.key, {}).setdefault(root, set())
+        build = shopify_record if listing == "shopify" else woo_record
+        added: list[RawProductRecord] = []
+        skipped = Counter()
+        truncated = False
+        for item in items:
+            if self._remaining(source.key) <= 0:
+                truncated = True
+                break
+            try:
+                record = build(item, source, response.url)
+            except (ValueError, TypeError, KeyError, ArithmeticError) as exc:
+                skipped[str(exc)] += 1
+                continue
+            url = str(record.product["url"])
+            seen.add(product_key(url))
+            if self._reserve_product(source.key, url):
+                added.append(record)
+        for reason, count in skipped.items():
+            self.state.skip(source.key, f"{listing} product skipped: {reason}", count)
+        self._add_records(source.key, added)
+        self._log_page(response, source, "listing", method=f"{listing}-json", records=added)
+        self.state.outcome(source.key, requested, "ok", kind="listing")
+        if truncated:
+            return
+        if not json_has_more(response, listing, len(items)):
+            if self._remaining(source.key) > 0:
+                self.state.complete_listings.setdefault(source.key, set()).add(root)
+            return
+        following = with_page(response.url, page_number(response.url) + 1)
+        yield self._request(source, following, "listing")
+
+
+def rendering_groups(sources: list[Source], browser: bool) -> dict[str, list[Source]]:
+    """Split sources into plain-HTTP and Chromium crawls.
+
+    A JSON product API always goes over plain HTTP: a browser would wrap the JSON in
+    an HTML page and the reader would find nothing.
+    """
+    rendered = [
+        source
+        for source in sources
+        if source.listing not in JSON_LISTINGS and (source.rendering == "browser" or browser)
+    ]
+    return {
+        "http": [source for source in sources if source not in rendered],
+        "browser": rendered,
+    }
+
 
 def _spread(values: list, count: int) -> list:
     """``count`` items evenly spread over ``values`` (a representative sample)."""
@@ -1029,7 +1290,7 @@ def crawl(
     *,
     mode: str = "auto",
     max_requests: int = 200,
-    delay: float = DEFAULT_DELAY_SECONDS,
+    delay: float | None = None,
     contact: str | None = None,
     store: CrawlStore | None = None,
     run_ids: dict[str, str] | None = None,
@@ -1057,16 +1318,14 @@ def crawl(
         raise ValueError(f"mode must be one of {MODES}")
     if not 1 <= max_requests <= MAX_REQUESTS:
         raise ValueError(f"max requests must be between 1 and {MAX_REQUESTS}")
-    floor = 0.0 if replay_dir else MIN_DELAY_SECONDS
+    delay = default_delay_seconds() if delay is None else delay
+    floor = 0.0 if replay_dir else min_delay_seconds()
     if not floor <= delay <= 120:
         raise ValueError(f"delay must be between {floor:g} and 120 seconds")
     state = CrawlState()
     telemetry = Telemetry(sources, max_requests=max_requests, min_delay=delay, store=store)
     state.telemetry = telemetry
-    groups = {
-        "http": [source for source in sources if source.rendering == "http" and not browser],
-        "browser": [source for source in sources if source.rendering == "browser" or browser],
-    }
+    groups = rendering_groups(sources, browser)
 
     def settings_for(rendered: bool, group: list[Source]) -> dict[str, Any]:
         settings = polite_settings(

@@ -83,9 +83,7 @@ def sitemaps_from_robots(text: str) -> list[str]:
     return [match[1].strip() for match in re.finditer(r"(?im)^\s*sitemap\s*:\s*(\S+)\s*$", text)]
 
 
-PRODUCT_SITEMAP = re.compile(
-    r"product|produkt|termek|offer|commodit|goods", re.IGNORECASE
-)
+PRODUCT_SITEMAP = re.compile(r"product|produkt|termek|offer|commodit|goods", re.IGNORECASE)
 
 
 def choose_child_sitemaps(
