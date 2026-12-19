@@ -7,6 +7,7 @@ import binascii
 import hashlib
 import json
 import os
+import re
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any
@@ -16,7 +17,7 @@ from django.db.models import Count, Q
 
 from .deals import TrackedDrop, deal_for, tracked_drops
 from .schema import is_hungarian_source_url
-from .sizes import offer_size_labels, size_fit, size_order
+from .sizes import matches_size, offer_size_labels, size_fit, size_labels, size_order
 from .smart_query import (
     GENDER_CHOICES,
     basic_colours,
@@ -28,6 +29,8 @@ from .smart_query import (
 from .source_policy import SourcePolicy
 from .storage import Database, offer_rows
 from .text_match import (
+    fits_type,
+    item_types,
     matches_terms,
     query_terms,
     relevance,
@@ -89,6 +92,91 @@ def _visible(
     return policy
 
 
+_SLUG_ID = re.compile(r"[-_]\d+$")
+
+
+def _shown_title(title: str) -> str:
+    """The title, or a name read from the page address when the shop's name was lost.
+
+    Retro Jeans marks the product link itself as the name, and until 2026-12-19 the
+    reader stored that link ("/shop/amora-blouse-pink-21263?category=73").
+    """
+    if not title.startswith("/"):
+        return title
+    slug = urlsplit(title).path.rstrip("/").rsplit("/", 1)[-1]
+    words = _SLUG_ID.sub("", slug).replace("-", " ").replace("_", " ").strip()
+    return words[:1].upper() + words[1:] if words else title
+
+
+def _without_size(title: str, sizes: list[str], *, loose: bool = False) -> str:
+    """The title without the size a one-size page adds to it.
+
+    "Női leggings … – kék - L" → "Női leggings … – kék"; "Pulóver (fehér, XS)" →
+    "Pulóver (fehér)". Only after " - " or a comma, so "Air Max 90" keeps its 90, unless
+    ``loose``: pages already known to be sizes of one product ("… 5-Pack S").
+    """
+    before = r"(?:\s*[-–,]\s*|\s+)" if loose else r"(?:\s+[-–]\s+|,\s*)"
+    spellings = {spelling for raw in sizes for spelling in (raw.strip(), *size_labels(raw))}
+    for size in sorted(filter(None, spellings), key=len, reverse=True):
+        cut = re.sub(rf"{before}{re.escape(size)}(\)?)\s*$", r"\1", title, flags=re.IGNORECASE)
+        if cut != title and cut.strip(" -–,"):
+            return cut.rstrip(" -–,")
+    return title
+
+
+def fold_size_pages(
+    visible: list[tuple[dict[str, Any], SourcePolicy]], size: str | None = None
+) -> list[tuple[dict[str, Any], SourcePolicy]]:
+    """One result per product where a shop gives each size, or each listing, its own page.
+
+    On 2026-12-19 New Balance listed ``…_kek?size=L`` and ``…_kek?size=XL`` as two
+    products (1,440 pages for about 190 products), About You did the same with ``?vid=``,
+    and Retro Jeans showed one product under several ``?category=`` pages. Offers of one
+    shop on the same page path with the same first photo are one product. It keeps every
+    size and colour; its cheapest page stands for it, or the cheapest page in the chosen
+    size, so the link opens that size.
+    """
+    groups: dict[tuple, list[tuple[dict[str, Any], SourcePolicy]]] = {}
+    for row, policy in visible:
+        images = json.loads(row["image_urls"])
+        parts = urlsplit(row["source_url"])
+        key = (row["source_key"], parts.netloc, parts.path, images[0]) if images else (row["id"],)
+        groups.setdefault(key, []).append((row, policy))
+    folded = []
+    for members in groups.values():
+        if len(members) == 1:
+            row, policy = members[0]
+            own = json.loads(row["size_options"])
+            title = _without_size(row["title"], own) if len(own) == 1 else row["title"]
+            folded.append(({**row, "title": title} if title != row["title"] else row, policy))
+            continue
+
+        def order(member: tuple[dict[str, Any], SourcePolicy]) -> tuple:
+            row = member[0]
+            fits = size is not None and matches_size(size, json.loads(row["size_options"]))
+            return (not fits, Decimal(row["price_amount"]), row["id"])
+
+        members.sort(key=order)
+        row, policy = members[0]
+        sizes: list[str] = []
+        colours: list[str] = []
+        for member, _ in members:
+            sizes += [s for s in json.loads(member["size_options"]) if s not in sizes]
+            colours += [c for c in json.loads(member["colour_names"]) if c not in colours]
+        sizes.sort(key=lambda raw: size_order((size_labels(raw) or (raw,))[0]))
+        title = _without_size(
+            _shown_title(row["title"]), json.loads(row["size_options"]), loose=True
+        )
+        merged = {
+            **row,
+            "title": title,
+            "size_options": json.dumps(sizes, ensure_ascii=False),
+            "colour_names": json.dumps(colours, ensure_ascii=False),
+        }
+        folded.append((merged, policy))
+    return folded
+
+
 def _public_offer(
     row: dict[str, Any],
     policy: SourcePolicy,
@@ -107,7 +195,7 @@ def _public_offer(
         "source_key": row["source_key"],
         "source_name": shop_name(row["source_key"]),
         "source_product_id": row["source_product_id"],
-        "title": row["title"],
+        "title": _shown_title(row["title"]),
         "category": row["category"],
         "price_amount": row["price_amount"],
         "currency": row["currency"],
@@ -302,7 +390,9 @@ def search_public_catalogue(
         source=None if want_facets else source,
         category=None if want_facets else category,
     )
-    visible = [(row, policy) for row in rows if (policy := _visible(row, policies, current))]
+    visible = fold_size_pages(
+        [(row, policy) for row in rows if (policy := _visible(row, policies, current))], size
+    )
     terms = [term for _, term in understood.words]
     dropped: list[str] = []
     if terms:
@@ -311,7 +401,14 @@ def search_public_catalogue(
         if not any(hits) and len(terms) > 1:
             terms, dropped = relax(understood.words, texts)
             hits = [matches_terms(terms, text) for text in texts]
-        visible = [pair for pair, hit in zip(visible, hits, strict=True) if hit]
+        # A search for shoes skips a title that says it is a ball, whatever its shop's
+        # category says.
+        wanted = item_types(" ".join(word for word, _ in understood.words if word not in dropped))
+        visible = [
+            pair
+            for pair, hit in zip(visible, hits, strict=True)
+            if hit and fits_type(wanted, pair[0]["title"], pair[0]["category"], pair[0]["brand"])
+        ]
     colour_terms = query_terms(colour) if colour else None
     counts = _FacetCounts() if want_facets else None
     matches: list[tuple[tuple, dict[str, Any], SourcePolicy]] = []
@@ -356,13 +453,12 @@ def search_public_catalogue(
         if sort == "relevance" and terms:
             score = relevance(terms, row)
         percent = deal["percent"] if deal else 0
-        key = sort_key(sort, row, score, percent)
         # Offers that say they are for the chosen person come before those that name
         # nobody; then offers that list the size come before those whose shop lists none.
         tiers = ((0 if unisex or gender in genders else 1,) if gender else ()) + (
             (fit,) if size else ()
         )
-        matches.append(((*tiers, *key), row, policy))
+        matches.append((_with_tiers(sort, sort_key(sort, row, score, percent), tiers), row, policy))
     matches.sort(key=lambda item: item[0])
     start = 0
     if cursor:
@@ -474,6 +570,18 @@ def sort_key(sort: str, row: dict[str, Any], score: float = 0.0, percent: int = 
     return (price, row["id"])
 
 
+def _with_tiers(sort: str, key: tuple, tiers: tuple) -> tuple:
+    """Put the who-and-size tiers into a sort key.
+
+    "Best match" keeps the closer match first and uses the tiers to break ties, so a
+    sneaker that names men never jumps above football boots that match every word.
+    The other orders are the shopper's own, and the tiers come first.
+    """
+    if sort == "relevance":
+        return (key[0], *tiers, *key[1:])
+    return (*tiers, *key)
+
+
 def _encode_key(key: tuple) -> list:
     return [str(value) if isinstance(value, Decimal) else value for value in key]
 
@@ -486,7 +594,7 @@ def _decode_key(sort: str, values: list, *, tiers: int = 0) -> tuple:
         "discount": (int, Decimal, int),
         "price-asc": (Decimal, int),
     }[sort]
-    types = (int,) * tiers + types
+    types = _with_tiers(sort, types, (int,) * tiers)
     if not isinstance(values, list) or len(values) != len(types):
         raise ValueError("cursor key has the wrong shape")
     return tuple(kind(value) for kind, value in zip(types, values, strict=True))

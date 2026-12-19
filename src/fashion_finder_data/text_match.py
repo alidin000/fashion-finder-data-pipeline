@@ -20,6 +20,7 @@ from .hungarian import (
     analyse,
     english_text,
     lemma_of,
+    lookup,
 )
 from .taxonomy import fold
 
@@ -289,6 +290,87 @@ def relevance(terms: list[Term], row: dict) -> float:
         max(weight * _quality(options, fields[field]) for field, weight in FIELD_WEIGHTS.items())
         for options in terms
     )
+
+
+# Things that are not clothing; a search for a garment never wants them. The football shop
+# sells balls ("futball-labda"), shin guards and goalkeeper gloves next to its boots and
+# names its own shop as their category (2026-12-19), so the words alone matched them all.
+# CCC sells shoe care ("Cipőápoló", which also ends in "póló") among its shoes.
+# Not "lábszárvédő": Calzedonia sells leg warmers under that name.
+GEAR_ENDINGS = ("labda", "sipcsontvedo", "apolo", "talpbetet", "cipofuzo")
+GEAR_WORDS = frozenset(("ball", "balls", "shinguard", "shinguards", "shinpad", "shinpads"))
+# Kinds a shopper treats as one: a "kabát" search wants the parka a shop files as a
+# jacket, and Hungarian shops call a hoodie a "kapucnis felső" (hooded top).
+RELATED_TYPES = {
+    "coats": {"jackets"},
+    "jackets": {"coats"},
+    "shirts": {"blouses", "tops"},
+    "blouses": {"shirts", "tops"},
+    "tops": {"shirts", "blouses", "sweaters"},
+    "sweaters": {"tops"},
+    "trousers": {"jeans"},
+    "jeans": {"trousers"},
+}
+# Garment words long enough to be the last part of a compound: "focicipő" is a shoe.
+_HEADS = sorted(
+    {
+        (fold(word), category)
+        for word, (_, category) in GARMENTS.items()
+        if category and " " not in word and len(fold(word)) >= 4
+    },
+    key=lambda item: -len(item[0]),
+)
+
+
+@lru_cache(maxsize=65_536)
+def item_types(text: str) -> frozenset[str]:
+    """The kinds of item ``text`` names: clothing categories ("shoes"), or "gear".
+
+    A compound counts by its last part, so "focicipő" names shoes and "kapuskesztyű"
+    accessories even where the dictionary lacks the first part.
+    """
+    types = {
+        word.category
+        for word in analyse(text)
+        if word.kind == "garment"
+        and word.category
+        # A short stem with an ending is too often a model name: "SALTON" is not "sál".
+        and (word.language == "en" or len(word.lemma or "") >= 4 or fold(word.text) == word.lemma)
+    }
+    for word in _words(text):
+        if word in GEAR_WORDS or word.endswith(GEAR_ENDINGS):
+            types.add("gear")
+        elif lookup(word) is None:
+            types.update(
+                next(
+                    (
+                        (category,)
+                        for tail, category in _HEADS
+                        if word.endswith(tail) and len(word) > len(tail)
+                    ),
+                    (),
+                )
+            )
+    return frozenset(types)
+
+
+def fits_type(
+    wanted: frozenset[str], title: str, category: str | None = None, brand: str | None = None
+) -> bool:
+    """False when the title names kinds of item and none is the kind searched for.
+
+    The title is what the shop calls the item. A title that names no kind (a model name
+    such as "Predator League FG") still fits; its other text decides. So does an offer
+    the shop itself files under the wanted kind. The brand is not read as a kind:
+    "POLO RALPH LAUREN-Sukienka" is a dress, and "Top Secret" sells more than tops.
+    """
+    if not wanted:
+        return True
+    accepted = wanted.union(*(RELATED_TYPES.get(kind, ()) for kind in wanted))
+    if brand and brand.strip():
+        title = re.sub(re.escape(brand.strip()), " ", title, flags=re.IGNORECASE)
+    named = item_types(title)
+    return not named or category in accepted or bool(named & accepted)
 
 
 def english_query(text: str) -> str:

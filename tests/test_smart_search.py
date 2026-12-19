@@ -13,6 +13,7 @@ from fashion_finder_data.schema import RetailerOffer
 from fashion_finder_data.sizes import matches_size, size_labels, size_order
 from fashion_finder_data.smart_query import understand
 from fashion_finder_data.storage import open_database, upsert_offer
+from fashion_finder_data.text_match import fits_type, item_types
 
 NOW = datetime.now(UTC).replace(microsecond=0)
 
@@ -39,7 +40,10 @@ def policies(tmp_path, *shops):
 
 
 def put(database, sku, title, price="10000", *, shop="reserved", sizes=(), was=None, **fields):
-    url = f"https://www.{shop}.com/hu/hu/{fields.pop('path', 'item')}-{sku}"
+    url = (
+        fields.pop("url", None)
+        or f"https://www.{shop}.com/hu/hu/{fields.pop('path', 'item')}-{sku}"
+    )
     upsert_offer(
         database,
         RetailerOffer(
@@ -51,7 +55,7 @@ def put(database, sku, title, price="10000", *, shop="reserved", sizes=(), was=N
             price_amount=Decimal(price),
             original_price_amount=Decimal(was) if was else None,
             currency="HUF",
-            image_urls=[],
+            image_urls=list(fields.pop("images", ())),
             size_options=list(sizes),
             availability_status="in_stock",
             source_fetched_at=NOW - timedelta(hours=1),
@@ -155,6 +159,148 @@ def test_mens_football_shoes_42_finds_boots_for_men_listed_in_42_first(tmp_path)
         {"value": "men", "count": 1},
         {"value": "kids", "count": 0},
     ]
+
+
+@pytest.mark.parametrize(
+    ("title", "kinds"),
+    [
+        ("Nike Academy Total 90 futball-labda", {"gear"}),
+        ("Cipőápoló Coccine NANO POLISH 75 ml", {"gear"}),  # shoe care, though it ends in "póló"
+        ("Adidas Copa League kapuskesztyű", {"accessories"}),  # by the compound's last part
+        ("Férfi focicipő", {"shoes"}),
+        ("Cipőtáska", {"bags"}),  # a shoe bag is a bag
+        ("W SALTON RELAX CROP SS", set()),  # a model name, not "sál" (scarf) with an ending
+        ("Predator League FG", set()),
+    ],
+)
+def test_what_kind_of_item_a_title_names(title, kinds):
+    assert item_types(title) == kinds
+
+
+def test_close_kinds_and_the_shops_own_category_still_fit():
+    assert fits_type(frozenset({"jackets"}), "Steppelt puffer kabát")  # coat for "jacket"
+    assert fits_type(frozenset({"coats"}), "Hosszú kardigán", "coats")  # the shop says coats
+    assert not fits_type(frozenset({"dresses"}), "Steppelt puffer kabát", "jackets")
+    # A brand is not a kind of item.
+    assert fits_type(
+        frozenset({"dresses"}), "POLO RALPH LAUREN-Sukienka", None, "Polo Ralph Lauren"
+    )
+
+
+def test_football_shoes_skip_balls_and_gloves_and_the_best_match_beats_a_mens_sneaker(tmp_path):
+    path = tmp_path / "catalogue.sqlite3"
+    database = open_database(path)
+    # The football shop's own name is the only category of everything it sells, so its
+    # ball, shin guard and goalkeeper gloves matched "football" and "shoes" (2026-12-19).
+    shop = {"shop": "focicipobolt", "source_category": "Focicipőbolt"}
+    put(
+        database,
+        "boots",
+        "Nike Mercurial Vapor 15 Academy FG/MG",
+        "30000",
+        url="https://focicipobolt.hu/boots",
+        **shop,
+    )
+    put(
+        database,
+        "ball",
+        "Nike Academy Total 90 futball-labda",
+        "9000",
+        url="https://focicipobolt.hu/ball",
+        **shop,
+    )
+    put(
+        database,
+        "shin",
+        "Nike Mercurial Lite SuperLock sípcsontvédő",
+        "8000",
+        url="https://focicipobolt.hu/shin",
+        **shop,
+    )
+    put(
+        database,
+        "gloves",
+        "Adidas Copa League kapuskesztyű",
+        "7000",
+        url="https://focicipobolt.hu/gloves",
+        **shop,
+    )
+    # A sneaker that says it is for men, and matches only through the shop's name.
+    put(
+        database,
+        "sneaker",
+        "Nike Shox R4 'Iron Man'",
+        "5000",
+        description="Férfi",
+        url="https://focicipobolt.hu/sneaker",
+        **shop,
+    )
+
+    with ApiRequester(path, policies(tmp_path, "focicipobolt")) as api:
+        english = api.get("/api/v1/search", {"q": "men's football shoes", "sort": "relevance"})
+        hungarian = api.get("/api/v1/search", {"q": "focicipő", "sort": "relevance"})
+        ball = api.get("/api/v1/search", {"q": "labda"})
+
+    assert [item["source_product_id"] for item in english.json()["items"]] == ["boots", "sneaker"]
+    assert {item["source_product_id"] for item in hungarian.json()["items"]} == {"boots", "sneaker"}
+    # Asking for the ball still finds it.
+    assert [item["source_product_id"] for item in ball.json()["items"]] == ["ball"]
+
+
+def test_one_product_sold_as_one_page_per_size_is_one_result_with_every_size(tmp_path):
+    path = tmp_path / "catalogue.sqlite3"
+    database = open_database(path)
+    page = "https://newbalance.hu/noi_leggings_new_balance_wp51235gab_kek"
+    photo = ["https://newbalance.hu/picture/wp51235gab-1.jpg"]
+    for size, price in (("S", "11990"), ("M", "12990"), ("L", "11990")):
+        put(
+            database,
+            f"#pv-{size}",
+            f"Női leggings New Balance WP51235GAB – kék - {size}",
+            price,
+            shop="newbalance",
+            sizes=[size],
+            url=f"{page}?size={size}",
+            images=photo,
+        )
+    put(
+        database,
+        "other",
+        "Női leggings New Balance WP51235GAB – fekete - M",
+        "11990",
+        shop="newbalance",
+        sizes=["M"],
+        url="https://newbalance.hu/noi_leggings_new_balance_wp51235gab_fekete?size=M",
+        images=["https://newbalance.hu/picture/wp51235gab-black.jpg"],
+    )
+    # Retro Jeans titles stored before the reader fix were page addresses.
+    put(
+        database,
+        "path-title",
+        "/shop/amora-blouse-pink-21263?category=73",
+        shop="newbalance",
+        url="https://newbalance.hu/shop/amora-blouse-pink-21263?category=73",
+    )
+
+    with ApiRequester(path, policies(tmp_path, "newbalance")) as api:
+        body = api.get("/api/v1/search", {"q": "leggings", "sort": "price-asc"}).json()
+        in_m = api.get("/api/v1/search", {"q": "leggings", "size": "M"}).json()
+        blouse = api.get("/api/v1/search", {"q": "amora"}).json()
+
+    blue, black = body["items"]
+    assert blue["title"] == "Női leggings New Balance WP51235GAB – kék"
+    assert blue["size_options"] == ["S", "M", "L"]
+    assert blue["source_url"] == f"{page}?size=S"  # the cheapest page stands for it
+    assert black["title"] == "Női leggings New Balance WP51235GAB – fekete"
+    assert body["facets"]["sizes"] == [
+        {"value": "S", "count": 1},
+        {"value": "M", "count": 2},
+        {"value": "L", "count": 1},
+    ]
+    # With a size chosen, the link opens that size.
+    links = {item["title"]: item["source_url"] for item in in_m["items"]}
+    assert links["Női leggings New Balance WP51235GAB – kék"] == f"{page}?size=M"
+    assert [item["title"] for item in blouse["items"]] == ["Amora blouse pink"]
 
 
 def test_choosing_men_on_deals_puts_offers_marked_for_men_first_across_pages(tmp_path):
