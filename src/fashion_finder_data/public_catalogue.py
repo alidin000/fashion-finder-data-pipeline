@@ -10,13 +10,13 @@ import os
 import re
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal, InvalidOperation
+from functools import lru_cache
 from typing import Any
 from urllib.parse import urlsplit
 
 from django.db.models import Count, Q
 
 from .deals import TrackedDrop, deal_for, tracked_drops
-from .schema import is_hungarian_source_url
 from .sizes import matches_size, offer_size_labels, size_fit, size_labels, size_order
 from .smart_query import (
     GENDER_CHOICES,
@@ -27,6 +27,7 @@ from .smart_query import (
     understand,
 )
 from .source_policy import SourcePolicy
+from .sources import SOURCES, Source, allowed_url
 from .storage import Database, offer_rows
 from .text_match import (
     fits_type,
@@ -56,6 +57,13 @@ def _safe_image_url(value: str) -> bool:
         return False
 
 
+@lru_cache(maxsize=131_072)
+def _listed_url(source: Source, url: str) -> bool:
+    # Every search checks the same product links again; the answer depends only on the
+    # link and the shop's configuration, which is part of the cache key.
+    return allowed_url(source, url)
+
+
 def _visible(
     row: dict[str, Any], policies: dict[tuple[str, str], SourcePolicy], now: datetime
 ) -> SourcePolicy | None:
@@ -69,7 +77,8 @@ def _visible(
         or row["availability_status"] == "out_of_stock"
         or row["currency"] != "HUF"
         or row["price_amount"] is None
-        or not is_hungarian_source_url(row["source_key"], row["source_url"])
+        or (source := SOURCES.get(row["source_key"])) is None
+        or not _listed_url(source, row["source_url"])
     ):
         return None
     try:

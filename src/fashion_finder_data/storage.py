@@ -18,7 +18,7 @@ from django.apps import apps
 from django.conf import settings
 from django.core.management import call_command
 from django.db import connections, transaction
-from django.db.models import Q
+from django.db.models import F, Q
 
 from .schema import RetailerOffer as ParsedOffer
 from .taxonomy import normalize_category
@@ -108,21 +108,20 @@ def offer_rows(
 ) -> list[dict[str, Any]]:
     """Return joined rows after database-side filtering."""
     _, Offer, _, _ = _models()
-    query = Offer.objects.using(database.alias).select_related("retailer").filter(**filters)
+    query = Offer.objects.using(database.alias).filter(**filters)
     if predicate is not None:
         query = query.filter(predicate)
-    rows = []
-    for offer in query:
-        row = {
-            field.name: getattr(offer, field.name)
-            for field in Offer._meta.fields
-            if field.name != "retailer"
-        }
-        row["retailer_id"] = offer.retailer_id
-        row["source_key"] = offer.retailer.source_key
-        row["market_code"] = offer.retailer.market_code
-        rows.append(row)
-    return rows
+    # Plain dicts straight from the query: building a model object for each of the
+    # ~12,000 offers a search reads took longer than the search itself.
+    names = [field.name for field in Offer._meta.fields if field.name != "retailer"]
+    return list(
+        query.values(
+            *names,
+            "retailer_id",
+            source_key=F("retailer__source_key"),
+            market_code=F("retailer__market_code"),
+        )
+    )
 
 
 def upsert_offer(database: Database, offer: ParsedOffer) -> bool:
