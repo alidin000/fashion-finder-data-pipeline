@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import io
 import json
+import logging
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from io import BytesIO
@@ -328,3 +330,35 @@ def test_bad_legacy_offer_is_hidden_without_breaking_other_results(tmp_path) -> 
         assert [item["source_product_id"] for item in response.json()["items"]] == ["good"]
         bad_id = StoredOffer.objects.using(database.alias).get(source_product_id="bad-time").id
         assert client.get(f"/api/v1/offers/{bad_id}").status_code == 404
+
+
+def test_a_server_error_leaves_its_traceback_in_the_log(tmp_path, monkeypatch) -> None:
+    # The live Deals page showed "Search failed (500)" on 2026-12-20, and the Render log
+    # held no trace of why: Django prints request errors only in debug mode.
+    db_path = tmp_path / "catalog.sqlite"
+    open_database(db_path)
+
+    def broken(*_args, **_kwargs):
+        raise RuntimeError("catalogue read failed")
+
+    monkeypatch.setattr("fashion_finder_data.api.views.search_public_catalogue", broken)
+    log = io.StringIO()
+    # Only the configured stream handler: pytest adds its own capture handlers too.
+    handlers = [
+        handler
+        for handler in logging.getLogger("django.request").handlers
+        if type(handler) is logging.StreamHandler
+    ]
+    assert handlers
+    previous = [handler.setStream(log) for handler in handlers]
+    try:
+        with ApiRequester(db_path, policy_file(tmp_path)) as client:
+            client.client.raise_request_exception = False
+            response = client.get("/api/v1/search")
+    finally:
+        for handler, stream in zip(handlers, previous, strict=True):
+            handler.setStream(stream)
+    assert response.status_code == 500
+    written = log.getvalue()
+    assert "Internal Server Error: /api/v1/search" in written
+    assert "RuntimeError: catalogue read failed" in written

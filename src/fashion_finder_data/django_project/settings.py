@@ -105,6 +105,9 @@ LOGGING = {
             "handlers": ["audit"],
             "level": "INFO",
             "propagate": False,
-        }
+        },
+        # A 500 is otherwise silent with DEBUG off: Django's own console handler only
+        # prints in debug mode. This puts the traceback in the Render log.
+        "django.request": {"handlers": ["audit"], "level": "ERROR", "propagate": False},
     },
 }
