@@ -555,6 +555,24 @@ Private task inputs stay outside Git; the report excludes queries and photos.
   local XML-to-CSV conversion; publisher access, the actual field mapping, and
   rights remain pending.
 
+### TODO: Awin product-data integration
+
+- [ ] Register Fashion Finder as an **Awin publisher** (not an advertiser). Use the public Fashion Finder website/demo as the promotional property and describe it accurately as a Hungarian fashion product-discovery and price-comparison platform.
+- [ ] Complete Awin publisher verification and wait for account approval.
+- [ ] Create an Awin Personal Access Token (PAT) and record the publisher ID. Store credentials only as GitHub Actions secrets or local environment variables; never commit them.
+- [ ] Read the [Awin Search Products API documentation](https://help.awin.com/apidocs/search-products) and confirm the current endpoint, authentication, rate limits, eligible account access and response schema.
+- [ ] Run a small API experiment using `locale=hu_HU` and queries such as `women jacket`, `sneakers`, `jeans` and `coats`.
+- [ ] Measure Hungarian retailer coverage, product counts, HUF price coverage, availability, image URLs and canonical product URLs. Distinguish active affiliate tracking links from `joinUrl` results for advertisers not yet joined.
+- [ ] Apply to relevant retailer programmes individually where useful; do not assume publisher registration automatically approves every advertiser.
+- [ ] Confirm each advertiser's terms for product-data storage, display, price refresh, image use and affiliate-link requirements before importing or publishing its offers.
+- [ ] Implement an Awin adapter that maps approved API results into the existing normalized offer schema, preserving retailer identity, source/provider, source product ID, canonical URL, tracking URL, currency, availability and observed timestamp.
+- [ ] Add deduplication, freshness checks, error handling and tests using saved sample responses. Keep Awin collection separate from direct retailer scraping.
+- [ ] Add the adapter to scheduled ingestion only after access, permissions and field mapping have been verified.
+
+**Useful starting points:** [Awin publisher registration](https://www.awin.com/gb/publisher) · [Search Products API](https://help.awin.com/apidocs/search-products).
+
+**Cost assumption to verify:** Publisher registration is advertised as free, but API access, advertiser participation, usage limits and data-use rights must be checked against the actual approved account and programme terms. Do not assume every retailer's catalogue is available or that every product image may be reused.
+
 See the [source and licence review](docs/source-review.md),
 [live source checks](docs/live-source-status.md), and
 [remaining source decisions](docs/remaining-roadmap-decisions.md). The
