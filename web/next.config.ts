@@ -36,6 +36,12 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   // Self-contained server.js with only the traced node_modules, for the Docker image.
   output: "standalone",
+  experimental: {
+    // The /api/v1 rewrite gives up after 30 s by default and answers a bare 500. The free API
+    // can take longer: waking from sleep restores the catalogue first, and the live Deals
+    // search took 23–65 s on 2026-12-20, so shoppers saw "Search failed (500)".
+    proxyTimeout: 90_000,
+  },
   async rewrites() {
     return [{ source: "/api/v1/:path*", destination: `${apiTarget()}/api/v1/:path*` }];
   },
