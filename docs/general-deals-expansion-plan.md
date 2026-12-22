@@ -119,6 +119,67 @@ For pharmacy sources, define a specific compliance boundary before collection or
 | Jófogás | https://www.jofogas.hu/ | Classified listings include private sellers and used goods; keep separate from verified retailer markdowns and label condition/seller clearly. |
 | Vinted | https://www.vinted.hu/ | Already represented in the source inventory; second-hand marketplace, not a conventional retailer price feed. |
 
+### Further gaps found in a second research pass
+
+A useful cross-check is PwC Hungary's 2025 e-commerce ranking. It highlights several important domestic merchants not yet present in the candidate longlist, including iPon, BestByte, BioTechUSA, HOMELUX, netkazán, 220volt and Brendon. The same report explicitly says OTP's fizz.hu marketplace has since closed; do **not** add fizz as an active retailer. Sources: [PwC 2025 eToplista (PDF)](https://www.pwc.com/hu/hu/kiadvanyok/assets/pdf/e-toplista_2025.pdf), [fizz.hu closure notice](https://www.fizz.hu/).
+
+| Missing candidate | Official Hungarian storefront | Category | Why add it |
+|---|---|---|---|
+| iPon | https://ipon.hu/ | Computers / electronics | Major Hungarian IT retailer; computers, components, monitors and peripherals. |
+| BestByte | https://www.bestbyte.hu/ | Electronics / appliances | Broad electronics and household technology retailer. |
+| 220volt | https://www.220volt.hu/ | Cameras / photo / electronics | Photo, video, optics and consumer electronics. |
+| Speedshop | https://speedshop.hu/ | Phones / mobile accessories | Mobile devices, accessories and related electronics. |
+| FirstPhone | https://firstphone.hu/ | Phones / mobile accessories | Phones and mobile accessories; check current online catalogue and data access. |
+| Samsung Hungary | https://www.samsung.com/hu/ | Brand-direct electronics | Phones, TVs, appliances, monitors and accessories; manufacturer-direct promotions can differ from retailer markdowns. |
+| HOMELUX by Leziter | https://www.homelux.hu/ | Furniture / home | Furniture and home furnishings; useful gap between general marketplaces and furniture chains. |
+| netkazán | https://netkazan.hu/ | Heating / plumbing / HVAC | Boilers, heating equipment, plumbing and installation-related products. |
+| BioTechUSA | https://shop.biotechusa.hu/ | Sports nutrition / supplements | Large brand-direct catalogue; apply product-category and health-claim restrictions. |
+| Brendon | https://www.brendon.hu/ | Baby / children | Baby equipment, strollers, car seats, nursery and children’s products. |
+
+The PwC ranking is a useful prioritization signal, not proof of feed access or scraping permission. The storefront URLs above should be individually rechecked during source onboarding.
+
+### Additional categories still underrepresented
+
+The longlist is much better, but 'everything' also includes specialist retail that broad marketplaces may not classify or cover reliably:
+
+- **Jewellery and watches:** dedicated watch, jewellery and accessories shops.
+- **Optics:** glasses, sunglasses, contact lenses and optical accessories.
+- **Musical instruments and pro audio:** instruments, studio gear, DJ and stage equipment.
+- **Hobby, craft and collectibles:** art supplies, sewing, model kits, board games, collectibles and DIY craft.
+- **3D printing and maker equipment:** printers, filament, CNC/laser accessories and components.
+- **Industrial and professional supplies:** tools, workplace safety, electrical components, restaurant/hospitality supplies and B2B consumables.
+- **Mobility:** bicycles, e-bikes, scooters, parts and accessories.
+- **Auto parts and tyres:** expand beyond general accessories into vehicle-specific parts, tyres and service supplies.
+- **Software and digital subscriptions:** only if the product model can represent digital licences, renewals, region restrictions and non-physical fulfilment.
+- **Services and experiences:** tickets, travel, delivery and subscriptions should not be mixed into physical product offers; treat them as a separate deal type if added.
+
+For these specialist categories, use the Árukereső merchant directory as a discovery source and validate each candidate's current storefront independently: https://www.arukereso.hu/stores/. It lists a broad range of Hungarian merchants across niche categories, but directory presence alone does not establish that a shop is active, has a useful product catalogue, or permits collection.
+
+### Category coverage audit — avoid assuming the taxonomy is complete
+
+Before calling the platform 'all shopping deals', compare the category taxonomy against actual offers and source coverage. Recommended additional canonical types to consider:
+
+- jewellery_watches
+- optics
+- musical_instruments
+- hobby_crafts
+- office_business
+- industrial_supplies
+- automotive
+- mobility
+- software_digital
+- services_experiences
+
+Do not create a new top-level type for every niche if it makes the interface unwieldy. Keep a manageable set of shopper-facing categories and store finer-grained subcategories separately. Preserve Other as a fallback and add a report for unclassified items so the taxonomy can improve from real examples.
+
+### Research sources and caveats
+
+- [PwC Hungary — 2025 eToplista](https://www.pwc.com/hu/hu/kiadvanyok/assets/pdf/e-toplista_2025.pdf): domestic e-commerce merchant shortlist and category context.
+- [Árukereső — merchant directory](https://www.arukereso.hu/stores/): broad candidate discovery across specialist Hungarian webshops.
+- [Alza category catalogue](https://www.alza.hu/EN/catalog): illustrates how one broad retailer can cover electronics, appliances, home, tools, toys, office, pets, sport and more.
+- [Pepita marketplace](https://pepita.hu/): confirms broad marketplace categories including electronics, construction, furniture, vehicles, office, food, books, toys and beauty.
+- [Fizz closure notice](https://www.fizz.hu/): confirms the platform has ceased trading and should be excluded from active source onboarding.
+
 ### First-wave implementation shortlist
 
 Start with sources that have a broad assortment and a strong chance of returning offers across several non-fashion types:
