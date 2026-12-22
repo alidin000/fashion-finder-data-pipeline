@@ -31,8 +31,13 @@ def test_collect_all_runs_reviewed_and_best_effort_shops_only() -> None:
     assert {"sportano", "ecipo", "modivo"} <= set(DEFAULT_COLLECT_SOURCES)
     for key, source in DEFAULT_COLLECT_SOURCES.items():
         assert source.status in {"reviewed", "auto"}, key
-    # Best effort: shops that blocked earlier checks stay in the list and simply yield nothing.
-    assert {"zara", "hm", "pullandbear", "aboutyou", "answear"} <= set(DEFAULT_COLLECT_SOURCES)
+    # Shops that block the crawler stay listed for a later look but are not crawled
+    # (owner decision, 2026-12-22); a shop that answers stays in, even if it yields little.
+    blocking = {"zara", "hm", "pullandbear", "answear"}
+    assert blocking <= set(SOURCES)
+    assert all(SOURCES[key].status == "blocked" for key in blocking)
+    assert not blocking & set(DEFAULT_COLLECT_SOURCES)
+    assert "aboutyou" in DEFAULT_COLLECT_SOURCES
     assert set(CRAWL_SOURCES) >= set(DEFAULT_COLLECT_SOURCES)
     assert SOURCES["demo"].crawl_enabled is False
 
