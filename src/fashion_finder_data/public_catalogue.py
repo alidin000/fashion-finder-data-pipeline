@@ -14,9 +14,10 @@ from functools import lru_cache
 from typing import Any
 from urllib.parse import urlsplit
 
-from django.db.models import Count, Q
+from django.db.models import Count, F, Q
 
 from .deals import TrackedDrop, deal_for, tracked_drops
+from .departments import DEPARTMENTS, department_for
 from .sizes import matches_size, offer_size_labels, size_fit, size_labels, size_order
 from .smart_query import (
     GENDER_CHOICES,
@@ -226,6 +227,17 @@ def _public_offer(
     }
 
 
+def department_of(row: dict[str, Any]) -> str:
+    """What kind of thing the offer is (departments.DEPARTMENTS)."""
+    source = SOURCES.get(row["source_key"])
+    return department_for(row, source.department if source is not None else "fashion")
+
+
+def is_fashion(row: dict[str, Any]) -> bool:
+    """The search, the Deals tab, the shop list and photo search show fashion only."""
+    return department_of(row) == "fashion"
+
+
 def shop_name(source_key: str) -> str:
     """The shop's own name ("Fashion Days"), not its key ("fashiondays")."""
     from .sources import SOURCES
@@ -250,32 +262,42 @@ def public_shops(
     if not pairs:
         return []
     current = now or datetime.now(UTC)
-    fresh = Q()
+    whole = Q()  # fashion shops: every offer counts
+    mixed = Q()  # marketplaces: only offers the search reads as fashion
     for key, market in pairs:
+        department = SOURCES[key].department if key in SOURCES else "fashion"
+        if department not in ("fashion", "mixed"):
+            continue
         cutoff = current - timedelta(hours=policies[(key, market)].freshness_hours)
-        fresh |= Q(
+        window = Q(
             retailer__source_key=key,
             retailer__market_code=market,
             source_fetched_at__gte=cutoff.astimezone(UTC).isoformat(),
             source_fetched_at__lte=current.astimezone(UTC).isoformat(),
         )
+        if department == "mixed":
+            mixed |= window
+        else:
+            whole |= window
     from .catalogue.models import RetailerOffer
 
-    counts = (
+    shown = (
         RetailerOffer.objects.using(engine.alias)
-        .filter(fresh, status="active", currency="HUF", price_amount__isnull=False)
+        .filter(status="active", currency="HUF", price_amount__isnull=False)
         .exclude(availability_status="out_of_stock")
-        .values("retailer__source_key")
-        .annotate(offers=Count("id"))
     )
-    shops = [
-        {
-            "key": row["retailer__source_key"],
-            "name": shop_name(row["retailer__source_key"]),
-            "offers": row["offers"],
-        }
-        for row in counts
-    ]
+    offers: dict[str, int] = {}
+    if whole:
+        for row in shown.filter(whole).values("retailer__source_key").annotate(n=Count("id")):
+            offers[row["retailer__source_key"]] = row["n"]
+    if mixed:
+        rows = shown.filter(mixed).values(
+            "category", "title", "source_category", source_key=F("retailer__source_key")
+        )
+        for row in rows:
+            if department_for(row, "mixed") == "fashion":
+                offers[row["source_key"]] = offers.get(row["source_key"], 0) + 1
+    shops = [{"key": key, "name": shop_name(key), "offers": count} for key, count in offers.items()]
     return sorted(shops, key=lambda shop: shop["name"].casefold())
 
 
@@ -400,7 +422,12 @@ def search_public_catalogue(
         category=None if want_facets else category,
     )
     visible = fold_size_pages(
-        [(row, policy) for row in rows if (policy := _visible(row, policies, current))], size
+        [
+            (row, policy)
+            for row in rows
+            if (policy := _visible(row, policies, current)) and is_fashion(row)
+        ],
+        size,
     )
     terms = [term for _, term in understood.words]
     dropped: list[str] = []
@@ -468,6 +495,21 @@ def search_public_catalogue(
             (fit,) if size else ()
         )
         matches.append((_with_tiers(sort, sort_key(sort, row, score, percent), tiers), row, policy))
+    page, next_cursor = _page(
+        matches, cursor, fingerprint, sort, limit, tiers=bool(gender) + bool(size)
+    )
+    return {
+        "items": [_public_offer(row, policy, tracked) for _, row, policy in page],
+        "next_cursor": next_cursor,
+        "understood": understood.as_dict(dropped),
+        "facets": counts.as_dict() if counts is not None else None,
+    }
+
+
+def _page(
+    matches: list[tuple], cursor: str | None, fingerprint: str, sort: str, limit: int, *, tiers=0
+) -> tuple[list[tuple], str | None]:
+    """Sort ``(key, …)`` matches and return the page after ``cursor`` and the next cursor."""
     matches.sort(key=lambda item: item[0])
     start = 0
     if cursor:
@@ -475,7 +517,7 @@ def search_public_catalogue(
             payload = json.loads(base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4)))
             if payload["f"] != fingerprint:
                 raise ValueError("cursor does not match filters")
-            after = _decode_key(sort, payload["k"], tiers=bool(gender) + bool(size))
+            after = _decode_key(sort, payload["k"], tiers=tiers)
         except (ValueError, KeyError, TypeError, InvalidOperation, binascii.Error) as exc:
             raise ValueError("invalid or expired cursor") from exc
         # Keyset paging: continue after the last key shown, even if that offer has
@@ -486,12 +528,155 @@ def search_public_catalogue(
     if start + limit < len(matches):
         payload = {"f": fingerprint, "k": _encode_key(page[-1][0])}
         next_cursor = base64.urlsafe_b64encode(json.dumps(payload).encode()).decode().rstrip("=")
+    return page, next_cursor
+
+
+ALL_DEALS_SORTS = ("discount", "price-asc", "price-desc")
+DISCOUNT_STEPS = (20, 40, 60)
+# SQLite takes 32,766 bound values; above this many tracked drops, every row is read.
+MAX_TRACKED_IDS = 5_000
+
+
+def _deal_rows(
+    engine: Database,
+    policies: dict[tuple[str, str], SourcePolicy],
+    tracked: dict[int, TrackedDrop],
+) -> list[dict[str, Any]]:
+    """Rows that can be a deal: a crossed-out price, or a drop in our price history."""
+    pairs = _approved_pairs(policies)
+    if not pairs:
+        return []
+    approved = Q()
+    for key, market in pairs:
+        approved |= Q(retailer__source_key=key, retailer__market_code=market)
+    maybe_deal = Q()
+    if len(tracked) <= MAX_TRACKED_IDS:
+        maybe_deal = (Q(original_price_amount__isnull=False) & ~Q(original_price_amount="")) | Q(
+            id__in=sorted(tracked)
+        )
+    return offer_rows(
+        engine,
+        predicate=approved & ~Q(availability_status="out_of_stock") & maybe_deal,
+        status="active",
+        currency="HUF",
+        price_amount__isnull=False,
+    )
+
+
+def all_deals(
+    engine: Database,
+    policies: dict[tuple[str, str], SourcePolicy],
+    *,
+    department: str | None = None,
+    query: str | None = None,
+    source: str | None = None,
+    min_discount: int = 0,
+    min_price: Decimal | None = None,
+    max_price: Decimal | None = None,
+    sort: str = "discount",
+    limit: int = 24,
+    cursor: str | None = None,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """One page of deals from every kind of shop, for the All deals tab.
+
+    Each item is a public offer with its ``type`` (departments.DEPARTMENTS). ``facets``
+    come with the first page only and count, like the search's, what choosing each value
+    would give while keeping the other filters.
+    """
+    if department is not None and department not in DEPARTMENTS:
+        raise ValueError(f"type must be one of {', '.join(DEPARTMENTS)}")
+    if sort not in ALL_DEALS_SORTS:
+        raise ValueError("sort must be discount, price-asc or price-desc")
+    if not 1 <= limit <= 50:
+        raise ValueError("limit must be between 1 and 50")
+    if not 0 <= min_discount <= 90:
+        raise ValueError("min discount must be between 0 and 90")
+    for name, amount in (("min price", min_price), ("max price", max_price)):
+        if amount is not None and (not amount.is_finite() or amount < 0):
+            raise ValueError(f"{name} must be finite and nonnegative")
+    filters = ["all-deals", department, query, source, min_discount, str(min_price)]
+    filters += [str(max_price), sort]
+    fingerprint = hashlib.sha256(json.dumps(filters).encode()).hexdigest()[:16]
+    current = now or datetime.now(UTC)
+    tracked = tracked_drops(engine, now=current)
+    terms = query_terms(query) if query else []
+    counts = _DealCounts() if cursor is None else None
+    matches: list[tuple[tuple, dict[str, Any], SourcePolicy, str]] = []
+    rows = _deal_rows(engine, policies, tracked)
+    visible = fold_size_pages(
+        [(row, policy) for row in rows if (policy := _visible(row, policies, current))]
+    )
+    for row, policy in visible:
+        deal = deal_for(row, tracked)
+        if deal is None or (terms and not matches_terms(terms, row_text(row))):
+            continue
+        kind = department_of(row)
+        price = Decimal(row["price_amount"])
+        failed = [
+            name
+            for name, ok in (
+                ("type", not department or kind == department),
+                ("source", not source or row["source_key"] == source),
+                ("discount", deal["percent"] >= min_discount),
+                (
+                    "price",
+                    (min_price is None or price >= min_price)
+                    and (max_price is None or price <= max_price),
+                ),
+            )
+            if not ok
+        ]
+        if counts is not None and len(failed) <= 1:
+            counts.add(kind, row["source_key"], deal["percent"], failed[0] if failed else None)
+        if not failed:
+            matches.append((sort_key(sort, row, 0.0, deal["percent"]), row, policy, kind))
+    page, next_cursor = _page(matches, cursor, fingerprint, sort, limit)
     return {
-        "items": [_public_offer(row, policy, tracked) for _, row, policy in page],
+        "items": [
+            {**_public_offer(row, policy, tracked), "type": kind, "type_label": DEPARTMENTS[kind]}
+            for _, row, policy, kind in page
+        ],
         "next_cursor": next_cursor,
-        "understood": understood.as_dict(dropped),
-        "facets": counts.as_dict() if counts is not None else None,
+        "facets": counts.as_dict(department) if counts is not None else None,
     }
+
+
+class _DealCounts:
+    """Counts for the All deals filters; ``skip`` is the one filter an offer fails."""
+
+    def __init__(self) -> None:
+        self.types: dict[str, int] = {}
+        self.shops: dict[str, int] = {}
+        self.discounts = dict.fromkeys(DISCOUNT_STEPS, 0)
+        self.total = 0
+
+    def add(self, kind: str, source_key: str, percent: int, skip: str | None) -> None:
+        if skip in (None, "type"):
+            self.types[kind] = self.types.get(kind, 0) + 1
+        if skip in (None, "source"):
+            self.shops[source_key] = self.shops.get(source_key, 0) + 1
+        if skip in (None, "discount"):
+            for step in DISCOUNT_STEPS:
+                self.discounts[step] += percent >= step
+        if skip is None:
+            self.total += 1
+
+    def as_dict(self, chosen_type: str | None) -> dict[str, Any]:
+        shops = [
+            {"key": key, "name": shop_name(key), "count": count}
+            for key, count in self.shops.items()
+        ]
+        return {
+            "types": [
+                {"key": key, "label": label, "count": self.types.get(key, 0)}
+                for key, label in DEPARTMENTS.items()
+                if self.types.get(key) or key == chosen_type
+            ],
+            "shops": sorted(shops, key=lambda shop: (-shop["count"], shop["name"].casefold())),
+            "discounts": [{"min": step, "count": count} for step, count in self.discounts.items()],
+            "total": self.total,
+        }
 
 
 FACET_SIZES = 40

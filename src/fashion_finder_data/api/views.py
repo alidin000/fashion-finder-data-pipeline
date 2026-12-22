@@ -30,6 +30,7 @@ from fashion_finder_data.image_index import (
     text_index_ready,
 )
 from fashion_finder_data.public_catalogue import (
+    all_deals,
     public_offer,
     public_shops,
     search_public_catalogue,
@@ -265,6 +266,51 @@ def _translation_options() -> dict:
     except ValueError:
         return {}
     return {"translate": "dictionary+mt", "translation_model_dir": Path(directory)}
+
+
+@_busy_as_503
+def all_deals_view(request):
+    """Deals from every kind of shop, for the All deals tab."""
+    if request.method != "GET":
+        return _error("method not allowed", 405)
+    params = request.GET
+    for key, maximum in {
+        "q": 200,
+        "type": 20,
+        "source": 40,
+        "min_discount": 3,
+        "min_price": 40,
+        "max_price": 40,
+        "sort": 20,
+        "limit": 3,
+        "cursor": 500,
+    }.items():
+        if len(params.get(key, "")) > maximum:
+            return _error(f"{key} is too long", 400)
+    discount = params.get("min_discount", "") or "0"
+    if not discount.isdigit():
+        return _error("min_discount must be a whole number from 0 to 90", 400)
+    try:
+        limit = int(params.get("limit", "24"))
+        max_price = Decimal(params["max_price"]) if params.get("max_price") else None
+        min_price = Decimal(params["min_price"]) if params.get("min_price") else None
+        database, policy_path = _config()
+        result = all_deals(
+            database,
+            load_policies(policy_path),
+            department=params.get("type") or None,
+            query=params.get("q") or None,
+            source=params.get("source") or None,
+            min_discount=int(discount),
+            min_price=min_price,
+            max_price=max_price,
+            sort=params.get("sort") or "discount",
+            limit=limit,
+            cursor=params.get("cursor") or None,
+        )
+    except (ValueError, InvalidOperation) as exc:
+        return _error(str(exc), 400)
+    return JsonResponse(result)
 
 
 @_busy_as_503

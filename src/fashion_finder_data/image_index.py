@@ -28,7 +28,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from . import look_search
 from .look_query import TRANSLATE_MODES, understand
 from .product_text import load_product_text
-from .public_catalogue import _public_offer, _safe_image_url, _visible
+from .public_catalogue import _public_offer, _safe_image_url, _visible, is_fashion
 from .query_understanding import COLOURS, understand_photo
 from .sizes import size_fit
 from .source_policy import SourcePolicy
@@ -145,6 +145,8 @@ def image_skip_reason(
         return "source policy does not permit images"
     if _visible(offer, policies, now) is None:
         return "offer is not currently visible (stale, out of stock or unapproved)"
+    if not is_fashion(offer):
+        return "not fashion: photo search covers clothing, shoes and bags only"
     if image_url not in json.loads(offer["image_urls"]):
         return "photo URL is no longer on the offer"
     return None
@@ -552,6 +554,8 @@ def _checked_offer(
     """The offer's policy, public payload and stored photo URLs, or None if it is out."""
     policy = _visible(row, policies, current)
     if policy is None or not policy.allow_image_display or not policy.allow_image_processing:
+        return None
+    if not is_fashion(row):
         return None
     offer = _public_offer(row, policy)
     if (

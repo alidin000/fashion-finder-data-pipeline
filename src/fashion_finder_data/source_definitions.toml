@@ -573,7 +573,51 @@ hosts = ["www.emag.hu"]
 status = "auto"
 market_paths = ["/"]
 sitemaps = ["https://www.emag.hu/sitemaps/offers-available-index.xml"]
-notes = "General marketplace: most products are not fashion."
+# A marketplace: clothing goes to the search, the rest only to All deals.
+department = "mixed"
+notes = "General marketplace: most products are not fashion. Its offers page (/nav/ajanlatok) showed 2 product links in plain HTML on 2026-12-22, so discovery uses the sitemap; the two product pages sampled were not on sale, so the crossed-out price is not read yet and deals come from our own price history."
+
+# Shops beyond fashion, for the All deals tab (2026-12-22). Each answered robots.txt and
+# a product page with Product JSON-LD in HUF to the plain crawler; see
+# docs/hungarian-source-candidates.md, "Shops beyond fashion".
+[sources.ikea]
+name = "IKEA"
+host = "ikea.com"
+hosts = ["www.ikea.com"]
+status = "auto"
+department = "home"
+market_paths = ["/hu/hu/"]
+product_pattern = '/hu/hu/p/[^/]+/?$'
+# Linked from https://www.ikea.com/hu/hu/ ; 54 product links in its HTML on 2026-12-22.
+sale_urls = ["https://www.ikea.com/hu/hu/offers/limited-time-offers/"]
+# robots.txt lists this index; prod-hu-HU_*.xml are the Hungarian product sitemaps.
+sitemaps = ["https://www.ikea.com/sitemaps/sitemap.xml"]
+sitemap_follow = 'prod-hu-HU'
+notes = "Product JSON-LD carries the regular price beside a sale price (1990 and 795 Ft on a 2026-12-22 sample)."
+
+[sources.praktiker]
+name = "Praktiker"
+host = "praktiker.hu"
+hosts = ["www.praktiker.hu"]
+status = "auto"
+department = "home"
+market_paths = ["/"]
+product_pattern = '/p/[0-9]+$'
+sitemaps = ["https://www.praktiker.hu/xml/sitemap-index.xml"]
+sitemap_follow = 'products-'
+notes = "DIY, home and garden. Its offers page (/ajanlatok) loads products by script (no product links in its HTML on 2026-12-22), so discovery uses the sitemap."
+
+[sources.pepita]
+name = "Pepita"
+host = "pepita.hu"
+hosts = ["pepita.hu"]
+status = "auto"
+department = "mixed"
+market_paths = ["/"]
+# robots.txt lists this group of product sitemaps (product-available.hu.N.xml.gz).
+sitemaps = ["https://pepita.hu/sitemaps/groups/hu/product-available-group.hu.xml"]
+sitemap_follow = 'product-available'
+notes = "Marketplace of many sellers: home, tech, toys, beauty and clothing."
 
 [sources.vinted]
 name = "Vinted"
@@ -599,6 +643,7 @@ sale_urls = [
 sitemaps = ["https://www.tchibo.hu/sitemap.xml"]
 sitemap_follow = 'products/nonfood'
 notes = "Non-food mixes clothing with household goods."
+department = "mixed"
 # Nuxt payload (2026-12-19): each article's price in fillér, {"amount":1799500,"oldPrice":3199500}.
 extraction = { regular_price = [
   { script_id = "__NUXT_DATA__", decode = "devalue", items = "pinia.pdp-productstore.product.articles[]", price = "price.amount", regular = "price.oldPrice", minor_units = 2 },

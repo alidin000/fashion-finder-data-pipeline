@@ -18,6 +18,7 @@ from typing import Any, Literal
 from urllib.parse import urlsplit
 
 from . import __version__
+from .departments import SOURCE_DEPARTMENTS
 
 DEFINITIONS_PATH = Path(__file__).with_name("source_definitions.toml")
 
@@ -97,6 +98,7 @@ FIELDS = {
     "refresh",
     "rendering",
     "max_concurrency",
+    "department",
 }
 _KEY = re.compile(r"[a-z][a-z0-9_]{1,31}\Z")
 _HOSTNAME = re.compile(r"[a-z0-9.-]+\.[a-z]{2,}")
@@ -178,6 +180,9 @@ class Source:
     rendering: str = "http"
     # Concurrent requests per host; the request spacing rule still applies to each start.
     max_concurrency: int = 1
+    # What the shop sells (departments.DEPARTMENTS), or "mixed" for a marketplace. Only
+    # fashion reaches the search and the Deals tab; All deals shows every department.
+    department: str = "fashion"
 
     @property
     def refresh_strategy(self) -> str:
@@ -321,6 +326,9 @@ def _source(key: str, raw: dict[str, Any]) -> Source:
     if rendering not in RENDERINGS:
         raise ValueError(f"{key}: rendering must be one of {RENDERINGS}")
     concurrency = values.get("max_concurrency", 1)
+    department = values.get("department", "fashion")
+    if department not in SOURCE_DEPARTMENTS:
+        raise ValueError(f"{key}: department must be one of {sorted(SOURCE_DEPARTMENTS)}")
     if not isinstance(concurrency, int) or not 1 <= concurrency <= 4:
         raise ValueError(f"{key}: max_concurrency must be an integer from 1 to 4")
     source = Source(
@@ -349,6 +357,7 @@ def _source(key: str, raw: dict[str, Any]) -> Source:
         refresh=MappingProxyType(refresh),
         rendering=rendering,
         max_concurrency=concurrency,
+        department=department,
     )
     for url in (*([source.category_url] if source.category_url else []), *source.category_urls):
         if not allowed_url(source, _https(url, "category URL")):
