@@ -1,197 +1,64 @@
 # Fashion Finder
 
-Fashion Finder is a clothing search for Hungarian shops, with a Deals page for shops
-of every kind. A product collector gathers current offers from 113 shops, a Django API
-serves them, and a Next.js page lets shoppers search clothes by **words** (English or
-Hungarian, narrowed with live filters), browse **Deals** (discounts from shops of every
-kind, such as IKEA, MediaMarkt or eMAG, filtered by type), search by **photo**
-(upload a photo, find similar items) and, locally, **match by look** (describe it).
+One search across Hungarian online shops, priced in forint. A crawler collects offers
+from 113 shops twice a day; a website lets anyone search clothing by **words** or by
+**photo** and browse **Deals** from shops of every kind.
 
-**Live demo:** <https://fashion-finder-web.onrender.com>. It runs on Render's free
-plan: the first visit wakes it (about a minute). On waking, the API restores the
-catalogue from the last scheduled run's snapshot ([hosted demo](#hosted-demo)). It has
-word search, live filters, Deals and photo search; match by look runs locally, on real
-products or on the licence-safe practice catalogue.
+**Live demo:** <https://fashion-finder-web.onrender.com> (free plan: the first visit
+wakes it, about a minute).
 
-This is a working prototype, not a public shopping service. What each shop's products
-may show is an owner decision recorded in a source policy; the repository's default
-policy publishes nothing. **Policies are currently switched off** for a personal
-experiment: `FASHION_FINDER_POLICY_MODE=open` (set in `render.yaml` and `compose.yaml`)
-lists every source and ignores the policy file. Remove it to restore the gate.
-Politeness is off as well: `FASHION_FINDER_POLITENESS=off` (set in the refresh
-workflow) skips robots.txt, TDMRep and opt-out tags and spaces requests 1 s per host.
-Vans and NUBU are read from Shopify's `/products.json`, Daalarna from the WooCommerce
-Store API.
+A personal prototype, not a public service. Source policies and politeness are
+switched off for this experiment: `FASHION_FINDER_POLICY_MODE=open` (in `render.yaml`
+and `compose.yaml`) lists every shop, and `FASHION_FINDER_POLITENESS=off` (in the
+pipeline workflows) skips robots.txt and opt-out tags and spaces requests 1 s per
+host. Without open mode, `config/source-policies.render-listing.json` limits the
+site to the five LPP shops. Remove both before going public.
 
 ## How it works
 
 **[How Fashion Finder works](docs/how-it-works.pdf)** explains the whole project on one
-page, mostly in diagrams, for someone new to it: the product, the system, one search
-end to end, how words, photos and deals are read, the crawler, the data, the hosting,
-the admin, the results and limits, and the business model. GitHub shows the PDF in the
-browser. Its source, [`docs/how-it-works.html`](docs/how-it-works.html), opens in any
-browser once downloaded.
+page: the product, the system, one search, words, photos, deals, the crawler, the data,
+hosting, the admin, results, limits and the business model. Source:
+[`docs/how-it-works.html`](docs/how-it-works.html).
 
 ![Sketch of the two tabs: Search with a search bar, Photo button, filters and product cards; Deals with type and discount chips](docs/images/how-it-works/product.png)
 
-*Two tabs, no account: Search finds clothing by words or by photo, Deals lists discounts
-from every kind of shop.*
-
 ![System diagram: GitHub Actions reads the shops and sends offers to the API on Render; a release file snapshot restores the API after it sleeps; the website reaches the API through a same-origin proxy](docs/images/how-it-works/system.png)
-
-*Nothing is scraped when someone searches. GitHub Actions collects ahead of time, the
-API on Render serves the catalogue, and a snapshot file survives the free plan's sleep.*
 
 ![Sequence of one search from the shopper through the website, API and catalogue, with a live re-check of stale prices](docs/images/how-it-works/one-search.png)
 
-*One search, end to end. The first page returns results and filter counts together;
-prices older than 6 hours are read again from the shop.*
-
 ![Metro map of the Clothes and Deals pipelines joining one shared queue of steps: find pages, read product, type and deal, API, snapshot](docs/images/how-it-works/crawler.png)
 
-*Two pipelines, one set of steps: Clothes (44 shops) and Deals (69 shops), twice a day
-each, Budapest time.*
-
-After editing the HTML, print it again to `docs/how-it-works.pdf` (headless Chromium,
-background graphics on) and refresh these four pictures from the same figures.
+After editing the HTML, print it again to the PDF (headless Chromium, background
+graphics on) and refresh these four pictures.
 
 ## What it looks like
 
-Screenshots from 19 December 2026, taken on the [synthetic local demo](docs/local-demo.md).
+Screenshots from 19 December 2026, on the [synthetic local demo](docs/local-demo.md).
 
 ![The landing page: header with the Search and Deals tabs, headline and one search bar](docs/images/ui-home.jpg)
 
-**The search reads your words.** Typed: `women's red dress M`. The search keeps *red
-dress* as the words, turns *women's* and *M* into the **For** and **Size** filters, and
-says what it is showing ("Showing: red dress · Women · size M").
-
 ![Results for "red dress" with Women and size M chosen from the typed words](docs/images/ui-smart-words.jpg)
-
-**Live filters above the results.** One row of dropdowns changes the results at once.
-Each option shows how many offers it would leave, and a chosen filter shows in its own
-dropdown.
 
 ![The filter row: For, Size, Shop, Category, Colour, a price range, On sale, Clear all, with Sort beside the heading](docs/images/ui-live-filters.jpg)
 
-**Deals.** The Deals tab (`/deals`; old `/all-deals` links redirect there) lists
-discounts from shops of every kind: fashion, electronics, home and garden, beauty, toys,
-books, sport, pets and food. Type chips with counts, a minimum discount (20, 40 or
-60 %), a shop, a price range and words narrow it; more cards load as you scroll, and
-the filters live in the address. With Fashion chosen, a link opens the clothing search
-with its On sale filter, where size, gender and colour work too.
-
 ![The Deals view: type chips with counts, filters and deal cards labelled Beauty, Food, Home, Pets and Sport (synthetic data)](docs/images/ui-all-deals.jpg)
 
-**On sale.** The search's On sale filter (`/?on_sale=1`) lists clothing on sale,
-biggest discount first. Each card shows the discount badge and the crossed-out "Was"
-price.
-
-![The search with On sale: four offers with -30%, -30%, -24% and -20% badges](docs/images/ui-deals.jpg)
-
-**Photo search.** Upload a photo, crop it if you like, and get similar items, labelled
-"Similar style": similar is not identical.
-
 <table>
   <tr>
-    <td valign="top" align="center"><img src="docs/images/ui-photo-panel.jpg" alt="The photo panel beside the search panel, with an uploaded photo of canvas shoes" width="420"><br><sub>Photo panel</sub></td>
-    <td valign="top" align="center"><img src="docs/images/ui-photo-results.jpg" alt="Photo search results: the canvas shoes first" width="420"><br><sub>Photo results</sub></td>
+    <td valign="top" align="center"><img src="docs/images/ui-photo-panel.jpg" alt="The photo panel with an uploaded photo of canvas shoes" width="420"><br><sub>Photo search</sub></td>
+    <td valign="top" align="center"><img src="docs/images/ui-photo-results.jpg" alt="Photo search results: the canvas shoes first" width="420"><br><sub>Similar styles</sub></td>
+    <td valign="top" align="center"><img src="docs/images/ui-mobile-filters.jpg" alt="The filter sheet on a 390 px phone screen" width="200"><br><sub>Phone filters</sub></td>
   </tr>
 </table>
 
-**On a phone** the results show two to a row, and the filters open in a sheet with a
-"Show N offers" button.
-
-<table>
-  <tr>
-    <td valign="top" align="center"><img src="docs/images/ui-mobile-results.jpg" alt="Deals on a 390 px phone screen" width="260"><br><sub>Results</sub></td>
-    <td valign="top" align="center"><img src="docs/images/ui-mobile-filters.jpg" alt="The filter sheet on a 390 px phone screen" width="260"><br><sub>Filter sheet</sub></td>
-  </tr>
-</table>
-
-**Match by look, in Hungarian** (local only; October 2026 design, on the
-[practice catalogue](docs/practice-catalogue.md)'s ABO products, photos © Amazon.com,
-CC BY 4.0). "piros női cipő" is read as *red women's shoes*.
-
-![Look search results with the "Searching for" line](docs/images/design-look-search.jpg)
-
-The demo's products and prices are invented; its five photos and the query photo
-([Converse Shoes](https://commons.wikimedia.org/wiki/File:Converse_Shoes.jpg) by
-Wilfredor) are CC0 ([credits](docs/demo-image-credits.md)). Real shop photos are never
-stored in this repository.
-
-## Match by look (local only)
-
-Describe an item in words and rank product photos by that description. It runs only
-locally: its text model does not fit in the free API's 512 MB.
-
-```mermaid
-flowchart LR
-  Q[Hungarian or English words] --> H[Read the query: 476-entry dictionary, suffixes, compounds, price, size, colour, gender]
-  H --> T["English text: 'a photo of red women's shoes'"]
-  T --> E[FashionSigLIP text embedding]
-  E --> S1[Similarity to product photos]
-  E --> S2[Similarity to the product-text index]
-  S1 --> B[Blend]
-  S2 --> B
-  B --> R[Fuse with word matches, reciprocal rank fusion]
-  R --> O[Results and 'Searching for ...']
-```
-
-An optional pinned offline translator (opus-mt-hu-en) handles words the dictionary
-does not know. Colour, category and gender boost results; price filters them. A size
-rules out only offers whose size list lacks it, as in word search.
-
-## API routes
-
-| Route | Purpose |
-| --- | --- |
-| `GET /api/v1/health` | Service status, latest catalogue timestamp, photo and look capability, analytics setting, demo mode. |
-| `GET /api/v1/search` | Eligible offers. Parameters: `q`, `category`, `colour`, `size`, `source`, `gender` (`women`, `men` or `kids`), `min_price`, `max_price`, `on_sale=1`, `sort` (`price-asc`, `price-desc`, `recent`, `relevance`, `discount`), `limit`, `cursor`. Each offer carries its `deal` (was price, percent, `shop` or `tracked`). A first page adds `facets` (counts per shop, category, size, gender and colour, on-sale count, price range) and `understood` (the words kept, the gender and size read from them, the words dropped). |
-| `GET /api/v1/shops` | The shops a search can show offers from now, for the shop filter (clothing only). |
-| `GET /api/v1/all-deals` | Deals from every kind of shop. Parameters: `type` (`fashion`, `electronics`, `home`, `beauty`, `toys`, `books`, `sport`, `pets`, `food`, `other`), `q`, `source`, `min_discount` (0–90), `min_price`, `max_price`, `sort` (`discount`, `price-asc`, `price-desc`), `limit` (1–50), `cursor`. Each item is an offer with its `deal`, `type` and `type_label`. A first page adds `facets`: counts per type and shop, counts at 20, 40 and 60 % off, and the `total`. |
-| `GET /api/v1/offers/{id}` | One current, permitted offer or 404. |
-| `POST /api/v1/offers/{id}/recheck` | Read a shown offer's product page again when its last check is older than 6 hours (`FASHION_FINDER_RECHECK_AFTER_HOURS`); one at a time, a gap per shop, 120 an hour. Off for the demo and with `FASHION_FINDER_LIVE_RECHECK=0`. |
-| `GET /api/v1/search/look` | Match by look; returns `interpreted_query` and `interpretation` (language, translation, colour, category, size, price limits). |
-| `POST /api/v1/search/image` | Photo search over an enabled photo index (or the five demo samples); returns what it understood in `query`. Uploads: up to 5 MB and 2048×2048 px; the page sends 1024 px. |
-| `POST /api/v1/events` | Coarse daily metrics, only when analytics is enabled. |
-| `/api/v1/admin/*` | Staff only: sign-in, pipelines, shops and starting a run, for the website's admin. Session login with CSRF; see the [admin guide](docs/admin.md). |
-| `GET /api/v1/ingest/due`, `GET /api/v1/ingest/known`, `POST /api/v1/ingest/offers` | Token-only API for a refresh runner (503 unless `FASHION_FINDER_INGEST_TOKEN` is set); never publishes by itself and refuses demo and practice rows. |
-| `GET /api/v1/ingest/photos`, `POST /api/v1/ingest/image-index` | Same token. A runner builds the photo index: it asks which permitted photos are missing, then uploads their vectors (never the photos). |
-| `GET /api/v1/ingest/snapshot` | Same token. The catalogue and photo index as one archive, with every table outside the catalogue emptied; the refresh workflow publishes it as a release file. |
-
-## Where the code lives
-
-| Path | Responsibility |
-| --- | --- |
-| `web/app/page.tsx`, `web/app/_components/` | Shopper page, header with the Search and Deals tabs, and the live filter row (`live-filters.tsx`). |
-| `web/app/deals/`, `web/lib/all-deals.ts`, `web/lib/sections.ts` | The Deals tab (`/deals`): filters in the address, response checks, type chips; the two header tabs. |
-| `web/app/admin/`, `web/lib/admin.ts` | The admin (`/admin`, `/admin/shops`): sign-in, pipeline cards and start buttons, shop list and filters; the Admin header tab after sign-in. |
-| `web/lib/` | Filter state and URLs (`filters.ts`, `search-url.ts`), deal and re-check answers (`deals.ts`, `recheck.ts`), budget phrases (`query.ts`), photo crop and upload, look-search display. |
-| `src/fashion_finder_data/collectors.py`, `discovery.py`, `structured_data.py`, `politeness.py` | Discovery crawls, schema.org and embedded-JSON extraction, robots and pacing. |
-| `src/fashion_finder_data/shape_learning.py`, `page_events.py` | Product-page shapes learned from a sitemap or a site walk; prices read from a shop's analytics event. |
-| `src/fashion_finder_data/source_definitions.toml`, `sources.py` | Every shop as validated configuration (hosts, start pages, sitemaps, status). |
-| `src/fashion_finder_data/scheduler.py`, `runner.py`, `api/ingest.py` | Refresh queue, backoff, removal rules and the API-mode runner. |
-| `src/fashion_finder_data/image_fetch.py`, `image_index.py`, `query_understanding.py`, `visual_encoder.py` | Photo download, photo index, auto focus, zero-shot reading and the pinned models. |
-| `src/fashion_finder_data/photo_runner.py`, `hosted_index.py` | `index-photos`: a runner encodes permitted photos and uploads vectors; the API checks and merges them into the photo index. |
-| `src/fashion_finder_data/text_match.py`, `hungarian.py`, `look_query.py`, `look_search.py`, `product_text.py` | Hungarian word handling, query reading and look-search ranking. |
-| `src/fashion_finder_data/practice/` | Licence-safe practice catalogue and the search benchmark. |
-| `src/fashion_finder_data/feed.py`, `refresh.py` | Partner feed import and the feed worker. |
-| `src/fashion_finder_data/schema.py`, `pipeline.py`, `storage.py` | Validation, normalisation, raw archive and SQLite writes. |
-| `src/fashion_finder_data/public_catalogue.py`, `api/` | Policy-aware search, filter counts and Django HTTP routes. |
-| `src/fashion_finder_data/smart_query.py`, `sizes.py` | Reading gender, size and fillers from the words, dropping words that match nothing; size labels, order and fit. |
-| `src/fashion_finder_data/deals.py`, `live_check.py` | Which offers are on sale and by how much; the live re-check of a stale offer. |
-| `src/fashion_finder_data/departments.py` | The type of each offer (fashion, electronics, home…) for Deals, and which offers the clothing search shows. |
-| `src/fashion_finder_data/snapshot.py` | The public catalogue snapshot the free API restores on start. |
-| `src/fashion_finder_data/catalogue/` | Django models, migrations, the read-only staff admin and its Pipelines and Shop health pages, and the admin JSON routes the website uses (`admin_api.py`). |
-| `src/fashion_finder_data/github_actions.py`, `shop_checks.py`, `shop_health.py` | Starting the workflows from the admin; one check per shop per run; the Shop health rows. |
-| `config/source-policies.*.json` | The example (all pending) and the hosted demo's policy. |
-| `tests/`, `web/lib/*.test.ts`, `.github/workflows/` | Tests, CI, and the scheduled refresh. |
+Demo products and prices are invented; its photos are CC0
+([credits](docs/demo-image-credits.md)). Real shop photos are never stored in this
+repository.
 
 ## Run it
 
-### Run the app locally with Docker
-
-From the repository root in Bash or WSL, with Docker Compose installed:
+**Locally with Docker** (Bash or WSL, Docker Compose):
 
 ```bash
 cp .env.example .env
@@ -203,28 +70,16 @@ docker compose ps
 curl -fsS http://127.0.0.1:8000/api/v1/health
 ```
 
-Open **http://localhost:3000**. The API listens on
-**http://127.0.0.1:8000**. Both ports bind to loopback. On Linux or WSL, set
-`FASHION_FINDER_UID` and `FASHION_FINDER_GID` in `.env` to `id -u` and `id -g`
-if they differ from 1000. Keep `.env` and the source policy private.
+Open <http://localhost:3000>; the API is on <http://127.0.0.1:8000>. The example
+policy is **pending**, so a fresh install shows an empty catalogue. More in the
+[Docker runbook](docs/local-docker-runbook.md) and the
+[Python/Node setup](docs/app-local-setup.md).
 
-The example policy is deliberately **pending**, so a fresh install shows an
-empty catalogue. Do not mark a shop approved merely to fill the UI; approving
-for local evaluation is a separate, recorded owner decision (next section). Follow the
-[local Docker runbook](docs/local-docker-runbook.md) to import a permitted feed,
-inspect worker logs, back up SQLite, and check the app. The
-[local Python/Node setup](docs/app-local-setup.md) covers development without
-Docker.
+**Synthetic demo:** `bash scripts/start_local_demo.sh`, then <http://127.0.0.1:3300>
+([demo guide](docs/local-demo.md)). **Practice catalogue** (public datasets, no
+scraping): [practice catalogue guide](docs/practice-catalogue.md).
 
-For a populated **synthetic local demo**, run `bash scripts/start_local_demo.sh`
-and open `http://127.0.0.1:3300`. The [demo guide](docs/local-demo.md) explains
-its separate database, sample labels, and limits. Demo products never count
-toward the real-source release gates.
-
-### Run it on real products (local evaluation)
-
-These are the steps of the 25 October 2026 run, from the repository root in Bash
-or WSL. Times are what that run took on a laptop.
+**On real products** (the 25 October 2026 local run; times are from a laptop):
 
 ```bash
 python3.12 -m venv .venv && .venv/bin/pip install -e '.[dev,image-model]'
@@ -278,354 +133,139 @@ cd web && npm ci
 FASHION_FINDER_API_INTERNAL_URL=http://127.0.0.1:8000 npx next dev -p 3000 -H 127.0.0.1
 ```
 
-`GET /api/v1/health` should report `"image_search": "available"` and
-`"text_to_image": "available"`. Next.js 16.4.0 may stop once on the first `next dev`
-or `next build` to print a security notice; run the command again. `npm audit`
-reports critical advisories fixed in 16.4.3, so upgrade before any public
-deployment. To keep the data fresh, run `fashion-finder --data-dir data refresh`
-(see the [scraper guide](docs/scraper.md)); rerun `fetch-images` and both index
-commands afterwards so new offers get photos.
+`GET /api/v1/health` should then report `"image_search": "available"` and
+`"text_to_image": "available"`. The [command-line guide](docs/cli.md) covers
+collecting, searching, quality checks and feed imports.
 
-### Practice catalogue (no scraping)
+## Hosting
 
-`fashion-finder --data-dir <empty dir> load-practice-catalogue <practice dir>`
-loads about 3,600 public-dataset products (ABO, CC BY 4.0; GLAMI-1M, Apache-2.0)
-into their own data directory, never next to real data, so every search can be
-tried and measured before retailers are approved. Building the practice folder,
-loading it and running the page are described in the
-[practice catalogue guide](docs/practice-catalogue.md); measured results for
-every search option are in [benchmark results](docs/benchmark-results.md).
+Two free Render services in Frankfurt, from `render.yaml`: the
+[page](https://fashion-finder-web.onrender.com) and the
+[API](https://fashion-finder-api.onrender.com/api/v1/health). On 22 December 2026 the
+catalogue held 19,264 offers from 39 shops.
 
-## Hosted demo
+- **Pipelines:** [clothes](.github/workflows/fashion-finder-clothes.yml) (08:17
+  discover, 20:17 refresh, then the photo index) and
+  [deals](.github/workflows/fashion-finder-deals.yml) (10:47 and 22:47), Budapest
+  time. Both use the shared steps in `fashion-finder-pipeline.yml`, take turns in one
+  queue and post to the token-protected ingest API.
+- **Data:** the API's SQLite lives in temporary storage, wiped on every deploy and
+  every wake-up. Each run publishes the
+  [`catalogue-snapshot`](https://github.com/alidin000/fashion-finder-data-pipeline/releases/download/catalogue-snapshot/catalogue-snapshot.tar.gz)
+  release file, which the API restores on start (`FASHION_FINDER_SNAPSHOT_URL`).
+- **Photo search:** the free instance (0.1 CPU, 512 MB) can't build the index, so the
+  clothes pipeline uploads vectors for up to 5,000 offers. A search takes about 5 s.
+- **Deploys:** each service deploys when CI passes on `main` and a changed file
+  matches its `buildFilter` (`src/**` and a few files for the API, `web/**` for the
+  page). Otherwise use **Manual Deploy** in the Render dashboard.
+- **Setup once:** copy the API's generated `FASHION_FINDER_INGEST_TOKEN` into the
+  GitHub secret `FASHION_FINDER_API_TOKEN`, and set `FASHION_FINDER_API_URL` to
+  `https://fashion-finder-api.onrender.com` ([scraper guide](docs/scraper.md)).
+- **Admin:** `/admin` on the website (and `/admin/` on the API) starts the pipelines
+  and shows each shop's last check. Setup: [admin guide](docs/admin.md).
 
-<https://fashion-finder-web.onrender.com> (page) and
-<https://fashion-finder-api.onrender.com/api/v1/health> (API) run from `render.yaml`
-on Render's free plan, in Frankfurt.
+## Shops
 
-- **What it shows:** every shop the refresh workflow could read, with names, HUF
-  prices, links to the shop, and photos loaded straight from each shop's own image
-  server. `FASHION_FINDER_POLICY_MODE=open` in `render.yaml` lists every source; with
-  it removed, `config/source-policies.render-listing.json` (an owner decision of 25
-  October 2026, made without the shops' permission) limits it to the five LPP shops.
-  On 22 December 2026 the hosted catalogue held 19,264 offers from 39 shops
-  ([scraper guide](docs/scraper.md#hosted-demo-free-render-plan-temporary-database)).
-- **Search:** words with live filters, Deals, live re-checks of stale prices, and
-  photo search. The free instance (0.1 CPU, 512 MB) cannot build a photo index, so
-  the scheduled run builds it: it downloads photos, encodes them with the pinned INT8
-  vision model and uploads only the vectors (up to 5,000 photos). A photo search takes
-  about 5 seconds there. Match by look is off: its text model does not fit in 512 MB
-  beside the vision model.
-- **Data:** the catalogue lives in temporary storage, wiped on every deploy and every
-  wake-up; the free instance sleeps after 15 minutes without visitors. After each run
-  the [clothes](.github/workflows/fashion-finder-clothes.yml) and
-  [deals](.github/workflows/fashion-finder-deals.yml) pipelines publish the
-  catalogue and photo index as the release file
-  [`catalogue-snapshot`](https://github.com/alidin000/fashion-finder-data-pipeline/releases/download/catalogue-snapshot/catalogue-snapshot.tar.gz),
-  and the API restores it when it starts (`FASHION_FINDER_SNAPSHOT_URL`). The workflow
-  runs at 08:17 (discover new products) and 20:17 (refresh known ones) Budapest time.
-  Vectors (never photos) are kept between runs in an `actions/cache` embedding cache.
-- **Deploys:** both services deploy on their own when CI passes on `main`
-  (`autoDeployTrigger: checksPass`), but only when a changed file matches the
-  service's `buildFilter` (`src/**` and a few files for the API, `web/**` for the
-  page). If the API stops following `main`, use **Manual Deploy → Deploy latest
-  commit** on the `fashion-finder-api` service in the Render dashboard; the page then
-  needs the matching API, for example for the Deals sort.
-- **Setup once:** copy the generated `FASHION_FINDER_INGEST_TOKEN` from the Render API
-  service's **Environment** page into the GitHub repository secret
-  `FASHION_FINDER_API_TOKEN`, and set the secret `FASHION_FINDER_API_URL` to
-  `https://fashion-finder-api.onrender.com`. Both must be **Repository secrets** under
-  **Settings → Secrets and variables → Actions**. Details are under "Hosted demo" in
-  the [scraper guide](docs/scraper.md).
+Every shop is one entry in
+[`source_definitions.toml`](src/fashion_finder_data/source_definitions.toml); a shop
+that publishes schema.org product data needs only configuration. Footshop and ABOUT
+YOU are rendered in Chromium. Blocked shops and why are in the
+[candidate list](docs/hungarian-source-candidates.md) and
+[live source checks](docs/live-source-status.md). Affiliate feeds (ABOUT YOU, Answear,
+Awin) are the route for shops that block crawlers:
+[affiliate feeds](docs/data-research/affiliate-feeds.md). How the crawler works:
+[scraper guide](docs/scraper.md).
 
-## Data coverage and release state
+## Match by look (local only)
 
-**Hosted catalogue, December 2026.** With policies and politeness off, `collect all`
-reads 113 shops; shops that block the runner or publish no readable prices are skipped
-and reported. The hosted catalogue held 19,264 offers from 39 shops on 22 December 2026. Many shops
-list no sizes, which is why a size filter keeps their offers after the ones that list
-the size. Each refresh run's GitHub Actions job summary has one row per shop.
+Describe an item in words and rank product photos by that description. Its text model
+doesn't fit in the free API's 512 MB, so it runs only locally.
 
-**Local run, 25 October 2026.** `collect all --all-categories --limit 1000`
-stored 1,000 current offers from each reviewed shop (Reserved, Sinsay, Mohito,
-House, Cropp) with no rejected records: every offer has a HUF price, photo URL,
-colour and sizes. Categories covered sweaters, tops, jeans, trousers, jackets,
-coats and dresses; 9 % had no mapped category, and the curated lists do not yet
-include shirts, skirts, shoes, bags or accessories. Cropp's women's shorts
-category answered 404 and was removed from the configuration. The policies for
-these shops remain **pending** in the repository:
-the local run was approved for local evaluation only.
+```mermaid
+flowchart LR
+  Q[Hungarian or English words] --> H[Read the query: 476-entry dictionary, suffixes, compounds, price, size, colour, gender]
+  H --> T["English text: 'a photo of red women's shoes'"]
+  T --> E[FashionSigLIP text embedding]
+  E --> S1[Similarity to product photos]
+  E --> S2[Similarity to the product-text index]
+  S1 --> B[Blend]
+  S2 --> B
+  B --> R[Fuse with word matches, reciprocal rank fusion]
+  R --> O[Results and 'Searching for ...']
+```
 
-Earlier checks: Zara and Pull&Bear did not yield usable live product data, and
-H&M returned HTTP 403. Most large Hungarian shops block or challenge crawlers,
-need JavaScript, or opt out of AI crawling; the
-[candidate list](docs/hungarian-source-candidates.md) records each one and why.
-ABOUT YOU and Answear advertise affiliate feeds, the better route for them:
-publisher access, feed samples, and image-use terms are still needed.
+## API routes
 
-A private beta needs two approved sources with at least 100 current offers in
-one category, 30 manually checked offers per source, 30 consented shopping
-tasks with at least 24 successful, permitted image relevance evidence, and a
-live source-to-browser test. The [application progress](docs/application-progress.md)
-tracks the implemented work and open gates. The [release handoff](docs/release-gate-handoff.md)
-lists the exact outstanding evidence. The [partner access handoff](docs/partner-access-handoff.md)
-and [shopper research handoff](docs/shopper-research-handoff.md) provide the
-operator steps. The [task evaluation guide](docs/task-evaluation-guide.md)
-describes how to record real-user results and replay text/photo rankings.
-Private task inputs stay outside Git; the report excludes queries and photos.
+| Route | Purpose |
+| --- | --- |
+| `GET /api/v1/health` | Service status, latest catalogue timestamp, photo and look capability, analytics setting, demo mode. |
+| `GET /api/v1/search` | Eligible offers. Parameters: `q`, `category`, `colour`, `size`, `source`, `gender` (`women`, `men` or `kids`), `min_price`, `max_price`, `on_sale=1`, `sort` (`price-asc`, `price-desc`, `recent`, `relevance`, `discount`), `limit`, `cursor`. Each offer carries its `deal` (was price, percent, `shop` or `tracked`). A first page adds `facets` (counts per shop, category, size, gender and colour, on-sale count, price range) and `understood` (the words kept, the gender and size read from them, the words dropped). |
+| `GET /api/v1/shops` | The shops a search can show offers from now, for the shop filter (clothing only). |
+| `GET /api/v1/all-deals` | Deals from every kind of shop. Parameters: `type` (`fashion`, `electronics`, `home`, `beauty`, `toys`, `books`, `sport`, `pets`, `food`, `other`), `q`, `source`, `min_discount` (0–90), `min_price`, `max_price`, `sort` (`discount`, `price-asc`, `price-desc`), `limit` (1–50), `cursor`. Each item is an offer with its `deal`, `type` and `type_label`. A first page adds `facets`: counts per type and shop, counts at 20, 40 and 60 % off, and the `total`. |
+| `GET /api/v1/offers/{id}` | One current, permitted offer or 404. |
+| `POST /api/v1/offers/{id}/recheck` | Read a shown offer's product page again when its last check is older than 6 hours (`FASHION_FINDER_RECHECK_AFTER_HOURS`); one at a time, a gap per shop, 120 an hour. Off for the demo and with `FASHION_FINDER_LIVE_RECHECK=0`. |
+| `GET /api/v1/search/look` | Match by look; returns `interpreted_query` and `interpretation` (language, translation, colour, category, size, price limits). |
+| `POST /api/v1/search/image` | Photo search over an enabled photo index (or the five demo samples); returns what it understood in `query`. Uploads: up to 5 MB and 2048×2048 px; the page sends 1024 px. |
+| `POST /api/v1/events` | Coarse daily metrics, only when analytics is enabled. |
+| `/api/v1/admin/*` | Staff only: sign-in, pipelines, shops and starting a run, for the website's admin. Session login with CSRF; see the [admin guide](docs/admin.md). |
+| `GET /api/v1/ingest/due`, `GET /api/v1/ingest/known`, `POST /api/v1/ingest/offers` | Token-only API for a refresh runner (503 unless `FASHION_FINDER_INGEST_TOKEN` is set); never publishes by itself and refuses demo and practice rows. |
+| `GET /api/v1/ingest/photos`, `POST /api/v1/ingest/image-index` | Same token. A runner builds the photo index: it asks which permitted photos are missing, then uploads their vectors (never the photos). |
+| `GET /api/v1/ingest/snapshot` | Same token. The catalogue and photo index as one archive, with every table outside the catalogue emptied; the refresh workflow publishes it as a release file. |
 
-## Collection tools and source status
+## Where the code lives
 
-- **Scrapy:** discovery (`collect`) and refresh (`refresh`) with RFC 9309 robots
-  handling, Crawl-delay, per-host pacing and stops on 401/403 or a CAPTCHA (robots
-  and opt-outs are skipped while politeness is off). Five LPP shops (Reserved,
-  Sinsay, Mohito, House, Cropp) are `reviewed`; 108 more are `auto`, read by the
-  generic sitemap, shape-learning and structured-data collector. A shop that
-  publishes schema.org product data can be added as configuration.
-  `benchmark-extraction` classifies a shop's extraction method and timing.
-- **Scheduled pipelines:** two GitHub Actions workflows share the steps in
-  `.github/workflows/fashion-finder-pipeline.yml`. The **clothes** pipeline
-  (`fashion-finder-clothes.yml`, clothing shops) runs at 08:17 (discover) and 20:17
-  (refresh) Budapest time, then `index-photos` (photo vectors only, cached with
-  `actions/cache`). The **deals** pipeline (`fashion-finder-deals.yml`, every other
-  kind of shop, marketplaces included) runs at 10:47 and 22:47 with a 90-minute crawl
-  and no photo step. Each shop runs in exactly one (`--pipeline clothes|deals`). Both
-  post to the token-protected ingest API, share one concurrency group so only one
-  writes at a time, and publish the catalogue snapshot the API restores after a wipe.
-  They skip until the `FASHION_FINDER_API_URL` and `FASHION_FINDER_API_TOKEN` secrets
-  exist. See "Hosted demo" in the [scraper guide](docs/scraper.md).
-  The same commands run as a Render cron job or on a self-hosted runner.
-- **Admin:** the website's `/admin`, in the site's design, has a **Pipelines** page
-  that explains each pipeline, shows its next and last runs, and starts it on GitHub
-  (**Find new products** or **Update prices**), and a **Shops** page that shows each
-  shop's last check (ok, partial, blocked, failed, empty), what changed, and which
-  shops the config parks or blocks. After sign-in the header shows an **Admin** tab.
-  The API's Django `/admin/` keeps the same two pages. Setup on Render:
-  [admin guide](docs/admin.md).
-- **Playwright:** Chromium rendering for shops marked `rendering = "browser"`
-  (Footshop and ABOUT YOU). It does not guarantee access to a blocked storefront.
-- **Crawlee:** compared with Scrapy on a local fixture; it is not required at
-  runtime.
-- **Feeds:** local CSV imports support all six source keys. ABOUT YOU and
-  Answear are feed-only candidates with a dry-run validator and configurable
-  local XML-to-CSV conversion; publisher access, the actual field mapping, and
-  rights remain pending.
+| Path | Responsibility |
+| --- | --- |
+| `web/app/page.tsx`, `web/app/_components/` | Shopper page, header with the Search and Deals tabs, and the live filter row (`live-filters.tsx`). |
+| `web/app/deals/`, `web/lib/all-deals.ts`, `web/lib/sections.ts` | The Deals tab (`/deals`): filters in the address, response checks, type chips; the two header tabs. |
+| `web/app/admin/`, `web/lib/admin.ts` | The admin (`/admin`, `/admin/shops`): sign-in, pipeline cards and start buttons, shop list and filters; the Admin header tab after sign-in. |
+| `web/lib/` | Filter state and URLs (`filters.ts`, `search-url.ts`), deal and re-check answers (`deals.ts`, `recheck.ts`), budget phrases (`query.ts`), photo crop and upload, look-search display. |
+| `src/fashion_finder_data/collectors.py`, `discovery.py`, `structured_data.py`, `politeness.py` | Discovery crawls, schema.org and embedded-JSON extraction, robots and pacing. |
+| `src/fashion_finder_data/shape_learning.py`, `page_events.py` | Product-page shapes learned from a sitemap or a site walk; prices read from a shop's analytics event. |
+| `src/fashion_finder_data/source_definitions.toml`, `sources.py` | Every shop as validated configuration (hosts, start pages, sitemaps, status). |
+| `src/fashion_finder_data/scheduler.py`, `runner.py`, `api/ingest.py` | Refresh queue, backoff, removal rules and the API-mode runner. |
+| `src/fashion_finder_data/image_fetch.py`, `image_index.py`, `query_understanding.py`, `visual_encoder.py` | Photo download, photo index, auto focus, zero-shot reading and the pinned models. |
+| `src/fashion_finder_data/photo_runner.py`, `hosted_index.py` | `index-photos`: a runner encodes permitted photos and uploads vectors; the API checks and merges them into the photo index. |
+| `src/fashion_finder_data/text_match.py`, `hungarian.py`, `look_query.py`, `look_search.py`, `product_text.py` | Hungarian word handling, query reading and look-search ranking. |
+| `src/fashion_finder_data/practice/` | Licence-safe practice catalogue and the search benchmark. |
+| `src/fashion_finder_data/feed.py`, `refresh.py` | Partner feed import and the feed worker. |
+| `src/fashion_finder_data/schema.py`, `pipeline.py`, `storage.py` | Validation, normalisation, raw archive and SQLite writes. |
+| `src/fashion_finder_data/public_catalogue.py`, `api/` | Policy-aware search, filter counts and Django HTTP routes. |
+| `src/fashion_finder_data/smart_query.py`, `sizes.py` | Reading gender, size and fillers from the words, dropping words that match nothing; size labels, order and fit. |
+| `src/fashion_finder_data/deals.py`, `live_check.py` | Which offers are on sale and by how much; the live re-check of a stale offer. |
+| `src/fashion_finder_data/departments.py` | The type of each offer (fashion, electronics, home…) for Deals, and which offers the clothing search shows. |
+| `src/fashion_finder_data/snapshot.py` | The public catalogue snapshot the free API restores on start. |
+| `src/fashion_finder_data/catalogue/` | Django models, migrations, the read-only staff admin and its Pipelines and Shop health pages, and the admin JSON routes the website uses (`admin_api.py`). |
+| `src/fashion_finder_data/github_actions.py`, `shop_checks.py`, `shop_health.py` | Starting the workflows from the admin; one check per shop per run; the Shop health rows. |
+| `config/source-policies.*.json` | The example (all pending) and the hosted demo's policy. |
+| `tests/`, `web/lib/*.test.ts`, `.github/workflows/` | Tests, CI, and the scheduled refresh. |
 
-### TODO: Awin product-data integration
+## Development
 
-- [ ] Register Fashion Finder as an **Awin publisher** (not an advertiser). Use the public Fashion Finder website/demo as the promotional property and describe it accurately as a Hungarian fashion product-discovery and price-comparison platform.
-- [ ] Complete Awin publisher verification and wait for account approval.
-- [ ] Create an Awin Personal Access Token (PAT) and record the publisher ID. Store credentials only as GitHub Actions secrets or local environment variables; never commit them.
-- [ ] Read the [Awin Search Products API documentation](https://help.awin.com/apidocs/search-products) and confirm the current endpoint, authentication, rate limits, eligible account access and response schema.
-- [ ] Run a small API experiment using `locale=hu_HU` and queries such as `women jacket`, `sneakers`, `jeans` and `coats`.
-- [ ] Measure Hungarian retailer coverage, product counts, HUF price coverage, availability, image URLs and canonical product URLs. Distinguish active affiliate tracking links from `joinUrl` results for advertisers not yet joined.
-- [ ] Apply to relevant retailer programmes individually where useful; do not assume publisher registration automatically approves every advertiser.
-- [ ] Confirm each advertiser's terms for product-data storage, display, price refresh, image use and affiliate-link requirements before importing or publishing its offers.
-- [ ] Implement an Awin adapter that maps approved API results into the existing normalized offer schema, preserving retailer identity, source/provider, source product ID, canonical URL, tracking URL, currency, availability and observed timestamp.
-- [ ] Add deduplication, freshness checks, error handling and tests using saved sample responses. Keep Awin collection separate from direct retailer scraping.
-- [ ] Add the adapter to scheduled ingestion only after access, permissions and field mapping have been verified.
+GitHub Actions runs the Python and web checks and builds both Docker images on every
+push and pull request. Locally:
 
-**Useful starting points:** [Awin publisher registration](https://www.awin.com/gb/publisher) · [Search Products API](https://help.awin.com/apidocs/search-products).
-
-**Cost assumption to verify:** Publisher registration is advertised as free, but API access, advertiser participation, usage limits and data-use rights must be checked against the actual approved account and programme terms. Do not assume every retailer's catalogue is available or that every product image may be reused.
-
-See the [source and licence review](docs/source-review.md),
-[live source checks](docs/live-source-status.md), and
-[remaining source decisions](docs/remaining-roadmap-decisions.md). The
-[data research and plan](docs/data-research/README.md) sizes the working shops,
-surveys new Hungarian shops, compares affiliate feed routes and lists licence-safe
-test datasets.
-
-## Ingestion pipeline in detail
-
-1. Collect a small batch from one source.
-2. Save raw source output to `data/raw/` as JSONL.
-3. Normalize to the shared schema.
-4. Validate fields and flag missing or malformed data.
-5. Deduplicate by source plus source product ID/URL.
-6. Upsert offers into local SQLite and append price observations.
-7. Export normalized results and a collection-run report.
-
-See the [architecture](docs/architecture.md), [data schema](docs/data-schema.md),
-[pipeline roadmap](docs/roadmap.md), and [application implementation plan](docs/application-implementation-plan.md)
-for the full contracts and delivery sequence.
-
-## Development stack and checks
-
-- Python 3.12
-- Scrapy (robots-aware HTTP collection)
-- Playwright for Python (optional Chromium rendering in the collector and diagnostics)
-- Pydantic for schema validation
-- Django ORM and migrations with SQLite for local persistence, API, and catalogue review
-- Next.js and TypeScript for the shopper page
-- Optional ONNX Runtime with pinned local Marqo-FashionSigLIP vision and text models
-  (INT8 by default), an optional pinned opus-mt-hu-en translator, and a ViT baseline
-- Docker Compose, Gunicorn, and WhiteNoise for local deployment
-- JSONL for raw snapshots and portable exports
-- Pytest, Ruff, ESLint, and TypeScript checks
-
-GitHub Actions runs the Python and web checks and builds both Docker images on
-pushes and pull requests. Local Python checks:
-
-```powershell
+```bash
 python -m pytest
 python -m ruff check .
 python -m ruff format --check .
+cd web && npm run typecheck && npm run lint && npm test
 ```
 
-Existing SQLite catalogues are adopted by `fashion-finder migrate`; see the
-[local app setup](docs/app-local-setup.md) before starting a development server.
-
-## Windows quick start
-
-```powershell
-py -3.12 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-pip install -e ".[dev]"
-# Required for --browser collection and browser diagnostics
-python -m playwright install chromium
-```
-
-From the repository root, try one bounded Reserved sample:
-
-```powershell
-fashion-finder sources list
-fashion-finder collect reserved --limit 1
-fashion-finder collect all --limit 1
-fashion-finder collect reserved --limit 3 --url https://www.reserved.com/hu/hu/noi/ruhak
-fashion-finder collect sinsay --limit 300
-fashion-finder collect cropp --limit 500 --url https://www.cropp.com/hu/hu/ferfi/ruhazat/farmerek
-fashion-finder collect zara --browser --limit 3
-fashion-finder collect hm --browser --limit 3
-fashion-finder collect pullandbear --browser --limit 3
-fashion-finder report <run-id>
-fashion-finder export data/exports/catalogue.csv
-```
-
-`collect all` runs the sources marked `reviewed` or `auto` in `source_definitions.toml` (113 shops today; `--pipeline clothes` or `deals` takes one pipeline's share); `blocked`, `candidate` and `feed-only` sources need an explicit name. It reports each retailer independently and exits nonzero when any source fails. Use `--url https://...` with a single source to test a specific Hungarian category or product URL. Only HTTPS pages on that retailer's Hungarian storefront are accepted. The CLI never logs in, solves CAPTCHAs, or works around HTTP 403. Requests identify themselves as `FashionFinderBot` with a contact URL (`--contact-url` or `FASHION_FINDER_CONTACT_URL`). Discovery (`collect`) and refresh of known offers (`refresh`) are separate commands; see [the scraper guide](docs/scraper.md).
-
-`--browser` renders both category and product pages in Chromium before the existing
-parsers run. Scrapy checks `robots.txt` before each top-level navigation. Its
-ten-second request delay applies to those navigations; Chromium also loads page
-assets such as scripts and images. The per-source product limit, local storage,
-and run reports still apply. The collector waits
-1.5 seconds for scripts after each navigation; adjust with `--browser-wait-ms 3000`
-(0–10000) if a page renders slowly. Run each blocked source separately to see its
-own report. Browser mode has not produced verified records for Zara, H&M, or
-Pull&Bear; a browser may still receive HTTP 403 or pages without usable prices.
-
-To check whether a normal Chromium browser can see one category without importing data,
-run `python scripts/browser_diagnostic.py zara` after installing Chromium with
-`python -m playwright install chromium`. Repeat with `hm` or `pullandbear`.
-It reports the HTTP status and visible product link/price counts without importing
-any records. A browser can render JavaScript, but it cannot guarantee access to
-pages that return HTTP 403. The diagnostic uses no stealth settings.
-
-Reserved, Sinsay, Mohito, House and Cropp run on one LPP storefront platform. Their
-category pages embed the listed products with price, regular price, images, colour and
-per-size stock, so collection stores offers straight from the listing without one
-request per product. Listings are cumulative (`?page=N` repeats earlier pages), so the
-collector jumps to the page that should cover `--limit`. On 2026-10-13, 300 Sinsay
-jackets took three category requests (pages 1, 5 and 6), not 300 product requests. One product listed under alias URLs
-(`coat-2-…`) is stored once, under its plain URL. Pages without the embedded listing
-fall back to following product links.
-
-Reserved recognizes the public `kabatok`, `ruhak`, and `puloverek` category paths as coats, dresses, and sweaters. For LPP category URLs, a final path word such as `dzsekik` or `farmerek` maps to its category; a path that names two categories, such as `dzsekik-kabatok`, stays unclassified. The H&M adapter can read complete HUF offers from category cards if the page is accessible, but the live Scrapy check here was blocked before parsing.
-
-Every collection writes raw JSONL under `data/raw/<source>/`, a run report under `data/reports/`, offers and price changes in `data/fashion_finder.sqlite`, and refreshed JSONL/CSV exports under `data/exports/`. These local outputs are ignored by Git. Repeat runs update an offer and add a price observation only when its price or currency changes.
-
-Search the stored HUF offers without making another retailer request:
-
-```powershell
-fashion-finder search --query dzseki --max-price 30000 --sort price-asc
-fashion-finder search --query "fekete kabát" --sort relevance
-fashion-finder search --category dresses --source reserved --sort recent --limit 10
-```
-
-Text search ignores accents and translates common clothing and colour words both ways,
-so `black coat`, `fekete kabát` and `fekete kabat` find the same listings, Hungarian
-or English. It matches title, brand, description, category and colour, word by word:
-a word of four or more letters may start or end a longer word (`kabát` finds
-`kabátok` and `gyapjúkabát`), while a shorter one must be a whole word, so `red` no
-longer matches `Redőzött`. `--sort relevance` (the shopper page's **Best match**)
-ranks title hits above category or colour hits, and exact words above partial ones.
-The web colour filter works the same way (`blue` matches `sötétkék`), and a size
-such as `M` matches a combined size like `M/L`. The API's search also reads who an
-item is for and a size out of the words, adds English sport and clothing words
-(`football`, `hoodie`, `trainers`) to the Hungarian ones, and drops words that match
-nothing; see [How it works](#how-it-works).
-
-Search pages use a keyset cursor: scrolling to the end loads the page after the last
-result shown, even if that item has since sold out or changed price.
-
-Search returns JSONL with source links, prices, category, image URLs, and last-seen time. The default currency is HUF; use `--currency` for another stored currency. Budget comparisons and price sorting use exact decimal values within one currency. Results reflect the last collection, so unknown stock remains `unknown`.
-
-Known English and Hungarian category labels map to shared keys such as `coats`, `jackets`, `dresses`, `sweaters`, and `shirts`. The original label is kept as `source_category`. Unknown labels stay unclassified and appear in quality reports instead of being guessed. Opening an older SQLite database adds `source_category` and maps its existing category values once.
-
-Check freshness and field quality by retailer and category:
-
-```powershell
-fashion-finder quality --stale-after-days 7
-fashion-finder quality --output data/reports/quality-check.json
-```
-
-The report counts old observations, missing fields, unmapped categories, malformed stored values, and unknown availability. It does not contact retailers or change offer status. An old observation means the listing needs another check; it does not prove the item was removed or sold out. `--output` creates a new JSON file and refuses to overwrite an existing one.
-
-List offers that need a direct check:
-
-```powershell
-fashion-finder recheck --source reserved --stale-after-days 7 --limit 20
-```
-
-This command is read-only. It includes a direct URL only when the stored URL still passes
-the retailer and Hungarian-market checks. Missing items in a bounded sample and HTTP
-errors do not mark offers unavailable. See the [source-specific removal policy](docs/remaining-roadmap-decisions.md#removal-and-stock-policy).
-
-To replay a raw file without network access:
-
-```powershell
-fashion-finder ingest reserved data/raw/reserved/<run-id>.jsonl
-```
-
-If a retailer provides an authorized product export, import a local CSV:
-
-```powershell
-fashion-finder import-feed zara path/to/authorized-products.csv
-fashion-finder validate-feed aboutyou path/to/mapped-aboutyou.csv
-fashion-finder map-xml-feed aboutyou path/to/download.xml path/to/mapping.json path/to/mapped-aboutyou.csv --observed-at <ISO-8601-download-time>
-```
-
-The CSV needs `product_url,name,price,currency` headers. Optional headers are
-`sku,brand,category,description,original_price,image_url,colour,size,availability`.
-Use one product per row, a full HTTPS URL on that retailer's Hungarian storefront,
-and `HUF` prices. The command reads a local file; it does not fetch a feed URL or
-grant permission to collect retailer content. Valid rows enter the same raw archive,
-database, exports, and run report as web collection. Invalid rows are counted and
-reported; a partial import exits nonzero. Scheduled feeds and `validate-feed`
-also require `observed_at` with a timezone. The dry-run validator writes no
-database or raw archive. No partner feed for the candidate sources has been
-provided or verified; see the [onboarding steps](docs/hungarian-source-candidates.md).
-
-LPP sources page through a category until `--limit` is met. Other sources sample the first category page only. Neither covers a full catalogue unless you pass its categories with `--url`. The limit is 1–60,000 product offers per source across all starting URLs; `--max-requests` and `--time-budget-minutes` bound the actual work, and each host keeps at least a 10-second delay (longer when its robots.txt asks for it; 1 second with `FASHION_FINDER_POLITENESS=off`). A JSONL export contains product and image URLs, but this does not grant rights to republish retailer content or images.
-
-## First success criteria
-
-- Source inventory and code-licence decisions are documented.
-- Fixture records can pass through normalization and validation.
-- A small collector batch produces raw JSONL and normalized output.
-- Repeat runs update existing offers rather than creating duplicates.
-- Each run records item counts, failures and timestamps.
-- Prices, currency and product URLs can be manually verified for a sample.
-
-## Important boundaries
+## Boundaries
 
 - Software licences cover source code, not retailer content collected through it.
-- Public visibility does not itself grant permission to reuse source code.
-- Site terms, content rights and source-specific limitations are separate from code licensing.
-- Do not design collectors to bypass logins, CAPTCHAs, access controls, or explicit blocks.
-- This is a local feasibility experiment; country coverage, freshness and output quality remain unverified until tested.
+- Site terms and content rights are separate from code licensing.
+- Collectors never bypass logins, CAPTCHAs, access controls or explicit blocks.
+- Going public needs each shop's permission or a licensed feed; the release gates are
+  in the [release handoff](docs/release-gate-handoff.md).
 
+## More docs
 
-## General shopping deals expansion
-
-The Deals catalogue is being extended beyond fashion to cover Hungarian offers across electronics, furniture, home, DIY, beauty, books, toys, pets, food and other categories, plus coupon and conditional promotions. The implementation plan, current coverage audit, scheduling recommendation and TODO checklist are in [General shopping deals expansion](docs/general-deals-expansion-plan.md).
+[Architecture](docs/architecture.md) · [data schema](docs/data-schema.md) ·
+[command line](docs/cli.md) · [Windows setup](docs/local-setup-windows.md) ·
+[image index](docs/local-image-index.md) ·
+[benchmark results](docs/benchmark-results.md) ·
+[application progress](docs/application-progress.md) ·
+[deals expansion plan](docs/general-deals-expansion-plan.md) ·
+[roadmap](docs/roadmap.md)
