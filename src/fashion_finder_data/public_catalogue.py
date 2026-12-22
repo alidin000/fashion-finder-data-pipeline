@@ -314,6 +314,12 @@ def _approved_pairs(
     ]
 
 
+def _may_sell_clothing(source_key: str) -> bool:
+    """A clothing shop or a marketplace; an unknown shop counts as clothing."""
+    source = SOURCES.get(source_key)
+    return source is None or source.department in ("fashion", "mixed")
+
+
 def _rows(
     engine: Database,
     policies: dict[tuple[str, str], SourcePolicy],
@@ -321,8 +327,13 @@ def _rows(
     source: str | None = None,
     category: str | None = None,
     offer_id: int | None = None,
+    fashion_only: bool = False,
 ) -> list[dict[str, Any]]:
     pairs = _approved_pairs(policies, source)
+    if fashion_only:
+        # Shops that sell no clothing at all (IKEA, MediaMarkt…) are left out in the
+        # query, so the clothing search does not read their rows only to drop them.
+        pairs = [(key, market) for key, market in pairs if _may_sell_clothing(key)]
     if not pairs:
         return []
     approved = Q()
@@ -420,6 +431,7 @@ def search_public_catalogue(
         policies,
         source=None if want_facets else source,
         category=None if want_facets else category,
+        fashion_only=True,
     )
     visible = fold_size_pages(
         [
