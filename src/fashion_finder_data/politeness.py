@@ -453,13 +453,21 @@ class PoliteRobotsMiddleware(RobotsTxtMiddleware):
             fetched = instant(cached["fetched_at"])
             if fetched and time.time() - fetched.timestamp() < TDMREP_TTL_SECONDS:
                 return json.loads(cached["tdmrep"])
+        meta = {"dont_obey_robotstxt": True, "kind": "tdmrep"}
         tdm_request = Request(
-            origin + "/.well-known/tdmrep.json",
-            meta={"dont_obey_robotstxt": True, "kind": "tdmrep"},
-            callback=NO_CALLBACK,
+            origin + "/.well-known/tdmrep.json", meta=dict(meta), callback=NO_CALLBACK
         )
         try:
             response = await self.crawler.engine.download_async(tdm_request)
+            reasons = list(response.meta.get("redirect_reasons") or [])
+            if "meta refresh" in reasons:
+                # An HTML page at the address pointed elsewhere by a meta refresh: eMAG's
+                # 404 page leads to its home page (2026-12-22). Judge that page by its
+                # own status, not by where it leads.
+                address = response.meta["redirect_urls"][reasons.index("meta refresh")]
+                response = await self.crawler.engine.download_async(
+                    Request(address, meta={**meta, "dont_redirect": True}, callback=NO_CALLBACK)
+                )
         except Exception:  # noqa: BLE001 - any failure means the rules are unreadable
             return None
         if 300 <= response.status < 500 and response.status != 429:

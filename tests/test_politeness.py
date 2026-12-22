@@ -279,3 +279,30 @@ def test_politeness_off_skips_robots_and_mining_reservations(shop, monkeypatch) 
     assert {entry["headers"].get("User-Agent") for entry in fake.log} == {
         "FashionFinderBot/0.1.0 (+https://example.org/contact)"
     }
+
+
+REFRESH_HOME = (
+    b'<html><head><meta http-equiv="refresh" content="5; URL=&quot;/&quot;"></head></html>'
+)
+
+
+@pytest.mark.parametrize(("status", "stopped"), [(404, None), (200, "unreadable TDMRep file")])
+def test_a_tdmrep_address_that_refreshes_elsewhere_is_judged_by_its_own_status(
+    shop, status, stopped
+) -> None:
+    # www.emag.hu answers /.well-known/tdmrep.json with an HTML 404 page whose meta
+    # refresh leads to the home page (2026-12-22). The 404 means no file; a 200 HTML
+    # page at the address is still unreadable, so the shop stops.
+    fake = shop(
+        {
+            "/robots.txt": [(404, {}, b"")],
+            "/.well-known/tdmrep.json": [(status, {"Content-Type": "text/html"}, REFRESH_HOME)],
+            "/": [page()],
+            "/a": [page()],
+        }
+    )
+    result = run(fake, ["/a"])
+    assert ("/a" in fake.paths()) is (stopped is None)
+    assert result["telemetry"]["stopped"] == (
+        f"unreadable TDMRep file on {fake.base.split('//')[1]}" if stopped else None
+    )

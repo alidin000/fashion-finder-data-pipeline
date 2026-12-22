@@ -23,7 +23,9 @@ challenge page appeared. The scraped data stayed in a scratch directory outside 
   1,155 in stock, 1 out of stock.
 - **TDMRep:** `/.well-known/tdmrep.json` answered 301 without a target on Reserved and
   Mohito and 404 on Sinsay: no reservation. The text collector checks it once per host
-  and caches it for 7 days.
+  and caches it for 7 days. eMAG answers 404 with an HTML page whose meta refresh leads
+  home (22 December 2026); the collector judges that page by its own status, so the
+  404 still means no file.
 - **Product pages vs listings:** LPP product pages carry JSON-LD with price but no sizes;
   the category listing's embedded JSON has sizes and per-size stock. LPP shops therefore
   refresh through their listings (`refresh = { strategy = "listing" }`): 3 requests
