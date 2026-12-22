@@ -17,6 +17,122 @@ Expand All deals from a fashion-heavy catalogue into a Hungarian shopping-deals 
 - This does not yet cover every kind of promotion: coupon codes, cart-level discounts, multi-buy/bundle offers, gifts, cashback, free delivery, member-only offers or bank-card promotions need separate promotion records and validation rules. Do not label these as a percentage discount unless the saving can be calculated and verified.
 - A live `source=newbalance` API request returned 246 deals, so the source filter works at the API level. The page itself initially renders a loading state to a non-browser fetcher; verify it in a real browser before concluding that the frontend has loaded results.
 
+
+## Expanded Hungarian retailer discovery (22 December 2026)
+
+This is a researched candidate longlist, not a claim that every Hungarian retailer has been found. The official Hungarian storefronts below were located and checked as real retail destinations. **Website verified does not mean scraper/feed verified, permission granted, or that a public product feed exists.** Before enabling a source, inspect its robots rules, terms, product page structure, category pages/sitemaps, and any affiliate programme permissions.
+
+### Already represented in the current source inventory
+
+These are not new additions to configure; use them as existing coverage and audit their department mapping:
+
+| Category | Retailer | Hungarian storefront | Current project note |
+|---|---|---|---|
+| Marketplace / mixed | eMAG | https://www.emag.hu/ | Already configured as mixed; verify product-level classification for electronics, home, toys and appliances. |
+| Marketplace / mixed | Pepita | https://pepita.hu/ | Already configured as mixed; broad categories include electronics, furniture, pets, books, food and DIY. |
+| Home & garden | IKEA | https://www.ikea.com/hu/hu/ | Already configured as home. |
+| Home & DIY | Praktiker | https://www.praktiker.hu/ | Already configured as home; includes building, garden, lighting, appliances and furniture. |
+| Mixed retail | Tchibo | https://www.tchibo.hu/ | Already configured as mixed; audit category mapping across home, clothing, kitchen and other rotating offers. |
+
+The existing source inventory also contains multiple sport/outdoor retailers, including Decathlon, INTERSPORT, Sportisimo, Sportano and Sports Direct. Their storefronts span apparel, footwear, equipment and accessories; audit whether each should be a mixed source rather than assigning every product to Fashion.
+
+### New candidates — electronics, computers and gaming
+
+| Retailer | Official Hungarian storefront | Relevant range / reason to investigate |
+|---|---|---|
+| Alza | https://www.alza.hu/ | Phones, laptops, components, appliances, tools, office and home products. |
+| MediaMarkt | https://www.mediamarkt.hu/ | Consumer electronics, phones, computing, gaming, appliances and home technology. |
+| Euronics | https://euronics.hu/ | Large appliances, phones, tablets, computing, gaming, home, beauty and garden. |
+| PCX | https://www.pcx.hu/ | Computers, components, peripherals, laptops and phones. |
+| Aqua | https://www.aqua.hu/ | Computers, laptops, components, consumer and home electronics. |
+| Notebook.hu | https://www.notebook.hu/ | Laptops, computers and accessories. |
+| Konzolvilág | https://www.konzolvilag.hu/ | Consoles, games and gaming accessories. |
+| Muziker | https://www.muziker.hu/ | Musical instruments, audio, DJ, studio, video and related technology. |
+| HangszerPláza | https://hangszerplaza.hu/ | New and used instruments, sound/light equipment, studio and multimedia products. |
+
+### New candidates — furniture, home, garden and DIY
+
+| Retailer | Official Hungarian storefront | Relevant range / reason to investigate |
+|---|---|---|
+| JYSK | https://jysk.hu/ | Beds, mattresses, bedroom, living room, garden and home textiles. |
+| XXXLutz | https://www.xxxlutz.hu/ | Furniture, lighting, kitchen, bathroom, textiles and home accessories. |
+| mömax | https://www.moemax.hu/ | Furniture, office, lighting, kitchen, garden and decor. |
+| Möbelix | https://www.moebelix.hu/ | Furniture, textiles, household and kitchen products. |
+| OBI | https://www.obi.hu/ | DIY, building materials, garden, lighting, bathroom and technical products. |
+| BAUHAUS | https://www.bauhaus.hu/ | DIY, tools, building, garden, home and workshop supplies. |
+| Oázis Kertészet | https://oazis.hu/ | Plants, gardening and garden-related products; verify online catalogue completeness. |
+
+### New candidates — beauty, drugstores and pharmacy retail
+
+| Retailer | Official Hungarian storefront | Relevant range / reason to investigate |
+|---|---|---|
+| Notino | https://www.notino.hu/ | Perfume, cosmetics, skincare, haircare and personal care. |
+| dm | https://www.dm.hu/ | Drugstore, beauty, personal care, household, baby and selected grocery products. |
+| Rossmann | https://shop.rossmann.hu/ | Beauty, personal care, household, baby, health, food and pet categories. |
+| BENU | https://benu.hu/ | Pharmacy retail, baby-mother, beauty, health and wellness products. |
+| Patika24 | https://www.patika24.hu/ | Pharmacy webshop and consumer health categories. |
+
+For pharmacy sources, define a specific compliance boundary before collection or promotion: do not treat prescription-only medicines as ordinary shopping deals. Check the rules that apply to each product class and advertiser; start with non-medicinal personal care, cosmetics, baby and general wellness products where appropriate.
+
+### New candidates — pets
+
+| Retailer | Official Hungarian storefront | Relevant range / reason to investigate |
+|---|---|---|
+| zooplus | https://www.zooplus.hu/ | Pet food and supplies for dogs, cats, small animals, birds, aquatics and horses. |
+| Fressnapf | https://www.fressnapf.hu/ | Pet food, toys, bedding and animal accessories. |
+| Petissimo | https://www.petissimo.hu/ | Pet food, accessories and animal-care products. |
+
+### New candidates — books, toys and baby products
+
+| Category | Retailer | Official Hungarian storefront |
+|---|---|---|
+| Books / media | Libri | https://www.libri.hu/ |
+| Books / media | Bookline | https://bookline.hu/ |
+| Toys | REGIO JÁTÉK | https://www.regiojatek.hu/ |
+| Toys | JátékNet | https://www.jateknet.hu/ |
+| Baby / children | Babaszafari | https://babaszafari.hu/ |
+| Baby / children | Mini-Manó Babacentrum | https://www.minimano.hu/ |
+| Baby / household | Pelenka.hu | https://www.pelenka.hu/ |
+
+### New candidates — groceries and everyday essentials
+
+| Retailer | Official Hungarian storefront | Relevant range / reason to investigate |
+|---|---|---|
+| Kifli.hu | https://www.kifli.hu/ | Grocery, bakery, fresh food, drinks, baby, home care, beauty, flowers and pets. |
+| Tesco Online | https://bevasarlas.tesco.hu/shop/hu-hu/ | Grocery, household, baby, seasonal and selected non-food products. |
+| Auchan Online | https://www.auchan.hu/ | Grocery, household, technical goods and general hypermarket assortment. |
+
+**SPAR note:** do not list the old SPAR Online Shop as an independent web collector target. SPAR Hungary states that from 21 March 2025 its online shop moved to the Wolt platform and orders are placed there. Treat it as a potential Wolt/partner integration only after checking available merchant data access and terms.
+
+### New candidates — automotive and office supplies
+
+| Category | Retailer | Official Hungarian storefront |
+|---|---|---|
+| Automotive parts / accessories | Bárdi Autó | https://www.bardiauto.hu/webshop/ |
+| Automotive parts / accessories | UNIX Autó | https://www.unixauto.hu/ |
+| Office supplies / stationery | OfficeMarket | https://www.officemarket.hu/ |
+
+### Separate marketplace / second-hand investigation
+
+| Marketplace | Official Hungarian storefront | Handling recommendation |
+|---|---|---|
+| Jófogás | https://www.jofogas.hu/ | Classified listings include private sellers and used goods; keep separate from verified retailer markdowns and label condition/seller clearly. |
+| Vinted | https://www.vinted.hu/ | Already represented in the source inventory; second-hand marketplace, not a conventional retailer price feed. |
+
+### First-wave implementation shortlist
+
+Start with sources that have a broad assortment and a strong chance of returning offers across several non-fashion types:
+
+1. **Electronics:** Alza, MediaMarkt, Euronics, PCX and Aqua.
+2. **Furniture / home:** JYSK, XXXLutz, mömax and Möbelix.
+3. **DIY / garden:** OBI and BAUHAUS.
+4. **Drugstore / beauty:** dm, Rossmann and Notino.
+5. **Pets:** zooplus, Fressnapf and Petissimo.
+6. **Books / toys / baby:** Bookline, Libri, REGIO JÁTÉK, JátékNet and Babaszafari.
+7. **Groceries:** Kifli, Tesco and Auchan.
+
+This shortlist is about category coverage and business relevance, not confirmed crawler compatibility. Prefer a permitted affiliate/product feed where available; otherwise perform a small, compliant live feasibility test before adding the shop to `collect all`. Track each retailer with separate statuses for `website_verified`, `terms_reviewed`, `robots_checked`, `feed_available`, `collector_tested`, `policy_approved` and `public`. Do not collapse these into one generic "supported" flag.
+
 ## Existing scheduled pipeline
 
 The existing GitHub Actions workflow `.github/workflows/fashion-finder-refresh.yml` runs at 08:17 and 20:17 Budapest time:
@@ -51,7 +167,9 @@ All adapters should emit the same canonical offer shape and then pass through no
 - [ ] Review the scheduled workflow's current politeness override before scaling collection. Do not bypass robots rules, access controls, CAPTCHAs or explicit blocks.
 
 ### P1 — broaden retailer coverage
-- [ ] Expand source definitions beyond fashion and sport: electronics retailers/marketplaces, furniture and home stores, DIY/tools, beauty, books, toys, pet supplies and grocery.
+- [ ] Work through the expanded retailer longlist above; start with the first-wave implementation shortlist and record separate discovery, terms, robots, feed, collector and publication statuses for every shop.
+- [ ] Reclassify multi-category sources such as sport retailers as `mixed` where appropriate; otherwise their non-fashion products may be forced into Fashion by the current source-level department setting.
+- [ ] Add source-specific category mappings before enabling each source; do not infer a product's type from the shop name alone.
 - [ ] Prioritize shops with public structured product data, stable sitemaps/category pages, or authorized feeds; verify each shop's terms and access rules before enabling it.
 - [ ] Add category-specific listing URLs and source department/category mappings. A marketplace should remain mixed and classify each offer from its own category metadata first.
 - [ ] Measure each source by discovered, valid, deduplicated and currently discounted offers—not by the number of configured shops.
