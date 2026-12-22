@@ -854,6 +854,242 @@ sitemaps = ["https://www.vatera.hu/sitemap/sitemap.xml"]
 sitemap_follow = 'sitemap-new-products'
 notes = "Marketplace of new and used goods, fixed price or auction: coins, clothing, tech, home. Product data with HUF price (DVF midi skirt, 13000 Ft, 2026-12-22). Small collect: 4 of 5 saved."
 
+# Home, furniture, DIY, garden and toy shops for All deals (2026-12-22). Each answered
+# robots.txt and product pages with Product JSON-LD in HUF to the plain crawler, then a
+# small `collect` run; evidence in each block.
+[sources.jysk]
+name = "JYSK"
+host = "jysk.hu"
+hosts = ["jysk.hu"]
+status = "auto"
+department = "home"
+market_paths = ["/"]
+# robots.txt lists this index (three pages, sitemap.xml?page=N). Products sit under
+# category paths beside category and inspiration pages, so the shape learner sorts them.
+sitemaps = ["https://jysk.hu/sitemap.xml"]
+# `collect --limit 5 --max-requests 20` on 2026-12-22: 5 product pages read, 12 offers saved (size variants); none with an old price.
+notes = "Furniture, bedding and garden. Two product pages gave Product JSON-LD in HUF on 2026-12-22. Its /outlet page (linked from the home page) loads products by script, so discovery uses the sitemap; the old price sits in a React props attribute not mapped yet."
+
+[sources.regiojatek]
+name = "Regio Játék"
+host = "regiojatek.hu"
+hosts = ["www.regiojatek.hu"]
+status = "auto"
+department = "toys"
+market_paths = ["/"]
+product_pattern = '/termek-[0-9]+-[^/]+\.html$'
+# Linked from https://www.regiojatek.hu/ ; 30 product links in its HTML on 2026-12-22.
+sale_urls = ["https://www.regiojatek.hu/akcios-termekek.html"]
+# `collect --limit 5 --max-requests 20` on 2026-12-22: 5 of 5 saved, all 5 with the old price.
+notes = "Toy chain. robots.txt lists no sitemap (2026-12-22). Two sale products gave Product JSON-LD with the regular price (12995 -> 10895 Ft)."
+
+[sources.jateknet]
+name = "JátékNet"
+host = "jateknet.hu"
+hosts = ["www.jateknet.hu"]
+status = "auto"
+department = "toys"
+market_paths = ["/"]
+product_pattern = '/[a-z0-9-]+-[0-9]{5,7}$'
+# Linked from https://www.jateknet.hu/ ; 36 product links in its HTML on 2026-12-22.
+sale_urls = ["https://www.jateknet.hu/ajanlat"]
+# Listed in robots.txt: one urlset of 12842 pages, 9841 of them products (2026-12-22).
+sitemaps = ["https://www.jateknet.hu/sitemap.xml"]
+# `collect --limit 5 --max-requests 20` on 2026-12-22: 5 of 5 saved; none with an old price.
+notes = "Toy webshop. Product JSON-LD gives the current price only; the page prints 'Eredeti ár' in HTML, so deals come from our own price history."
+
+[sources.butor1]
+name = "Bútor1"
+host = "butor1.hu"
+hosts = ["www.butor1.hu"]
+status = "auto"
+department = "home"
+market_paths = ["/"]
+product_pattern = '/[^/]+/[^/?#]+\.html$'
+# Linked from https://www.butor1.hu/ ; 48 product links in its HTML on 2026-12-22.
+sale_urls = ["https://www.butor1.hu/outlet"]
+# `collect --limit 5 --max-requests 20` on 2026-12-22: 2 of 5 saved; 3 outlet pages had no Product data.
+notes = "Furniture webshop. robots.txt (2026-12-22) lists no sitemap and asks for Crawl-delay: 10, which the crawler honours. Two outlet products gave Product JSON-LD in HUF without a regular price."
+
+[sources.homelux]
+name = "Homelux"
+host = "homelux.hu"
+hosts = ["homelux.hu"]
+status = "blocked"
+department = "mixed"
+market_paths = ["/"]
+product_pattern = '/products/[^/]+$'
+# Linked from https://homelux.hu/ ; 70 product links in its HTML on 2026-12-22.
+sale_urls = ["https://homelux.hu/collections/akcios-ajanlatok"]
+# robots.txt lists this index; sitemap_products_N.xml are the product sitemaps.
+sitemaps = ["https://homelux.hu/sitemap.xml"]
+sitemap_follow = 'sitemap_products_'
+notes = "Home, garden and small appliances (Shopify). A sale product's JSON-LD carried the regular price (139990 -> 89990 Ft) on 2026-12-22, but the 2026-12-22 collect got HTTP 429 three times on product pages and stopped, so it stays out of `collect all`."
+
+[sources.diego]
+name = "Diego"
+host = "diego.hu"
+hosts = ["www.diego.hu"]
+status = "auto"
+department = "home"
+market_paths = ["/"]
+# robots.txt lists this urlset (3965 pages, 2026-12-22); products are root slugs.
+sitemaps = ["https://diego.hu/media/sitemap.xml"]
+# `collect --limit 5 --max-requests 20` on 2026-12-22: 5 of 5 saved; none with an old price.
+notes = "Floors, rugs, curtains and decor. A clearance product gave Product data in HUF on 2026-12-22; its 'Normál ár' old price is HTML only, so deals come from our own price history."
+
+[sources.deco24]
+name = "deco24"
+host = "deco24.hu"
+hosts = ["www.deco24.hu"]
+status = "auto"
+department = "home"
+market_paths = ["/"]
+# Linked from https://www.deco24.hu/ ; 40 product links in its HTML on 2026-12-22.
+sale_urls = ["https://www.deco24.hu/akcio"]
+# robots.txt lists this index: one gzipped urlset of 3725 pages (2026-12-22). Products
+# are root slugs beside category pages, so the shape learner sorts them.
+sitemaps = ["https://www.deco24.hu/sitemap.xml"]
+# `collect --limit 5 --max-requests 20` on 2026-12-22: 5 of 5 saved; none with an old price.
+notes = "Furniture and home decor. Two product pages gave Product JSON-LD in HUF on 2026-12-22; the struck-through price is HTML only, so deals come from our own price history."
+
+[sources.pelenka]
+name = "Pelenka.hu"
+host = "pelenka.hu"
+hosts = ["www.pelenka.hu"]
+status = "auto"
+department = "toys"
+market_paths = ["/"]
+# Linked from https://www.pelenka.hu/ (redirects to /szuper-ajanlatok); 14 product links
+# in its HTML on 2026-12-22.
+sale_urls = ["https://www.pelenka.hu/akcios-termekek"]
+# robots.txt lists this index: one gzipped urlset of 17002 pages (2026-12-22).
+sitemaps = ["https://www.pelenka.hu/sitemap.xml"]
+# `collect --limit 5 --max-requests 20` on 2026-12-22: 5 of 5 saved; none with an old price.
+notes = "Baby and toddler shop: nappies, feeding and toys, plus some household goods. Kept as toys, not mixed: as mixed, a detergent 'fehér ruhákhoz' was read as clothing on 2026-12-22. Two product pages gave Product JSON-LD in HUF on 2026-12-22; the struck-through price is HTML only."
+
+[sources.jateksziget]
+name = "Játéksziget"
+host = "jateksziget.hu"
+hosts = ["www.jateksziget.hu"]
+status = "auto"
+department = "toys"
+market_paths = ["/"]
+product_pattern = '/products/[^/]+$'
+# Linked from https://www.jateksziget.hu/ ; 25 product links in its HTML on 2026-12-22.
+sale_urls = ["https://www.jateksziget.hu/Akcios-termekek"]
+# robots.txt lists this index: one gzipped urlset of 23289 pages (2026-12-22).
+sitemaps = ["https://www.jateksziget.hu/sitemap.xml"]
+# `collect --limit 5 --max-requests 20` on 2026-12-22: 5 of 5 saved; none with an old price.
+notes = "Toy webshop. Two product pages gave Product JSON-LD in HUF on 2026-12-22, without a regular price."
+
+[sources.jatektenger]
+name = "Játéktenger"
+host = "jatektenger.hu"
+hosts = ["www.jatektenger.hu"]
+status = "auto"
+department = "toys"
+market_paths = ["/"]
+# Linked from https://www.jatektenger.hu/ ; 60 product links in its HTML on 2026-12-22.
+sale_urls = ["https://www.jatektenger.hu/outlet"]
+# robots.txt lists this index: one gzipped urlset of 18040 pages (2026-12-22).
+sitemaps = ["https://www.jatektenger.hu/sitemap.xml"]
+# `collect --limit 5 --max-requests 20` on 2026-12-22: 5 of 5 saved; none with an old price.
+notes = "Toy webshop. An outlet product gave Product JSON-LD in HUF on 2026-12-22, without a regular price."
+
+[sources.jatekbirodalom]
+name = "Játékbirodalom"
+host = "jatekbirodalom.com"
+hosts = ["jatekbirodalom.com"]
+status = "auto"
+department = "toys"
+market_paths = ["/"]
+# robots.txt lists this index: one gzipped urlset of 13981 pages (2026-12-22).
+sitemaps = ["https://jatekbirodalom.com/sitemap.xml"]
+# `collect --limit 5 --max-requests 20` on 2026-12-22: 5 of 5 saved; none with an old price.
+notes = "Hungarian toy webshop. A product page gave Product JSON-LD in HUF on 2026-12-22. Its home page links no sale page."
+
+[sources.vackorjatek]
+name = "Vackor Játék"
+host = "vackorjatek.hu"
+hosts = ["vackorjatek.hu"]
+status = "auto"
+department = "toys"
+market_paths = ["/"]
+# robots.txt lists this urlset of 2200 pages (2026-12-22).
+sitemaps = ["https://vackorjatek.hu/sitemap.xml"]
+# `collect --limit 5 --max-requests 20` on 2026-12-22: 5 of 5 saved; none with an old price.
+notes = "Toy webshop. Two product pages gave Product data in HUF on 2026-12-22. Its only sale link (a Black Friday page) is seasonal, so it is not configured."
+
+[sources.xupe]
+name = "Xupe"
+host = "xupe.hu"
+hosts = ["www.xupe.hu"]
+status = "auto"
+department = "mixed"
+market_paths = ["/"]
+product_pattern = '/termek/[^/]+/[0-9]+$'
+# robots.txt lists this index; products-N.xml hold 30000 product pages each (2026-12-22).
+sitemaps = ["https://www.xupe.hu/sitemap.xml"]
+sitemap_follow = 'products-'
+# `collect --limit 5 --max-requests 20` on 2026-12-22: 5 of 5 saved; none with an old price.
+notes = "General webshop: toys, office, tools and phone accessories. Two product pages gave Product JSON-LD in HUF on 2026-12-22."
+
+[sources.profibarkacs]
+name = "Profibarkács"
+host = "profibarkacs.hu"
+hosts = ["profibarkacs.hu"]
+status = "auto"
+department = "home"
+market_paths = ["/"]
+# Linked from https://profibarkacs.hu/ ; 34 product links in its HTML on 2026-12-22.
+sale_urls = ["https://profibarkacs.hu/akciok"]
+# robots.txt lists this index of two gzipped urlsets (40000 pages in the first).
+sitemaps = ["https://profibarkacs.hu/sitemap.xml"]
+# `collect --limit 5 --max-requests 20` on 2026-12-22: 5 of 5 saved; none with an old price.
+notes = "Tools, workshop and garden machines. robots.txt (2026-12-22) allows every crawler with Content-Signal search=yes, ai-train=no. Two sale products gave Product JSON-LD in HUF without a regular price."
+
+[sources.barkacsvilag]
+name = "Barkácsvilág"
+host = "barkacsvilag.hu"
+hosts = ["barkacsvilag.hu"]
+status = "auto"
+department = "home"
+market_paths = ["/"]
+# Linked from https://barkacsvilag.hu/ ; 26 product links in its HTML on 2026-12-22.
+sale_urls = ["https://barkacsvilag.hu/akcios-termekek"]
+# robots.txt lists this index: one gzipped urlset of 15126 pages (2026-12-22).
+sitemaps = ["https://barkacsvilag.hu/sitemap.xml"]
+# `collect --limit 5 --max-requests 20` on 2026-12-22: 3 of 5 saved; one page had a zero price, one repeated a canonical URL.
+notes = "DIY, tools and garden machines. A sale product gave Product JSON-LD in HUF on 2026-12-22, without a regular price."
+
+[sources.pepco]
+name = "Pepco"
+host = "pepco.hu"
+hosts = ["pepco.hu"]
+status = "auto"
+department = "mixed"
+market_paths = ["/"]
+product_pattern = '/products/[^/]+-[0-9]+$'
+# robots.txt lists this index; /sitemap/products/N.xml hold 500 product pages each.
+sitemaps = ["https://pepco.hu/sitemap.xml"]
+sitemap_follow = '/sitemap/products/'
+# `collect --limit 5 --max-requests 20` on 2026-12-22: 5 of 5 saved; none with an old price.
+notes = "Discount chain: clothing, home and toys. Two product pages gave Product JSON-LD in HUF on 2026-12-22. Its help centre describes returns in stores, so check online buying before publishing."
+
+[sources.brendon]
+name = "Brendon"
+host = "brendon.hu"
+hosts = ["www.brendon.hu"]
+status = "candidate"
+department = "mixed"
+market_paths = ["/"]
+product_pattern = '/[a-z0-9-]+-[0-9]{6,9}$'
+# robots.txt lists this urlset: 18343 pages, 16361 of them products (2026-12-22).
+sitemaps = ["https://www.brendon.hu/sitemaps/hu/sitemap.xml"]
+rendering = "browser"
+notes = "Baby and children's shop: clothing, shoes, toys and gear. Its product pages are a script shell with no product data in the HTML and no bot challenge (2026-12-22), so they are rendered in a browser. Not collected: on 2026-12-22 /.well-known/tdmrep.json answered 200 with an SVG logo (a redirect), which the crawler reads as an unreadable TDMRep file, so it stops before any product."
+
 [sources.vinted]
 name = "Vinted"
 host = "vinted.hu"
