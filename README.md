@@ -786,3 +786,8 @@ LPP sources page through a category until `--limit` is met. Other sources sample
 - Site terms, content rights and source-specific limitations are separate from code licensing.
 - Do not design collectors to bypass logins, CAPTCHAs, access controls, or explicit blocks.
 - This is a local feasibility experiment; country coverage, freshness and output quality remain unverified until tested.
+
+
+## General shopping deals expansion
+
+The All deals catalogue is being extended beyond fashion to cover Hungarian offers across electronics, furniture, home, DIY, beauty, books, toys, pets, food and other categories, plus coupon and conditional promotions. The implementation plan, current coverage audit, scheduling recommendation and TODO checklist are in [General shopping deals expansion](docs/general-deals-expansion-plan.md).
