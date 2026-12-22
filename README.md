@@ -61,7 +61,7 @@ flowchart LR
 | **Why they can trust it** | The page says what it did: what it read from the words, which words it left out, the box it compared in a photo, "Similar style" (not "same"). Each card says when its price was checked; prices older than 6 hours are re-checked on screen. | [`smart_query.py`](src/fashion_finder_data/smart_query.py), [`live_check.py`](src/fashion_finder_data/live_check.py) |
 | **Key work** | Finding product pages (sitemaps, learned URL shapes, a site walk, Chromium for two shops), reading prices, keeping price history, spotting deals, ranking, the photo index. | [`src/fashion_finder_data/`](src/fashion_finder_data/), [scraper guide](docs/scraper.md) |
 | **Key assets** | The catalogue (13,562 offers on 19 December 2026), its price history, the photo index (up to 5,000 offers), the shop list. | [`source_definitions.toml`](src/fashion_finder_data/source_definitions.toml), the snapshot release |
-| **Partners** | The shops, which supply the offers and make the sale; GitHub Actions and Render free plans for hosting. *Option:* affiliate networks for licensed feeds and tracked links. | [`render.yaml`](render.yaml), [refresh workflow](.github/workflows/fashion-finder-refresh.yml), [affiliate feeds](docs/data-research/affiliate-feeds.md) |
+| **Partners** | The shops, which supply the offers and make the sale; GitHub Actions and Render free plans for hosting. *Option:* affiliate networks for licensed feeds and tracked links. | [`render.yaml`](render.yaml), [clothes](.github/workflows/fashion-finder-clothes.yml) and [deals](.github/workflows/fashion-finder-deals.yml) pipelines, [affiliate feeds](docs/data-research/affiliate-feeds.md) |
 | **Costs** | 0 Ft a month. The price of free: the API sleeps when idle, so the first visit takes about a minute while it wakes and restores the catalogue. | [Hosted demo](#hosted-demo) |
 | **Income** | None. *Option:* affiliate commission on sales that start with a click to a shop. The click-out exists; it would carry the shop's tracking link. | [Partner access handoff](docs/partner-access-handoff.md) |
 | **Before it can go public** | Each shop's permission or a licensed feed: source policies and politeness are switched off for this personal experiment. Then the 30-task shopper evaluation. | [Important boundaries](#important-boundaries) |
@@ -492,7 +492,8 @@ on Render's free plan, in Frankfurt.
   beside the vision model.
 - **Data:** the catalogue lives in temporary storage, wiped on every deploy and every
   wake-up; the free instance sleeps after 15 minutes without visitors. After each run
-  the [refresh workflow](.github/workflows/fashion-finder-refresh.yml) publishes the
+  the [clothes](.github/workflows/fashion-finder-clothes.yml) and
+  [deals](.github/workflows/fashion-finder-deals.yml) pipelines publish the
   catalogue and photo index as the release file
   [`catalogue-snapshot`](https://github.com/alidin000/fashion-finder-data-pipeline/releases/download/catalogue-snapshot/catalogue-snapshot.tar.gz),
   and the API restores it when it starts (`FASHION_FINDER_SNAPSHOT_URL`). The workflow
@@ -556,12 +557,17 @@ Private task inputs stay outside Git; the report excludes queries and photos.
   generic sitemap, shape-learning and structured-data collector. A shop that
   publishes schema.org product data can be added as configuration.
   `benchmark-extraction` classifies a shop's extraction method and timing.
-- **Scheduled refresh:** `.github/workflows/fashion-finder-refresh.yml` runs at
-  08:17 (discover) and 20:17 (refresh) Budapest time and posts results to the
-  token-protected ingest API. It skips until the `FASHION_FINDER_API_URL` and
-  `FASHION_FINDER_API_TOKEN` secrets exist. It then runs `index-photos` (photo
-  vectors only, cached with `actions/cache`) and publishes the catalogue snapshot the
-  API restores after a wipe. See "Hosted demo" in the [scraper guide](docs/scraper.md).
+- **Scheduled pipelines:** two GitHub Actions workflows share the steps in
+  `.github/workflows/fashion-finder-pipeline.yml`. The **clothes** pipeline
+  (`fashion-finder-clothes.yml`, clothing shops) runs at 08:17 (discover) and 20:17
+  (refresh) Budapest time, then `index-photos` (photo vectors only, cached with
+  `actions/cache`). The **deals** pipeline (`fashion-finder-deals.yml`, every other
+  kind of shop, marketplaces included) runs at 10:47 and 22:47 with a 90-minute crawl
+  and no photo step. Each shop runs in exactly one (`--pipeline clothes|deals`). Both
+  post to the token-protected ingest API, share one concurrency group so only one
+  writes at a time, and publish the catalogue snapshot the API restores after a wipe.
+  They skip until the `FASHION_FINDER_API_URL` and `FASHION_FINDER_API_TOKEN` secrets
+  exist. See "Hosted demo" in the [scraper guide](docs/scraper.md).
   The same commands run as a Render cron job or on a self-hosted runner.
 - **Playwright:** Chromium rendering for shops marked `rendering = "browser"`
   (Footshop and ABOUT YOU). It does not guarantee access to a blocked storefront.

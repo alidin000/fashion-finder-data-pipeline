@@ -441,6 +441,27 @@ CRAWL_SOURCES = {key: source for key, source in SOURCES.items() if source.crawl_
 DEFAULT_COLLECT_SOURCES = {
     key: source for key, source in CRAWL_SOURCES.items() if source.collect_by_default
 }
+# The two scheduled pipelines (.github/workflows/fashion-finder-clothes.yml and
+# fashion-finder-deals.yml) split the shops: clothing shops, and every other kind,
+# marketplaces included. Both fill one catalogue, so a marketplace's clothing still
+# reaches the clothing search and a clothing shop's sale still reaches Deals.
+PIPELINES = ("clothes", "deals")
+
+
+def pipeline_of(source: Source) -> str:
+    """The scheduled pipeline that crawls the shop."""
+    return "clothes" if source.department == "fashion" else "deals"
+
+
+def default_sources(pipeline: str | None = None) -> list[Source]:
+    """The shops `collect all` and `refresh` run: all of them, or one pipeline's."""
+    return [
+        source
+        for source in DEFAULT_COLLECT_SOURCES.values()
+        if pipeline is None or pipeline_of(source) == pipeline
+    ]
+
+
 NON_RETAIL_SOURCES = frozenset(
     key for key, source in SOURCES.items() if source.status in NON_RETAIL_STATUSES
 )

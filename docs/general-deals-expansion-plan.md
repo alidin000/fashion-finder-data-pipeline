@@ -196,7 +196,9 @@ This shortlist is about category coverage and business relevance, not confirmed 
 
 ## Existing scheduled pipeline
 
-The existing GitHub Actions workflow `.github/workflows/fashion-finder-refresh.yml` runs at 08:17 and 20:17 Budapest time:
+**Update, 22 December 2026:** the one workflow is now two pipelines that share their steps (`.github/workflows/fashion-finder-pipeline.yml`). The clothes pipeline (`fashion-finder-clothes.yml`) crawls clothing shops at 08:17 and 20:17 Budapest time and builds the photo index. The deals pipeline (`fashion-finder-deals.yml`) crawls every other kind of shop, marketplaces included, at 10:47 and 22:47, with a 90-minute crawl and no photo step. Each shop runs in exactly one of them, so no retailer is crawled twice. Both write to the same API and share one concurrency group. The text below describes the single workflow as it was before.
+
+The existing GitHub Actions workflow `.github/workflows/fashion-finder-refresh.yml` ran at 08:17 and 20:17 Budapest time:
 
 1. Morning: `fashion-finder collect all --all-categories` discovers new product offers across configured sources.
 2. Evening: `fashion-finder refresh` revisits known offers that are due for checking.

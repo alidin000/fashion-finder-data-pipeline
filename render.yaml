@@ -1,8 +1,8 @@
 # Free Render Blueprint for the public Fashion Finder demo.
 # Both services use the Free plan. The API keeps its catalogue in temporary /tmp
 # storage, which is wiped on every deploy and every wake-up (the free instance sleeps
-# after 15 minutes without traffic). The scheduled GitHub Actions run
-# (.github/workflows/fashion-finder-refresh.yml) fills it through the token-protected
+# after 15 minutes without traffic). The scheduled GitHub Actions pipelines
+# (.github/workflows/fashion-finder-clothes.yml and fashion-finder-deals.yml) fill it through the token-protected
 # ingest API, then publishes a catalogue snapshot as a release file; the API restores
 # that snapshot when it starts (FASHION_FINDER_SNAPSHOT_URL below). Public display follows config/source-policies.render-listing.json:
 # product names, prices, shop links and photos shown from the shops' own image

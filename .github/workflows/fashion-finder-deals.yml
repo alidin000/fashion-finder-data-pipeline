@@ -1,0 +1,53 @@
+name: Deals pipeline
+
+# Shops of every kind except clothing-only shops: electronics, home, toys, books,
+# beauty, pets, food, sport and marketplaces such as eMAG. The morning run discovers new
+# products, the evening run refreshes known ones; no photo index (Deals has no photo
+# search), so the crawl gets 90 minutes. It runs 2.5 hours after the clothes pipeline.
+# The repository variable FASHION_FINDER_SCHEDULED_COMMAND overrides both runs.
+# The steps live in fashion-finder-pipeline.yml.
+
+on:
+  schedule:
+    - cron: "47 10 * * *"
+      timezone: "Europe/Budapest"
+    - cron: "47 22 * * *"
+      timezone: "Europe/Budapest"
+  workflow_dispatch:
+    inputs:
+      command:
+        description: "discover (find offers; needed after the temporary database is wiped) or refresh (due offers)"
+        type: choice
+        options: [discover, refresh]
+        default: discover
+      limit:
+        description: "Offers to check this run (refresh) or per shop (discover)"
+        required: false
+        default: "500"
+      source:
+        description: "One shop key, e.g. ikea (empty: every shop that is not clothing-only)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+# Shared with the deals pipeline: both write to the same free API and publish the same
+# snapshot, so one waits for the other. GitHub keeps one waiting run per group; a newer
+# one replaces it.
+concurrency:
+  group: fashion-finder-catalogue
+  cancel-in-progress: false
+
+jobs:
+  pipeline:
+    permissions:
+      contents: write  # the snapshot job replaces the release file
+    uses: ./.github/workflows/fashion-finder-pipeline.yml
+    with:
+      pipeline: deals
+      command: ${{ inputs.command || vars.FASHION_FINDER_SCHEDULED_COMMAND || (github.event.schedule == '47 22 * * *' && 'refresh') || 'discover' }}
+      limit: ${{ inputs.limit || '500' }}
+      source: ${{ inputs.source || '' }}
+      contact_url: ${{ vars.FASHION_FINDER_CONTACT_URL }}
+    secrets: inherit

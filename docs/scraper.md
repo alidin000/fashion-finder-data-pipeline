@@ -341,8 +341,13 @@ queue. Move only when cycle reports show the window at risk.
 
 ## Scheduled refresh on GitHub Actions
 
-`.github/workflows/fashion-finder-refresh.yml` runs in API mode at 08:17 and 20:17
-Budapest time, plus manual runs (`workflow_dispatch` with `command`, `limit`, `source`).
+Two pipelines run in API mode, plus manual runs (`workflow_dispatch` with `command`,
+`limit`, `source`): `.github/workflows/fashion-finder-clothes.yml` (clothing shops,
+08:17 and 20:17 Budapest time, then the photo index) and
+`.github/workflows/fashion-finder-deals.yml` (every other kind of shop, 10:47 and 22:47,
+a 90-minute crawl, no photo index). Both call the shared steps in
+`fashion-finder-pipeline.yml` with `--pipeline clothes` or `--pipeline deals`, so each
+shop runs in exactly one, and share one concurrency group.
 Scheduled runs do `discover` (`collect all --all-categories`) unless the repository
 variable `FASHION_FINDER_SCHEDULED_COMMAND` is `refresh`: on a temporary database, nothing
 is due for `refresh` after a wipe. A first step waits up to three minutes for a sleeping

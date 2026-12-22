@@ -36,8 +36,10 @@ from .sources import (
     CRAWL_SOURCES,
     DEFAULT_COLLECT_SOURCES,
     NON_RETAIL_SOURCES,
+    PIPELINES,
     SOURCES,
     Source,
+    default_sources,
     user_agent,
 )
 from .storage import Database, open_database
@@ -82,6 +84,15 @@ def _runner_options(command: argparse.ArgumentParser, *, max_requests_default: i
     command.add_argument("--replay-dir", type=Path, help=argparse.SUPPRESS)  # tests only
 
 
+def _pipeline_option(command: argparse.ArgumentParser) -> None:
+    command.add_argument(
+        "--pipeline",
+        choices=PIPELINES,
+        help="With `all` (collect) or no --source (refresh): only clothing shops, or only"
+        " the shops of every other kind",
+    )
+
+
 def add_collect_arguments(collect: argparse.ArgumentParser) -> None:
     collect.add_argument(
         "--mode",
@@ -101,6 +112,7 @@ def add_collect_arguments(collect: argparse.ArgumentParser) -> None:
         "--max-sitemaps", type=int, default=3, help="Child sitemaps fetched per run (1–50)"
     )
     _runner_options(collect, max_requests_default=200)
+    _pipeline_option(collect)
 
 
 def add_scraper_commands(commands: Any) -> None:
@@ -117,6 +129,7 @@ def add_scraper_commands(commands: Any) -> None:
         "--limit", type=int, default=500, help="Due offers to check this run, all sources"
     )
     _runner_options(refresh, max_requests_default=None)
+    _pipeline_option(refresh)
     runs = commands.add_parser("runs", help="Show recent discovery runs and refresh cycles")
     runs.add_argument("--source", choices=SOURCES)
     runs.add_argument("--limit", type=int, default=15)
@@ -281,7 +294,7 @@ def handle_runner_command(args: argparse.Namespace, parser: argparse.ArgumentPar
             selected = (
                 [CRAWL_SOURCES[key] for key in dict.fromkeys(args.source)]
                 if args.source
-                else list(DEFAULT_COLLECT_SOURCES.values())
+                else default_sources(args.pipeline)
             )
             if not 1 <= args.limit <= 20_000:
                 parser.error("--limit must be between 1 and 20000")
@@ -303,7 +316,7 @@ def handle_runner_command(args: argparse.Namespace, parser: argparse.ArgumentPar
             return 0
         if isinstance(backend, ApiBackend):
             selected = (
-                list(DEFAULT_COLLECT_SOURCES.values())
+                default_sources(args.pipeline)
                 if args.source == "all"
                 else [CRAWL_SOURCES[args.source]]
             )
@@ -331,7 +344,7 @@ def listing_root(record: RawProductRecord) -> str | None:
 def run_collect(args: argparse.Namespace, engine: Database, parser: argparse.ArgumentParser) -> int:
     """Discovery into the local catalogue: plan, crawl, ingest, schedule, report."""
     selected = (
-        list(DEFAULT_COLLECT_SOURCES.values())
+        default_sources(getattr(args, "pipeline", None))
         if args.source == "all"
         else [CRAWL_SOURCES[args.source]]
     )
