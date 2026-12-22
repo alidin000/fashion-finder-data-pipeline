@@ -178,6 +178,10 @@ _SRC_TAGS = {"img", "audio", "embed", "iframe", "source", "track", "video"}
 # <a itemprop="name" href="/shop/amora-blouse-pink-21263">Amora blouse</a>; the standard
 # reading gives the href, which became the title of 615 offers on 2026-12-19.
 _TEXT_PROPERTIES = frozenset(("name", "description", "brand", "color", "category"))
+# Property names some shop platforms write in the wrong case. Gémklub and Társasjáték
+# Mánia (2026-12-22) write <meta itemprop="pricecurrency" content="HUF"> in their Offer,
+# so every offer lacked a currency and failed validation.
+_PROPERTY_CASE = {"pricecurrency": "priceCurrency"}
 
 
 def _microdata_value(element: lxml_html.HtmlElement, name: str | None = None) -> Any:
@@ -210,7 +214,9 @@ def _microdata_item(element: lxml_html.HtmlElement, depth: int = 0) -> dict[str,
         for child in parent:
             if not isinstance(child.tag, str):
                 continue
-            names = (child.get("itemprop") or "").split()
+            names = [
+                _PROPERTY_CASE.get(name, name) for name in (child.get("itemprop") or "").split()
+            ]
             nested = child.get("itemscope") is not None
             if names:
                 nested_value = _microdata_item(child, depth + 1) if nested else None

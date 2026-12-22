@@ -182,6 +182,22 @@ def test_microdata_product_ignores_nested_recommendations() -> None:
     assert product["images"] == ["https://sportano.hu/media/polo-main.jpg"]
 
 
+def test_microdata_currency_written_in_lower_case_is_read() -> None:
+    # Gémklub's shop platform (2026-12-22) writes itemprop="pricecurrency".
+    html = (
+        '<html><body><div itemscope itemtype="//schema.org/Product">'
+        '<h1 itemprop="name">Flip Voyage</h1>'
+        '<div itemprop="offers" itemscope itemtype="//schema.org/Offer">'
+        '<meta itemprop="price" content="12990"/>'
+        '<meta itemprop="pricecurrency" content="HUF"/>'
+        '<link itemprop="availability" href="http://schema.org/InStock"/>'
+        "</div></div></body></html>"
+    )
+    result = extract(html, "https://sportano.hu/flip-voyage-16946", SOURCES["sportano"])
+    [product] = result.products
+    assert (product["price"], product["currency"]) == ("12990", "HUF")
+
+
 def test_opengraph_fallback_reads_sale_and_regular_price() -> None:
     result = extract(
         page("opengraph-only.html"),
