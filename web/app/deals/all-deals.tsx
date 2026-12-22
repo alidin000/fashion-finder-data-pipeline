@@ -2,6 +2,7 @@
 
 /* eslint-disable @next/next/no-img-element -- Do not proxy retailer images. */
 
+import Link from "next/link";
 import { CSSProperties, FormEvent, KeyboardEvent as ReactKeyboardEvent, memo, useEffect, useEffectEvent, useRef, useState } from "react";
 import { Icon } from "../_components/icons";
 import { SiteFooter } from "../_components/site-footer";
@@ -10,6 +11,7 @@ import { type AllDealsState, appendDeals, dealCountText, type DealFacets, type D
 import { dealLabels } from "../../lib/deals";
 import { normalisePrice } from "../../lib/filters";
 import { priceFreshness } from "../../lib/photo";
+import { clothingSaleHref } from "../../lib/sections";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? "";
 // The same words the search page uses when the API does not answer at all.
@@ -318,6 +320,7 @@ export function AllDeals() {
   const countLine = dealCountText(items.length, facets?.total ?? null, hasMore);
   const filtered = hasDealFilters(chosen);
   const chips = typeChips(facets, chosen.type);
+  const clothingLink = clothingSaleHref(chosen.type);
   const discountCounts = new Map((facets?.discounts ?? []).map((step) => [step.min, step.count]));
   const shopOptions = facets ? facets.shops.map((shop) => ({ key: shop.key, label: withCount(shop.name, shop.count) })) : Object.entries(shopNames).sort(([, a], [, b]) => a.localeCompare(b, "hu")).map(([key, name]) => ({ key, label: name }));
   // A chosen shop the list does not hold (none of its deals left, or from an old link) still shows.
@@ -328,7 +331,7 @@ export function AllDeals() {
 
   return (
     <>
-      <SiteHeader allDealsCurrent />
+      <SiteHeader current="deals" />
       <main id="main" tabIndex={-1}>
         <div className="site-shell">
           <p className="visually-hidden" role="status" aria-live="polite">{announcement}</p>
@@ -354,6 +357,8 @@ export function AllDeals() {
                 <span className="deal-types-label caption-3" id="deal-types-label">Type</span>
                 {chips.map((chip) => <button key={chip.key || "all"} type="button" className="chip-button type-chip button-xsm" aria-pressed={chosen.type === chip.key} onClick={() => { if (chosen.type !== chip.key) change({ type: chip.key }); }}>{chip.label}{chip.count !== null && <Count value={chip.count} />}</button>)}
               </div>
+              {/* Clothes have more filters in the search: the same sales, narrowed by size, gender and colour. */}
+              {clothingLink && <Link className="clothing-link caption-1" href={clothingLink}>More clothing filters: size, gender, colour<Icon name="arrow-right" size={14} /></Link>}
               <div className="filter-panel">
                 <label className={`pill-select${chosen.minDiscount ? " is-set" : ""}`}>
                   <span className="visually-hidden">Discount</span>

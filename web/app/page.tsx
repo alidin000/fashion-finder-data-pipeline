@@ -17,7 +17,7 @@ import { parseSearchInput } from "../lib/query";
 import { parseRecheck, RecheckNote, recheckNote, staleOfferIds, withRechecked } from "../lib/recheck";
 import { resultsHeading } from "../lib/results";
 import { activeFilters, droppedText, type Facets, moveUnderstood, parseFacets, parseUnderstood, rescueFilters, showingText, withoutFilters } from "../lib/filters";
-import { DEALS_SEARCH, effectiveSort, EMPTY_SEARCH, SearchState, searchFromUrl, searchToUrl, typedSearch } from "../lib/search-url";
+import { effectiveSort, EMPTY_SEARCH, ON_SALE_SEARCH, SearchState, searchFromUrl, searchToUrl, typedSearch } from "../lib/search-url";
 import { dealLabels, parseDeal } from "../lib/deals";
 
 type Offer = {
@@ -48,9 +48,9 @@ type Shop = { key: string; name: string; offers: number };
 // `understood` and `facets` come from the word search (search-contract, 2026-12-19); both are checked in lib/filters.ts.
 type SearchResponse = { items: Offer[]; next_cursor: string | null; preferred_category?: string; query?: unknown; interpreted_query?: unknown; interpretation?: unknown; understood?: unknown; facets?: unknown };
 
-// Where a text search came from: typed words (or a Try chip), the Deals tab, the live filters,
-// the address (a link, reload, Back), or a second run that lets the words' size or gender win.
-type Origin = "words" | "deals" | "toolbar" | "address" | "rerun";
+// Where a text search came from: typed words (or a Try chip), the live filters, the address
+// (a link, reload, Back), or a second run that lets the words' size or gender win.
+type Origin = "words" | "toolbar" | "address" | "rerun";
 type SearchContext = { chosen: SearchState; origin: Origin; showing: string };
 
 // The photo endpoint reads shop, category, colour, size and a highest price, nothing else.
@@ -552,7 +552,7 @@ export default function Home() {
 
   // Shows a search in the box and the filters and runs it. "push" gives a new search its own history
   // entry, so Back returns to the one before; "replace" corrects the current one; a search read from
-  // the address (a link, reload, Back) keeps it. Typed words and the Deals tab jump to the results;
+  // the address (a link, reload, Back) keeps it. Typed words and Try chips jump to the results;
   // a filter change keeps the page where it is.
   function runTextSearch(chosen: SearchState, history: "push" | "replace" | "keep", origin: Origin, showingLine = "") {
     latest.current = chosen;
@@ -568,7 +568,7 @@ export default function Home() {
     appliedSearch.current = window.location.search;
     setSearched(chosen);
     setSearchKind("text");
-    if (origin === "words" || origin === "deals") setJumpRequest((count) => count + 1);
+    if (origin === "words") setJumpRequest((count) => count + 1);
     const params = filterParams(chosen);
     params.set("limit", "20");
     const context = { chosen, origin, showing: showingLine };
@@ -616,10 +616,10 @@ export default function Home() {
     runTextSearch(exampleSearch(text), "push", "words");
   }
 
-  // The Deals tab: a search like any other, so Back, reload and a shared link all work.
-  // A search still loading is replaced, as a newer request always is.
-  function showDeals() {
-    runTextSearch(DEALS_SEARCH, "push", "deals");
+  // The "On sale now" chip: clothes on sale, a search like any other, so Back, reload and a shared
+  // link all work. A search still loading is replaced, as a newer request always is.
+  function showOnSale() {
+    runTextSearch(ON_SALE_SEARCH, "push", "words");
   }
 
   // The address holds no search any more (Back past the first one): back to the start state.
@@ -910,7 +910,6 @@ export default function Home() {
   const filtersUsed = activeFilters(filterState, nameOf).some((chip) => searchKind === "text" || PHOTO_FILTERS.has(chip.key));
   const rescues = searchKind === "text" && status === "ready" && items.length === 0 ? rescueFilters(filterState, facets, nameOf) : [];
   const heading = resultsHeading(searchKind, searched?.query ?? "", searchKind === "text" && Boolean(searched?.onSale));
-  const dealsShown = searchKind === "text" && status !== "idle" && Boolean(searched?.onSale);
   const reading = understandingLabel(photoQuery);
   const readText = searchKind === "photo" && reading ? `We searched for ${reading.text}${reading.unsure ? " (not sure)" : ""}` : "";
   // How the words were read: "Showing: football shoes · Men · size 42".
@@ -926,7 +925,7 @@ export default function Home() {
 
   return (
     <>
-      <SiteHeader current onDeals={showDeals} dealsCurrent={dealsShown} onSearch={changeSearch} />
+      <SiteHeader current="search" onSearch={changeSearch} />
       <main id="main" tabIndex={-1}>
         <div className="site-shell">
           <p className="visually-hidden" role="status" aria-live="polite">{announcement}</p>
@@ -951,7 +950,7 @@ export default function Home() {
                 {lookCapability && <label className="look-toggle body-5"><input type="checkbox" checked={matchByLook} onChange={(event) => setMatchByLook(event.target.checked)} /> Search by look: find clothes whose photos fit your words</label>}
                 {!resultsShown && <div className="try-row">
                   <span className="try-label caption-3" id="try-label">Try</span>
-                  {!demoMode && <button className="chip-button chip-deals button-xsm" type="button" aria-describedby="try-label" onClick={showDeals}>Deals right now</button>}
+                  {!demoMode && <button className="chip-button chip-sale button-xsm" type="button" aria-describedby="try-label" onClick={showOnSale}>On sale now</button>}
                   {EXAMPLE_SEARCHES.map((example) => <button className="chip-button button-xsm" type="button" key={example.text} lang={example.lang} aria-describedby="try-label" onClick={() => searchExample(example.text)}>{example.text}</button>)}
                 </div>}
               </form>

@@ -1,4 +1,4 @@
-// The All deals tab: discounts from Hungarian shops of every kind, not only fashion.
+// The Deals tab (/deals): discounts from Hungarian shops of every kind, not only fashion.
 // Its filters live in the page address, so reload, Back and a shared link bring them back.
 // The API is a separate system, so every item and count it sends is checked here first.
 import { type Deal, parseDeal } from "./deals.ts";
@@ -70,7 +70,7 @@ export function dealsFromUrl(search: string): AllDealsState {
 }
 
 // Only what was chosen, always in this order, so the same filters always have the same address.
-// The default order is left out: "/all-deals" alone is every deal, biggest discount first.
+// The default order is left out: "/deals" alone is every deal, biggest discount first.
 export function dealsToUrl(state: AllDealsState): string {
   const params = new URLSearchParams();
   if (state.type) params.set("type", state.type);
@@ -253,10 +253,10 @@ export function typeChips(facets: DealFacets | null, chosen: DealType | ""): Typ
   return chips;
 }
 
-/** "Electronics deals for “tv”", "Deals for “tv”", "Electronics deals" or "All deals". */
+/** "Electronics deals for “tv”", "Deals for “tv”", "Electronics deals" or "Every deal". */
 export function dealsHeading(state: Pick<AllDealsState, "type" | "query">): string {
   const words = state.query.trim();
-  const kind = state.type ? `${TYPE_LABELS[state.type]} deals` : words ? "Deals" : "All deals";
+  const kind = state.type ? `${TYPE_LABELS[state.type]} deals` : words ? "Deals" : "Every deal";
   return words ? `${kind} for “${words}”` : kind;
 }
 

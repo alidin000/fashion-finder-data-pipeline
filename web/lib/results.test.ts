@@ -8,7 +8,7 @@ test("heads the results with the words searched, or says where they came from", 
   assert.deepEqual(resultsHeading("photo", "ignored"), { lead: "", subject: "Like your photo" });
 });
 
-test("deals say so in the heading", () => {
-  assert.deepEqual(resultsHeading("text", "", true), { lead: "", subject: "Deals right now" });
+test("clothes on sale say so in the heading, in the words of the chip that opens them", () => {
+  assert.deepEqual(resultsHeading("text", "", true), { lead: "", subject: "On sale now" });
   assert.deepEqual(resultsHeading("text", "kabát", true), { lead: "Deals for", subject: "“kabát”" });
 });

@@ -113,7 +113,7 @@ test("type chips hide empty types except the chosen one, in a fixed order", () =
 });
 
 test("the heading and count say what is shown", () => {
-  assert.equal(dealsHeading({ type: "", query: "" }), "All deals");
+  assert.equal(dealsHeading({ type: "", query: "" }), "Every deal");
   assert.equal(dealsHeading({ type: "electronics", query: "tv" }), "Electronics deals for “tv”");
   assert.equal(dealsHeading({ type: "", query: "lego" }), "Deals for “lego”");
   assert.equal(dealCountText(24, 51, true), "24 of 51 deals");

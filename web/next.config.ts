@@ -42,6 +42,12 @@ const nextConfig: NextConfig = {
     // search took 23–65 s on 2026-12-20, so shoppers saw "Search failed (500)".
     proxyTimeout: 90_000,
   },
+  // All deals became the Deals tab, moving from /all-deals to /deals, on 2026-12-22. Old links and
+  // bookmarks land on it with their filters: a redirect keeps the query string. The API keeps
+  // /api/v1/all-deals.
+  async redirects() {
+    return [{ source: "/all-deals", destination: "/deals", permanent: true }];
+  },
   async rewrites() {
     return [{ source: "/api/v1/:path*", destination: `${apiTarget()}/api/v1/:path*` }];
   },

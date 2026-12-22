@@ -1,28 +1,24 @@
 import Link from "next/link";
+import { type Section, SECTIONS } from "../../lib/sections";
 import { BrandMark } from "./brand-mark";
 
-// The address of the Deals tab: everything on sale, biggest discount first.
-export const DEALS_HREF = "/?on_sale=1#results";
-
-// The address of the All deals tab: discounts from shops of every kind, not only fashion.
-export const ALL_DEALS_HREF = "/all-deals";
-
-// The header bar shared by the search page, All deals and the 404: a plain full-width strip that
-// stays at the top. `current` marks the brand link as the page the shopper is on. On the search
-// page `onDeals` opens the deals in place and `onSearch` returns to the search box; elsewhere both
-// are plain links. `allDealsCurrent` marks the All deals tab on its own page.
-export function SiteHeader({ current = false, onDeals, dealsCurrent = false, onSearch, allDealsCurrent = false }: { current?: boolean; onDeals?: () => void; dealsCurrent?: boolean; onSearch?: () => void; allDealsCurrent?: boolean }) {
+// The header bar shared by the search page, Deals and the 404: a plain full-width strip that
+// stays at the top, with the two tabs. `current` marks the tab of the page the shopper is on. On
+// the search page `onSearch` returns to the search box in place, keeping the results; elsewhere
+// Search is a plain link.
+export function SiteHeader({ current, onSearch }: { current?: Section; onSearch?: () => void }) {
   return (
     <header className="site-header">
       <div className="header-bar site-shell">
-        <Link className="brand" href="/" aria-current={current ? "page" : undefined}>
+        <Link className="brand" href="/">
           <BrandMark className="brand-mark" size={32} />
           <span className="brand-name body-4">Fashion Finder</span>
         </Link>
         <nav className="header-nav" aria-label="Sections">
-          <Link className="header-tab button-sm" href="/" onClick={onSearch ? (event) => { event.preventDefault(); onSearch(); } : undefined}>Search</Link>
-          <Link className="header-tab button-sm" href={DEALS_HREF} aria-current={dealsCurrent ? "page" : undefined} onClick={onDeals ? (event) => { event.preventDefault(); onDeals(); } : undefined}>Deals</Link>
-          <Link className="header-tab button-sm" href={ALL_DEALS_HREF} aria-current={allDealsCurrent ? "page" : undefined}>All deals</Link>
+          {SECTIONS.map((section) => {
+            const inPlace = section.key === "search" ? onSearch : undefined;
+            return <Link key={section.key} className="header-tab button-sm" href={section.href} aria-current={current === section.key ? "page" : undefined} onClick={inPlace ? (event) => { event.preventDefault(); inPlace(); } : undefined}>{section.label}</Link>;
+          })}
         </nav>
         <span className="market-label caption-3">Hungary · HUF</span>
       </div>

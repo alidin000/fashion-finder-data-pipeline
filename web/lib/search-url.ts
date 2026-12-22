@@ -31,14 +31,15 @@ export const EMPTY_SEARCH: SearchState = { query: "", category: "", colour: "", 
 /**
  * A newly typed search starts clean: its words, a budget typed with them, and the look switch.
  * Filters, the sale toggle and the order of the last search do not carry over, so typing after
- * Deals with "Men" chosen is a fresh search, not "deals for these words, men only".
+ * clothes on sale with "Men" chosen is a fresh search, not "deals for these words, men only".
  */
 export function typedSearch(input: { query: string; maxPrice: string }, look: boolean): SearchState {
   return { ...EMPTY_SEARCH, query: input.query, maxPrice: input.maxPrice, look };
 }
 
-// The Deals tab: everything on sale. A plain search, so it has an address too.
-export const DEALS_SEARCH: SearchState = { ...EMPTY_SEARCH, onSale: true };
+// Clothes on sale: the On sale filter alone. A plain search with an address, /?on_sale=1, which
+// the Deals page's Fashion link and links to the old in-page Deals tab open.
+export const ON_SALE_SEARCH: SearchState = { ...EMPTY_SEARCH, onSale: true };
 
 /**
  * The order when the shopper picked none: biggest discount for deals, best match for words,

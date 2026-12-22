@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DEALS_SEARCH, EMPTY_SEARCH, effectiveSort, searchFromUrl, searchToUrl, typedSearch } from "./search-url.ts";
+import { EMPTY_SEARCH, effectiveSort, ON_SALE_SEARCH, searchFromUrl, searchToUrl, typedSearch } from "./search-url.ts";
 
 test("a shared address brings back the same search, Hungarian text included", () => {
   const search = { query: "fekete kabát", category: "coats", colour: "fekete", size: "M", gender: "women", minPrice: "5000", maxPrice: "20000", source: "reserved", onSale: true, sort: "price-asc" as const, look: true };
@@ -37,9 +37,9 @@ test("an overlong shared query is cut, not refused", () => {
   assert.equal(searchFromUrl(`?q=${"a".repeat(500)}`)?.query.length, 200);
 });
 
-test("the Deals tab has its own address and sorts by biggest discount until another order is picked", () => {
-  assert.equal(searchToUrl(DEALS_SEARCH), "on_sale=1");
-  assert.deepEqual(searchFromUrl("?on_sale=1"), DEALS_SEARCH);
+test("clothes on sale keep the address old Deals links use, biggest discount first until another order is picked", () => {
+  assert.equal(searchToUrl(ON_SALE_SEARCH), "on_sale=1");
+  assert.deepEqual(searchFromUrl("?on_sale=1"), ON_SALE_SEARCH);
   assert.equal(effectiveSort({ query: "", sort: null, onSale: true }), "discount");
   assert.equal(effectiveSort({ query: "kabát", sort: null, onSale: true }), "discount");
   assert.equal(effectiveSort({ query: "kabát", sort: "price-asc", onSale: true }), "price-asc");
@@ -51,11 +51,11 @@ test("the Deals tab has its own address and sorts by biggest discount until anot
   assert.equal(effectiveSort({ query: "kabát", sort: "discount", onSale: false }), "discount");
 });
 
-test("typing new words after Deals with Men chosen starts a clean search", () => {
+test("typing new words after clothes on sale with Men chosen starts a clean search", () => {
   const typed = typedSearch({ query: "fekete kabát", maxPrice: "30000" }, false);
   assert.deepEqual(typed, { ...EMPTY_SEARCH, query: "fekete kabát", maxPrice: "30000" });
   // Not on sale, nobody chosen, best match: the heading says "Results for", not "Deals for".
   assert.equal(typed.onSale, false);
   assert.equal(effectiveSort(typed), "relevance");
-  assert.notDeepEqual(typed, { ...DEALS_SEARCH, gender: "men", query: "fekete kabát", maxPrice: "30000" });
+  assert.notDeepEqual(typed, { ...ON_SALE_SEARCH, gender: "men", query: "fekete kabát", maxPrice: "30000" });
 });

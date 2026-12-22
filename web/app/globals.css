@@ -182,8 +182,8 @@ input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--coral-de
 .chip-button:hover:not(:disabled),.chip-button:focus-visible{border-color:var(--ink-soft);color:var(--ink)}
 .chip-button:active:not(:disabled){transform:scale(.98)}
 .chip-button:disabled{opacity:.6;cursor:not-allowed}
-.chip-deals{color:var(--coral-deep)}
-.chip-deals:hover:not(:disabled),.chip-deals:focus-visible{border-color:var(--coral-deep);color:var(--coral-deep)}
+.chip-sale{color:var(--coral-deep)}
+.chip-sale:hover:not(:disabled),.chip-sale:focus-visible{border-color:var(--coral-deep);color:var(--coral-deep)}
 
 /* Results */
 /* Results: what was searched and how many, the filters on one line, then the products. Nothing here
@@ -366,20 +366,25 @@ html:has(.filter-sheet[open]){overflow:hidden}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.brand-mark{transition:none}.brand:hover .brand-mark{transform:none}.offer-card:hover .offer-image>img{transform:none}.reveal-pending{transform:none}.offer-card{animation-name:card-fade}.btn:active:not(:disabled),.chip-button:active:not(:disabled),.text-button:active:not(:disabled),.offer-link:active{transform:none}.skip-link{transition:none}.skeleton .offer-image::after,.skeleton .skeleton-line::after{animation:none;display:none}.photo-preview.scanning::after{height:100%;animation:none;opacity:.6}.recheck-dot{animation:none}.filter-sheet[open]{animation-name:card-fade}.active-chip:active{transform:none}}
 @keyframes card-fade{from{opacity:0}to{opacity:1}}
 
-/* All deals (/all-deals): discounts from shops of every kind. The page reuses the search page's
-   hero, search bar, filter pills, cards and states; these rules add only the row of type chips,
-   the type label on each photo and the filter row's phone layout. */
+/* Deals (/deals): discounts from shops of every kind. The page reuses the search page's hero,
+   search bar, filter pills, cards and states; these rules add only the row of type chips, the
+   link from Fashion to the clothing search, the type label on each photo and the filter row's
+   phone layout. */
 .deal-types{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-75)}
 .deal-types-label{margin-right:var(--space-50);color:var(--muted);text-transform:uppercase;letter-spacing:var(--tracking-widest)}
 /* The chosen type reads like a chosen filter: dark fill, light text, its count included. */
 .deal-types .type-chip[aria-pressed=true],.deal-types .type-chip[aria-pressed=true]:hover{border-color:var(--ink);background:var(--ink);color:var(--on-ink)}
 .deal-types .type-chip[aria-pressed=true] .chip-count{color:inherit}
+/* Fashion only: the same sales in the clothing search, which has size, gender and colour. */
+.clothing-link{display:inline-flex;align-self:flex-start;align-items:center;gap:var(--space-50);border-radius:var(--rounded);color:var(--ink-soft);text-decoration:underline;text-underline-offset:var(--space-50);transition:color var(--duration-color) var(--ease)}
+.clothing-link:hover{color:var(--ink)}
+@media(pointer:coarse){.clothing-link{min-height:var(--touch-target)}}
 .type-pill{position:absolute;left:var(--space-100);bottom:var(--space-100);padding:var(--space-25) var(--space-75);border-radius:var(--rounded);background:var(--plate);color:var(--ink);box-shadow:inset 0 0 0 1px var(--glass-line)}
 .deals-filters .filter-panel{row-gap:var(--space-100)}
 /* Phones: the pills wrap, and the order stays in the row instead of hiding like the search page's. */
 @media(max-width:640px){.deals-filters .sort-field{margin-left:0}.deals-filters .clear-filters{order:1}}
-/* The header's third tab: tab labels stay on one line. Below 400px the three tabs do not fit
-   beside the mark and the market label, so the header takes two rows: the mark and
-   "Hungary · HUF" on top, the tabs underneath; anchors scroll clear of the taller header. */
+/* Tab labels stay on one line. Below 400px the header takes two rows: the mark and
+   "Hungary · HUF" on top, the tabs underneath; anchors scroll clear of the taller header. This
+   began with three tabs; the two tabs since 2026-12-22 would fit on one row down to 320px. */
 .header-tab{white-space:nowrap}
 @media(max-width:400px){html{scroll-padding-top:calc(var(--space-900) + var(--space-400))}.header-bar{flex-wrap:wrap;row-gap:var(--space-50)}.market-label{order:1;margin-left:auto}.header-nav{order:2;flex-basis:100%;margin-left:0}}
