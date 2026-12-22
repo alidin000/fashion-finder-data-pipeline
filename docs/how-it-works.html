@@ -1,0 +1,674 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How Fashion Finder works</title>
+<meta name="claude:search" content="An illustrated guide to Fashion Finder, a search across Hungarian online shops, for someone new to the project. Diagrams show the two-tab website, the whole system, one search end to end, how words and photos are read, how deals are judged, how the crawler reads shops, the data, the free hosting, the admin and measured results, with the tools it is built on.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1116);--ink:light-dark(#111316,#eef1f5);--mute:light-dark(#555b63,#a7b0bb);--rule:light-dark(#d9dde2,#2a313b);--panel:light-dark(#f4f5f7,#161b22);--red:#e6261f;--blue:#0a5cff;--amber:#ffb400;--green:#00a05a;--line:light-dark(#111316,#eef1f5)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-weight:800;font-size:clamp(34px,5vw,52px);line-height:1.05;margin:0 0 14px}
+h2{font-weight:800;font-size:clamp(24px,3vw,32px);line-height:1.1;margin:0 0 10px;position:relative}
+h3{font-weight:800;font-size:19px;margin:18px 0 4px}
+p{margin:0 0 12px;max-width:70ch}
+.lead{font-size:clamp(17px,2vw,20px);max-width:64ch}
+.mute{color:var(--mute)}
+code{font-size:.92em;background:var(--panel);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+pre{overflow-x:auto;background:var(--panel);padding:14px 16px;border-radius:8px;font-size:14px;line-height:1.55;margin:12px 0 0}
+pre code{background:none;padding:0}
+.scroll{overflow-x:auto}
+nav.scroll{display:flex;gap:8px;padding:12px max(5vw,16px);border-block:1px solid var(--rule);white-space:nowrap;position:sticky;top:0;background:var(--bg);z-index:2}
+@media(max-width:900px){nav.scroll{position:static}}
+nav a{flex:none;color:var(--ink);text-decoration:none;padding:8px 12px;border-radius:999px;background:var(--panel);font-weight:600;font-size:15px}
+a:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+a{color:var(--blue)}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;margin-top:26px}
+.fig b{display:block;font-size:clamp(34px,4.5vw,48px);font-weight:800;line-height:1}
+.fig span{color:var(--mute);font-size:15px}
+.fig:nth-child(1) b{color:var(--red)}.fig:nth-child(2) b{color:var(--blue)}.fig:nth-child(4) b{color:var(--green)}
+figure{margin:14px 0 0}
+.d{overflow-x:auto;padding-bottom:4px}
+.d svg{display:block;width:100%;height:auto;color:var(--ink);font-family:Figtree,system-ui,sans-serif}
+figcaption{color:var(--mute);font-size:15px;margin-top:8px;max-width:80ch}
+.stops{max-width:1240px;border-left:8px solid var(--line);margin-left:max(5vw,16px);margin-right:max(5vw,16px)}
+.stop{padding:clamp(24px,3.5vw,44px) 0 clamp(24px,3.5vw,44px) clamp(20px,3vw,36px)}
+.stop h2::before{content:"";position:absolute;left:calc(-1 * clamp(20px,3vw,36px) - 19px);top:4px;width:22px;height:22px;border-radius:50%;background:var(--bg);border:5px solid var(--c,var(--line))}
+.part{font-size:15px;font-weight:600;color:var(--mute);margin:0 0 4px}
+.rows{display:grid;gap:10px;margin-top:14px}
+.row{display:grid;grid-template-columns:minmax(110px,220px) minmax(0,1fr) 64px;gap:12px;align-items:center;font-size:15px}
+.row .t{height:20px;border-radius:4px;min-width:4px}
+.row b.n{text-align:right;font-size:17px}
+.row small{display:block;color:var(--mute);font-size:13px;line-height:1.3}
+.tl{position:relative;margin-top:28px}
+.tl .lane{display:grid;grid-template-columns:90px minmax(0,1fr);align-items:center;gap:10px;margin-bottom:30px}
+.tl .track{position:relative;height:46px;background:var(--panel);border-radius:6px}
+.tl .blk{position:absolute;top:8px;height:30px;border-radius:4px}
+.tl .lbl{position:absolute;top:-20px;font-size:13px;font-weight:600;white-space:nowrap}
+.tl .axis{display:grid;grid-template-columns:90px minmax(0,1fr);gap:10px}
+.tl .ticks{position:relative;height:20px;font-size:13px;color:var(--mute)}
+.tl .ticks span{position:absolute;transform:translateX(-50%)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:18px;margin-top:14px}
+.panel{background:var(--panel);border-radius:10px;padding:16px}
+.panel h3{margin-top:0}
+.panel ul{margin:6px 0 0;padding-left:20px}
+.panel li{margin-bottom:6px}
+footer{border-top:1px solid var(--rule);color:var(--mute);font-size:14px}
+@media(max-width:600px){.row{grid-template-columns:minmax(90px,130px) minmax(0,1fr) 52px}}
+@media print{nav.scroll{display:none}body{-webkit-print-color-adjust:exact;print-color-adjust:exact}figure,.panel,.rows,.row,pre,.tl,.figs{break-inside:avoid}h2,h3,.part{break-after:avoid}}
+</style>
+</head>
+<body>
+
+<header class="band">
+  <div class="wrap">
+    <h1>How Fashion Finder works</h1>
+    <p class="lead">Fashion Finder is one search across Hungarian online shops, with prices in forint. A crawler collects offers twice a day. A website lets anyone search them by words or by photo and spot real discounts. Everything runs on free plans.</p>
+    <div class="figs">
+      <div class="fig"><b>113</b><span>shops crawled, out of 147 listed</span></div>
+      <div class="fig"><b>19,264</b><span>offers live from 39 shops (22 Dec)</span></div>
+      <div class="fig"><b>2</b><span>tabs: Search (clothing) and Deals (everything)</span></div>
+      <div class="fig"><b>0 Ft</b><span>a month to run</span></div>
+    </div>
+    <p class="mute" style="margin-top:18px">A personal prototype: it has no income, and the shops' permissions aren't in place yet (see <a href="#results">Results and limits</a>).</p>
+  </div>
+</header>
+
+<nav class="scroll" aria-label="Sections">
+  <a href="#product">The product</a><a href="#system">The system</a><a href="#search">One search</a><a href="#words">Reading words</a><a href="#photo">Photo search</a><a href="#deals">Deals</a><a href="#crawler">The crawler</a><a href="#data">Data</a><a href="#hosting">Hosting</a><a href="#admin">Admin</a><a href="#results">Results and limits</a><a href="#stack">Built with</a>
+</nav>
+
+<main class="stops">
+
+<section class="stop" id="product" style="--c:var(--red)">
+  <p class="part">For shoppers</p>
+  <h2>The product: two tabs, no account</h2>
+  <figure><div class="d"><svg id="g-product" viewBox="0 0 1000 470" style="min-width:700px" role="img" aria-label="Sketch of the website. Search tab: header with Search and Deals tabs and Hungary · HUF, a rounded search bar with a Photo button, a line saying how the words were read, a row of filters with Sort, and product cards with photo, discount badge, shop, title, price and when it was checked. Deals tab: type chips, discount chips and deal cards from shops of every kind.">
+    <g font-size="14" fill="currentColor">
+      <rect x="1" y="1" width="598" height="468" rx="12" fill="var(--panel)" stroke="var(--rule)" stroke-width="2"/>
+      <line x1="1" y1="46" x2="599" y2="46" stroke="var(--rule)" stroke-width="2"/>
+      <text x="20" y="30" font-weight="800">Fashion Finder</text>
+      <text x="230" y="30" font-weight="700">Search</text><line x1="230" y1="38" x2="280" y2="38" stroke="#e6261f" stroke-width="3"/>
+      <text x="300" y="30">Deals</text>
+      <text x="580" y="30" text-anchor="end" fill="var(--mute)">Hungary · HUF</text>
+      <rect x="20" y="64" width="560" height="46" rx="23" fill="var(--bg)" stroke="currentColor" stroke-width="2"/>
+      <text x="44" y="92">fekete kabát 30000 Ft alatt</text>
+      <rect x="402" y="71" width="76" height="32" rx="16" fill="none" stroke="currentColor" stroke-width="1.5"/><text x="440" y="92" text-anchor="middle">Photo</text>
+      <rect x="486" y="71" width="84" height="32" rx="16" fill="currentColor"/><text x="528" y="92" text-anchor="middle" fill="var(--bg)" font-weight="700">Search</text>
+      <text x="20" y="134" font-size="13" fill="var(--mute)">Read: black coat · under 30,000 Ft</text>
+      <g font-size="13">
+        <rect x="20" y="146" width="52" height="28" rx="14" fill="var(--bg)" stroke="var(--rule)"/><text x="46" y="165" text-anchor="middle">For</text>
+        <rect x="78" y="146" width="52" height="28" rx="14" fill="var(--bg)" stroke="var(--rule)"/><text x="104" y="165" text-anchor="middle">Size</text>
+        <rect x="136" y="146" width="54" height="28" rx="14" fill="var(--bg)" stroke="var(--rule)"/><text x="163" y="165" text-anchor="middle">Shop</text>
+        <rect x="196" y="146" width="78" height="28" rx="14" fill="var(--bg)" stroke="var(--rule)"/><text x="235" y="165" text-anchor="middle">Category</text>
+        <rect x="280" y="146" width="64" height="28" rx="14" fill="var(--bg)" stroke="var(--rule)"/><text x="312" y="165" text-anchor="middle">Colour</text>
+        <rect x="350" y="146" width="70" height="28" rx="14" fill="var(--bg)" stroke="#e6261f"/><text x="385" y="165" text-anchor="middle" fill="#e6261f">On sale</text>
+        <text x="580" y="165" text-anchor="end" fill="var(--mute)">Sort: Best match</text>
+      </g>
+    </g>
+    <g id="cards"></g>
+    <g font-size="14" fill="currentColor">
+      <rect x="641" y="1" width="358" height="468" rx="12" fill="var(--panel)" stroke="var(--rule)" stroke-width="2"/>
+      <line x1="641" y1="46" x2="999" y2="46" stroke="var(--rule)" stroke-width="2"/>
+      <text x="660" y="30">Search</text>
+      <text x="730" y="30" font-weight="700">Deals</text><line x1="730" y1="38" x2="772" y2="38" stroke="#e6261f" stroke-width="3"/>
+      <text x="980" y="30" text-anchor="end" fill="var(--mute)">Hungary · HUF</text>
+      <g font-size="13" id="dchips"></g>
+      <g id="dcards"></g>
+    </g>
+  </svg></div>
+  <figcaption>A sketch with sample items. <b>Search</b> covers clothing: words or a photo, live filters that show how many offers each choice leaves, and cards that say when the price was checked. <b>Deals</b> lists discounts from every kind of shop, filtered by type and size of discount. Every search is a link you can share. A card opens the shop's own page, where the sale happens.</figcaption></figure>
+</section>
+
+<section class="stop" id="system" style="--c:var(--blue)">
+  <p class="part">How it works</p>
+  <h2>The system in one picture: collect ahead, serve fast</h2>
+  <figure><div class="d"><svg id="g-system" style="min-width:720px" role="img" aria-label="System diagram: GitHub Actions reads 113 shops twice a day and sends offers to the API on Render, which stores them in SQLite with a photo index. GitHub also saves a snapshot file the API restores after it sleeps. Shoppers use the website, which asks the API through a same-origin proxy. The API re-checks a stale offer on the shop's page. You use the admin."></svg></div>
+  <figcaption>Nothing is scraped when someone searches. The catalogue is built ahead of time, and at most a few stale prices on screen are read again.</figcaption></figure>
+</section>
+
+<section class="stop" id="search" style="--c:var(--amber)">
+  <h2>One search, end to end</h2>
+  <figure><div class="d"><svg id="g-seq-search" style="min-width:720px" role="img" aria-label="Sequence: the shopper types a search; the website reads the budget and asks the API; the API reads the words, finds matching offers and counts per filter in the catalogue; results come back with what was understood; prices older than 6 hours are read again from the shop; the shopper opens the offer on the shop's site."></svg></div>
+  <figcaption>The first page returns results and the filter counts together. Later pages load as you scroll and continue from a bookmark (a cursor) tied to the same filters.</figcaption></figure>
+</section>
+
+<section class="stop" id="words" style="--c:var(--green)">
+  <h2>Reading the words like a shop assistant</h2>
+  <figure><div class="d"><svg id="g-words" style="min-width:720px" role="img" aria-label="Flowchart: the words men's football shoes 42 under 20000 Ft become four parts: For men, size 42, a 20,000 Ft limit, and the words to match, football shoes. Matching also accepts Hungarian words such as foci and stoplis and keeps other kinds of item, such as balls, out. If no offer has every word, unmatched words are dropped and named. Results are ranked best match first; For and Size only break ties."></svg></div>
+  <figcaption>Hungarian or English, with or without accents: "football" also finds "foci" and "stoplis" (studded). Close kinds count as one: coat and jacket, trousers and jeans. The page always shows what it read and which words it left out.</figcaption></figure>
+</section>
+
+<section class="stop" id="photo" style="--c:var(--red)">
+  <h2>Photo search: "similar style", not "same item"</h2>
+  <figure><div class="d"><svg id="g-photo" style="min-width:720px" role="img" aria-label="Flowchart: the browser fixes rotation, removes metadata, shrinks the photo and allows a crop; auto focus finds the garment; the FashionSigLIP model turns it into a vector; the API finds the nearest indexed product photos, applies filters and a category and colour vote, folds colour variants and returns similar styles."></svg></div>
+  <figcaption>The model is <a href="https://huggingface.co/Marqo/marqo-fashionSigLIP">Marqo-FashionSigLIP</a>, run on a CPU in a compact (INT8) form. Uploaded photos stay in memory. GitHub builds the photo index for up to 5,000 offers, because the free API is too small to do it.</figcaption></figure>
+</section>
+
+<section class="stop" id="deals" style="--c:var(--amber)">
+  <h2>Deals: only real discounts count</h2>
+  <figure><div class="d"><svg id="g-deals" viewBox="0 0 900 270" style="min-width:640px" role="img" aria-label="Two price charts. Left: a price held at 30,000 Ft for a month then dropped to 21,000 Ft, below every earlier price: a 30 percent deal. Right: a price of 20,000 Ft raised to 26,000 Ft then cut back to 20,000 Ft: not below the earlier low, so no deal.">
+    <g font-size="14" fill="currentColor">
+      <text x="10" y="22" font-weight="800">Counts as a deal</text>
+      <line x1="20" y1="210" x2="420" y2="210" stroke="var(--rule)" stroke-width="2"/>
+      <line x1="20" y1="70" x2="420" y2="70" stroke="var(--mute)" stroke-width="1.5" stroke-dasharray="5 5"/>
+      <text x="24" y="62" font-size="13" fill="var(--mute)">30,000 Ft for the month before</text>
+      <polyline points="20,70 320,70 320,170 420,170" fill="none" stroke="#00a05a" stroke-width="5" stroke-linejoin="round"/>
+      <text x="330" y="160" font-weight="800" fill="#00a05a">−30%</text>
+      <text x="420" y="194" text-anchor="end" font-size="13">21,000 Ft now</text>
+      <text x="20" y="232" font-size="13" fill="var(--mute)">60 days ago</text><text x="320" y="232" font-size="13" fill="var(--mute)" text-anchor="middle">drop</text><text x="420" y="232" font-size="13" fill="var(--mute)" text-anchor="end">today</text>
+      <text x="480" y="22" font-weight="800">Doesn't count</text>
+      <line x1="490" y1="210" x2="890" y2="210" stroke="var(--rule)" stroke-width="2"/>
+      <line x1="490" y1="130" x2="890" y2="130" stroke="var(--mute)" stroke-width="1.5" stroke-dasharray="5 5"/>
+      <text x="494" y="122" font-size="13" fill="var(--mute)">earlier low 20,000 Ft</text>
+      <polyline points="490,130 690,130 690,60 790,60 790,130 890,130" fill="none" stroke="#e6261f" stroke-width="5" stroke-linejoin="round"/>
+      <text x="694" y="50" font-size="13">raised to 26,000</text>
+      <text x="890" y="160" text-anchor="end" font-size="13">"cut" back to 20,000: no deal</text>
+      <text x="490" y="232" font-size="13" fill="var(--mute)">60 days ago</text><text x="890" y="232" font-size="13" fill="var(--mute)" text-anchor="end">today</text>
+      <text x="10" y="262" font-size="13" fill="var(--mute)">Illustration with sample prices.</text>
+    </g>
+  </svg></div>
+  <figcaption>A deal comes from one of two places. The first is the shop's own crossed-out price, when it's higher than the price. The second is our price history: the price dropped in the last 30 days and is below every price of the 30 days before. That is the reference EU price-indication rules ask shops to use. A tracked drop counts from 5%, and a cut over 90% is treated as a reading slip, not a sale.</figcaption></figure>
+</section>
+
+<section class="stop" id="crawler" style="--c:var(--blue)">
+  <p class="part">Getting the data</p>
+  <h2>The crawler: two pipelines, one set of steps</h2>
+  <figure><div class="d">
+    <svg id="g-metro" viewBox="0 0 900 400" style="min-width:620px" role="img" aria-label="Metro map: the Clothes line and the Deals line start on their own schedules, join at a shared queue, then run one line of steps: find pages, read product, type and deal, API, snapshot. A green branch builds the photo index for clothes; an amber branch is the live re-check on Render.">
+      <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="40,80 200,80 320,200" stroke="#e6261f" stroke-width="12"/>
+        <polyline points="40,320 200,320 320,200" stroke="#0a5cff" stroke-width="12"/>
+        <polyline points="320,200 880,200" stroke="currentColor" stroke-width="12"/>
+        <polyline points="720,200 780,140 880,140" stroke="#00a05a" stroke-width="10"/>
+        <polyline points="720,200 780,260 880,260" stroke="#ffb400" stroke-width="10"/>
+      </g>
+      <g fill="var(--bg)" stroke="currentColor" stroke-width="4">
+        <circle cx="40" cy="80" r="10"/><circle cx="40" cy="320" r="10"/>
+        <circle cx="320" cy="200" r="12"/><circle cx="420" cy="200" r="10"/><circle cx="520" cy="200" r="10"/>
+        <circle cx="620" cy="200" r="10"/><circle cx="720" cy="200" r="12"/><circle cx="840" cy="200" r="10"/>
+        <circle cx="880" cy="140" r="9"/><circle cx="880" cy="260" r="9"/>
+      </g>
+      <g fill="currentColor" font-size="15">
+        <text x="30" y="52" font-weight="800" font-size="19" fill="#e6261f">Clothes</text>
+        <text x="30" y="110">44 clothing shops</text>
+        <text x="30" y="130">08:17 find · 20:17 update</text>
+        <text x="30" y="298" font-weight="800" font-size="19" fill="#0a5cff">Deals</text>
+        <text x="30" y="352">69 other shops</text>
+        <text x="30" y="372">10:47 find · 22:47 update</text>
+        <text x="338" y="178" font-weight="600">Shared queue</text>
+        <text x="420" y="234" text-anchor="middle">Find pages</text>
+        <text x="520" y="234" text-anchor="middle">Read product</text>
+        <text x="620" y="234" text-anchor="middle">Type + deal</text>
+        <text x="708" y="178" text-anchor="end" font-weight="600">API</text>
+        <text x="840" y="234" text-anchor="middle">Snapshot</text>
+        <text x="880" y="118" text-anchor="end">Photo index (clothes)</text>
+        <text x="880" y="292" text-anchor="end">Live re-check</text>
+        <text x="880" y="312" text-anchor="end" fill="var(--mute)">when a shopper looks</text>
+      </g>
+    </svg></div>
+    <figcaption>Each pipeline is a <a href="https://docs.github.com/en/actions">GitHub Actions</a> workflow on GitHub's free machines (Budapest times; GitHub often starts them late). "Find" (discover) looks for products; "update" (refresh) re-checks the ones we know. Both take turns in one queue.</figcaption></figure>
+
+  <h3>Four ways to read a shop</h3>
+  <figure><div class="d"><svg id="g-ways" style="min-width:640px" role="img" aria-label="Four rows: generic reader 103 shops, LPP listing 5, shop platforms 3, headless browser 2; each row shows what is fetched, what is read, and what comes out."></svg></div>
+  <figcaption>All 113 shops go through one <a href="https://scrapy.org/">Scrapy</a> crawler. Most need only a few lines of settings, and none has its own parser code.</figcaption></figure>
+
+  <h3>Finding product pages</h3>
+  <figure><div class="d"><svg id="g-find" style="min-width:680px" role="img" aria-label="Flowchart: category pages set leads to 10 shops reading category pages; otherwise a sitemap set leads to 82 shops reading sitemaps; otherwise 21 shops read robots.txt sitemaps or walk the site. Then shops with a product address pattern keep matching addresses, and 65 shops without one learn address shapes."></svg></div>
+  <figcaption>The numbers are shops. Shops that start from a sitemap also read their sale pages first (37 set by hand, 65 found on the home page), so deals are found even when a run hits its time limit.</figcaption></figure>
+
+  <h3>Reading a product: honest prices or nothing</h3>
+  <figure><div class="d"><svg id="g-read" style="min-width:760px" role="img" aria-label="Flowchart: product page, read the product data, check for one clear price (no means rejected with a reason), keep an old price only if crossed out and higher, give it a type, mark a deal from the shop's old price or our price history, save the offer."></svg></div>
+  <figcaption>It reads the data shops publish for search engines (<a href="https://schema.org/Product">schema.org Product</a>, OpenGraph, state JSON in the page). 17 shops have a small reading fix in their settings, such as eMAG's "lowest price in 30 days".</figcaption></figure>
+
+  <h3>Crawl rules</h3>
+  <figure><div class="d"><svg id="g-rules" style="min-width:680px" role="img" aria-label="Flowchart of one request: wait 1 second since the last request to this shop, send it with the FashionFinderBot name, then by answer: 200 or 304 read the page; 429 or 503 wait for Retry-After and try again; a block page, bot challenge or repeated 401/403 stops this shop."></svg></div>
+  <figcaption>"Politeness" is switched off for this personal experiment: robots.txt and text-and-data-mining opt-outs aren't read, and the gap is 1 s instead of 10 s. The crawler still uses an honest name. It uses no proxies, disguises, CAPTCHA solving or logins.</figcaption></figure>
+
+  <h3>Keeping prices fresh</h3>
+  <figure><div class="d"><svg id="g-fresh" style="min-width:700px" role="img" aria-label="State chart of an offer: a due offer is checked; OK saves it and schedules the next check in 12 hours; an error retries after 30 minutes doubling up to 24 hours; a 404 or 410 makes it suspect and it is checked again in 6 hours; a second 404 hides it as unavailable, checked weekly, and it comes back when found again."></svg></div>
+  <figcaption>An offer is never removed on one bad answer.</figcaption></figure>
+
+  <h3>Each shop is one entry in one file</h3>
+<pre><code>[sources.ikea]                       # one of 147 entries in source_definitions.toml
+name = "IKEA"
+status = "auto"                      # crawled, best effort
+department = "home"                  # not fashion → Deals pipeline
+market_paths = ["/hu/hu/"]           # only the Hungarian site
+product_pattern = '/hu/hu/p/[^/]+/?$'
+sale_urls = ["https://www.ikea.com/hu/hu/offers/limited-time-offers/"]
+sitemaps = ["https://www.ikea.com/sitemaps/sitemap.xml"]
+sitemap_follow = "prod-hu-HU"        # only the Hungarian product sitemaps</code></pre>
+  <h3>147 shops by status</h3>
+  <div class="rows" id="status-rows"></div>
+</section>
+
+<section class="stop" id="data" style="--c:var(--green)">
+  <h2>Data: offers, their price history and the photo index</h2>
+  <figure><div class="d"><svg id="g-data" style="min-width:700px" role="img" aria-label="Data diagram: a retailer has many offers; an offer has many price observations and photos in the photo index file. Collection runs and shop checks record each run. Daily metrics and admin users are left out of the public snapshot."></svg></div>
+  <figcaption>The tables live in one SQLite file. Green boxes travel in the public snapshot. Red dashed boxes are emptied first, so no user, session or site-metric data is ever published.</figcaption></figure>
+</section>
+
+<section class="stop" id="hosting" style="--c:var(--red)">
+  <p class="part">Running it</p>
+  <h2>Hosting: free plans, one trade-off</h2>
+  <figure><div class="d"><svg id="g-host" style="min-width:720px" role="img" aria-label="Two flows. Deploy: a push to main runs tests and lint, then Render builds both Docker images and puts them live. Wake-up: the free API sleeps after 15 idle minutes; the next request starts it, it restores the snapshot, migrates and sets up the admin login, then serves, in about a minute."></svg></div>
+  <figcaption>Two free <a href="https://render.com/docs/free">Render</a> web services in Frankfurt (API and website) plus GitHub Actions: 0 Ft a month. The trade-off: the first visit after a quiet spell waits about a minute while the API wakes, so the website's proxy waits up to 90 seconds.</figcaption></figure>
+  <h3>A day of scheduled runs (Budapest time)</h3>
+  <div class="tl" id="timeline"></div>
+  <p class="mute">Blocks show the longest each crawl may run: 50 minutes for Clothes (plus up to 45 for photos), 90 for Deals.</p>
+</section>
+
+<section class="stop" id="admin" style="--c:var(--blue)">
+  <h2>Admin: start runs and see which shops break</h2>
+  <figure><div class="d"><svg id="g-admin" style="min-width:680px" role="img" aria-label="Loop: you press Find new products or Update prices in the admin; the API asks GitHub to start that pipeline; the run crawls the shops and records one check per shop; the Shop health view shows each shop's result and what changed."></svg></div>
+  <figcaption>The admin is part of the website, at <code>/admin</code>, behind a staff sign-in. <b>Pipelines</b> has a card per pipeline with "Find new products" and "Update prices" buttons, the next runs and the last runs. <b>Shops</b> lists every shop's last check, with filters for changed, failing and blocked shops. The API's own <code>/admin/</code> has the same two pages.</figcaption></figure>
+</section>
+
+<section class="stop" id="results" style="--c:var(--amber)">
+  <h2>Results and limits</h2>
+  <h3>Catalogue (live site, 22 December)</h3>
+  <div class="rows" id="live-rows"></div>
+  <h3>Search quality (practice catalogue of 3,387 products, held-out queries)</h3>
+  <div class="rows" id="quality-rows"></div>
+  <p class="mute" style="margin-top:10px">Photo search answers within 1.2 s for 95% of searches on a laptop. "Match by look" (describe an item, rank product photos) runs only locally for now: its text model doesn't fit the free API's 512 MB.</p>
+  <div class="two">
+    <div class="panel">
+      <h3>Limits today</h3>
+      <ul>
+        <li>The free API sleeps: the first visit after a quiet spell takes about a minute.</li>
+        <li>Many configured shops don't deliver yet. 41 of the 76 "auto" shops before the 22 December additions never did. The new shop checks will show why.</li>
+        <li>Shop permissions and politeness are off. That's fine for a personal experiment, but it must change before going public.</li>
+        <li>No accounts, price alerts or stock guarantees.</li>
+      </ul>
+    </div>
+    <div class="panel">
+      <h3>Business model</h3>
+      <ul>
+        <li><b>Who it serves:</b> shoppers in Hungary who want one search across many shops, bargain hunters, and anyone with a photo of something they like.</li>
+        <li><b>Cost:</b> 0 Ft a month.</li>
+        <li><b>Income:</b> none yet. An option is affiliate commission on sales that start with a click to a shop. The click-out already exists.</li>
+        <li><b>Before going public:</b> each shop's permission or a licensed feed.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="stop" id="stack" style="--c:var(--green)">
+  <h2>Built with</h2>
+  <figure><div class="d"><svg id="g-stack" style="min-width:680px" role="img" aria-label="Five columns of tools: collect with Python, Scrapy, Playwright, Pydantic; store and serve with Django, SQLite, Gunicorn; photo search with ONNX Runtime and FashionSigLIP; website with Next.js, React, TypeScript and plain CSS; run on GitHub Actions, Render and Docker."></svg></div></figure>
+<pre><code>fashion-finder-data-pipeline/
+├─ src/fashion_finder_data/        Python: crawler, catalogue, API
+│  ├─ source_definitions.toml      all 147 shops
+│  ├─ collectors.py · structured_data.py · shape_learning.py   crawler
+│  ├─ runner.py · scheduler.py     runs and refresh rules
+│  ├─ smart_query.py · public_catalogue.py · deals.py           search and deals
+│  ├─ visual_encoder.py · hosted_index.py                       photo search
+│  ├─ api/ · catalogue/ · django_project/                        API, tables, admin
+│  └─ snapshot.py                  survive the free plan's wipe
+├─ web/                            Next.js website: app/ pages, lib/ helpers
+├─ .github/workflows/              tests, clothes, deals, shared pipeline steps
+├─ render.yaml · Dockerfile.api · web/Dockerfile                hosting
+└─ docs/                           guides and research</code></pre>
+</section>
+
+</main>
+
+<footer class="band">
+  <div class="wrap">
+    Checked against the code on 22 December 2026: <a href="https://github.com/alidin000/fashion-finder-data-pipeline/tree/9d0ba68">main 9d0ba68</a> plus the website admin, with the repository's README and docs. Live counts come from the API on 22 December. Quality numbers are from the README's "Measured results" table.
+  </div>
+</footer>
+
+<script>
+{
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const C = {red:"#e6261f", blue:"#0a5cff", amber:"#ffb400", green:"#00a05a", ink:"currentColor"};
+const marker = id => `<defs><marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>`;
+
+// Flowchart: nodes [id,x,y,w,h,lines,color,kind]; edges [from,side,to,side,label,via,labelAt,dashed]
+function flow(id, W, H, nodes, edges) {
+  const svg = document.getElementById(id);
+  svg.setAttribute("viewBox", `-4 -4 ${W + 8} ${H + 8}`);
+  const N = {};
+  nodes.forEach(n => N[n[0]] = n);
+  const pt = (n, s) => { const [, x, y, w, h] = n; return {t: [x + w/2, y], b: [x + w/2, y + h], l: [x, y + h/2], r: [x + w, y + h/2], bl: [x + w/4, y + h], br: [x + 3*w/4, y + h], tl: [x + w/4, y], tr: [x + 3*w/4, y]}[s]; };
+  const hz = s => "lr".includes(s[0]);
+  let out = marker(`${id}-a`);
+  for (const [f, fs, t, ts, label, via, at, dashed] of edges) {
+    const a = pt(N[f], fs), b = pt(N[t], ts);
+    let pts;
+    if (via) pts = [a, ...via, b];
+    else if (hz(fs) && hz(ts)) { const mx = (a[0] + b[0]) / 2; pts = [a, [mx, a[1]], [mx, b[1]], b]; }
+    else if (!hz(fs) && !hz(ts)) { const my = (a[1] + b[1]) / 2; pts = [a, [a[0], my], [b[0], my], b]; }
+    else if (hz(fs)) pts = [a, [b[0], a[1]], b];
+    else pts = [a, [a[0], b[1]], b];
+    out += `<polyline points="${pts.map(p => p.join(",")).join(" ")}" fill="none" stroke="currentColor" stroke-width="2"${dashed ? ' stroke-dasharray="6 5"' : ""} marker-end="url(#${id}-a)"/>`;
+    if (label) {
+      let lx, ly;
+      if (at) [lx, ly] = at;
+      else { const i = Math.floor((pts.length - 1) / 2), p = pts[i], q = pts[i + 1]; lx = (p[0] + q[0]) / 2; ly = (p[1] + q[1]) / 2 - 7; }
+      out += `<text x="${lx}" y="${ly}" text-anchor="middle" font-size="13" fill="var(--mute)" stroke="var(--bg)" stroke-width="5" paint-order="stroke">${esc(label)}</text>`;
+    }
+  }
+  for (const [, x, y, w, h, lines, color, kind] of nodes) {
+    const stroke = kind === "x" ? C.red : color ? C[color] : "var(--rule)";
+    const dash = kind === "q" || kind === "x" ? ' stroke-dasharray="6 4"' : "";
+    out += `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${kind === "q" ? 4 : 10}" fill="var(--panel)" stroke="${stroke}" stroke-width="${color || kind === "x" ? 3 : 2}"${dash}/>`;
+    const top = y + h/2 - (lines.length - 1) * 9 + 5;
+    lines.forEach((ln, i) => {
+      const big = typeof ln === "number";
+      out += `<text x="${x + w/2}" y="${top + i * 18}" text-anchor="middle" font-size="${big ? 18 : 14}" font-weight="${big || i === 0 ? 700 : 400}" fill="${big && color ? C[color] : "currentColor"}">${esc(big ? ln + " shops" : ln)}</text>`;
+    });
+  }
+  svg.innerHTML = out;
+}
+
+// Sequence chart: lanes [name,x,color]; msgs [from,to,label]
+function seq(id, lanes, msgs) {
+  const H = 70 + msgs.length * 44;
+  let s = marker(`${id}-a`);
+  lanes.forEach(([n, x, c]) => {
+    s += `<rect x="${x - 76}" y="6" width="152" height="36" rx="8" fill="var(--panel)" stroke="${c === "ink" ? "var(--rule)" : C[c]}" stroke-width="${c === "ink" ? 2 : 3}"/><text x="${x}" y="29" text-anchor="middle" font-size="14" font-weight="700" fill="currentColor">${esc(n)}</text><line x1="${x}" y1="42" x2="${x}" y2="${H - 6}" stroke="var(--rule)" stroke-width="2" stroke-dasharray="4 5"/>`;
+  });
+  msgs.forEach(([f, t, label], i) => {
+    const y = 72 + i * 44, x1 = lanes[f][1], x2 = lanes[t][1], dir = x2 > x1 ? 1 : -1;
+    s += `<line x1="${x1 + dir * 4}" y1="${y}" x2="${x2 - dir * 6}" y2="${y}" stroke="currentColor" stroke-width="2" marker-end="url(#${id}-a)"/>`;
+    s += `<text x="${(x1 + x2) / 2}" y="${y - 7}" text-anchor="middle" font-size="13" fill="currentColor" stroke="var(--bg)" stroke-width="5" paint-order="stroke">${esc(label)}</text>`;
+  });
+  const svg = document.getElementById(id);
+  svg.setAttribute("viewBox", `0 0 900 ${H}`);
+  svg.innerHTML = s;
+}
+
+// Product sketch: cards
+{
+  const cards = [["RESERVED", "Gyapjú kabát", "24 990 Ft", "35 990", "−30%"], ["SINSAY", "Steppelt dzseki", "12 990 Ft", "", ""], ["MOHITO", "Hosszú kabát", "19 990 Ft", "27 990", "−29%"], ["CROPP", "Bomber dzseki", "15 990 Ft", "", ""]];
+  document.getElementById("cards").innerHTML = cards.map(([shop, title, price, was, badge], i) => {
+    const x = 20 + i * 142;
+    return `<rect x="${x}" y="192" width="128" height="160" rx="4" fill="var(--rule)"/>` +
+      (badge ? `<rect x="${x + 6}" y="198" width="46" height="22" rx="11" fill="#e6261f"/><text x="${x + 29}" y="214" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">${badge}</text>` : "") +
+      `<text x="${x}" y="372" font-size="11" fill="var(--mute)" letter-spacing="1">${shop}</text><text x="${x}" y="390" font-size="13" fill="currentColor">${esc(title)}</text>` +
+      `<text x="${x}" y="410" font-size="14" font-weight="700" fill="${badge ? "#e6261f" : "currentColor"}">${price}</text>` +
+      (was ? `<text x="${x + 76}" y="410" font-size="12" fill="var(--mute)" text-decoration="line-through">${was}</text>` : "") +
+      `<text x="${x}" y="428" font-size="12" fill="var(--mute)">checked 2 h ago</text>`;
+  }).join("");
+  const chips = ["All types", "Home", "Electronics", "Toys", "Beauty"];
+  let cx = 660;
+  document.getElementById("dchips").innerHTML = chips.map((c, i) => {
+    const w = c.length * 7.4 + 22, x = cx; cx += w + 6;
+    if (x + w > 990) return "";
+    return `<rect x="${x}" y="64" width="${w}" height="28" rx="14" fill="${i === 0 ? "currentColor" : "var(--bg)"}" stroke="var(--rule)"/><text x="${x + w/2}" y="83" text-anchor="middle" fill="${i === 0 ? "var(--bg)" : "currentColor"}">${c}</text>`;
+  }).join("") + ["20%+", "40%+", "60%+"].map((c, i) => `<rect x="${660 + i * 66}" y="102" width="58" height="28" rx="14" fill="var(--bg)" stroke="#e6261f"/><text x="${689 + i * 66}" y="121" text-anchor="middle" fill="#e6261f">${c}</text>`).join("");
+  const deals = [["IKEA", "Home", "−40%", "Íróasztal"], ["eMAG", "Electronics", "−25%", "Fülhallgató"]];
+  document.getElementById("dcards").innerHTML = deals.map(([shop, type, badge, title], i) => {
+    const x = 660 + i * 166;
+    return `<rect x="${x}" y="146" width="150" height="190" rx="4" fill="var(--rule)"/><rect x="${x + 6}" y="152" width="46" height="22" rx="11" fill="#e6261f"/><text x="${x + 29}" y="168" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">${badge}</text>` +
+      `<text x="${x}" y="356" font-size="11" fill="var(--mute)" letter-spacing="1">${shop.toUpperCase()} · ${type}</text><text x="${x}" y="374" font-size="13" fill="currentColor">${title}</text><text x="${x}" y="394" font-size="14" font-weight="700" fill="#e6261f">sample price</text>`;
+  }).join("");
+}
+
+// System
+flow("g-system", 1010, 420, [
+  ["shops", 0, 150, 160, 70, ["Hungarian shops", "113 crawled"]],
+  ["gh", 230, 40, 220, 90, ["GitHub Actions", "Clothes + Deals pipelines", "twice a day each"], "red"],
+  ["rel", 230, 270, 220, 60, ["Release file", "catalogue snapshot"], "green"],
+  ["api", 530, 140, 210, 100, ["API on Render", "Django · SQLite in /tmp", "photo index"]],
+  ["web", 830, 145, 170, 90, ["Website on Render", "Next.js"], "blue"],
+  ["shopper", 830, 320, 170, 50, ["Shopper"], "amber"],
+  ["you", 530, 330, 210, 50, ["You (admin)"]]
+], [
+  ["shops", "tr", "gh", "l", "product pages", null, [178, 78]],
+  ["gh", "r", "api", "t", "offers + shop checks", null, [702, 116]],
+  ["gh", "b", "rel", "t", "snapshot"],
+  ["rel", "r", "api", "l", "restore on wake-up", null, [492, 262]],
+  ["web", "l", "api", "r", "via proxy", null, [785, 182]],
+  ["shopper", "t", "web", "b", "search"],
+  ["you", "t", "api", "b", "/admin"],
+  ["api", "tl", "shops", "tl", "live re-check of a stale offer", [[582, 10], [40, 10]], [330, 24], true]
+]);
+
+// One search
+seq("g-seq-search", [["Shopper", 80, "amber"], ["Website", 260, "blue"], ["API", 450, "ink"], ["Catalogue", 630, "ink"], ["Shop's page", 820, "red"]], [
+  [0, 1, "types \"fekete kabát 30000 Ft alatt\""],
+  [1, 2, "words + budget (page read 30,000 Ft)"],
+  [2, 3, "offers matching \"black coat\" + counts"],
+  [3, 2, "rows"],
+  [2, 1, "results, filter counts, what it understood"],
+  [1, 0, "cards + \"Read: black coat\""],
+  [1, 2, "re-check prices older than 6 h"],
+  [2, 4, "read that one product page"],
+  [0, 4, "opens the offer and buys there"]
+]);
+
+// Words
+flow("g-words", 930, 330, [
+  ["in", 0, 120, 200, 76, ["men's football", "shoes 42 under", "20000 Ft"], "amber"],
+  ["g", 250, 6, 200, 50, ["For: men", "filter"]],
+  ["s", 250, 76, 200, 50, ["Size: 42", "filter"]],
+  ["b", 250, 146, 200, 50, ["Budget: 20,000 Ft", "price limit"]],
+  ["w", 250, 216, 200, 50, ["Must match:", "football shoes"], "green"],
+  ["f", 510, 100, 190, 92, ["Find offers", "+ Hungarian words", "(foci, stoplis);", "shoes, not balls"]],
+  ["x", 510, 246, 190, 66, ["No offer has every word?", "drop unmatched, say so"], null, "q"],
+  ["r", 750, 100, 180, 92, ["Rank", "best match first;", "For and Size", "break ties"], "green"]
+], [
+  ["in", "r", "g", "l"], ["in", "r", "s", "l"], ["in", "r", "b", "l"], ["in", "r", "w", "l"],
+  ["g", "r", "f", "l"], ["s", "r", "f", "l"], ["b", "r", "f", "l"], ["w", "r", "f", "l"],
+  ["f", "b", "x", "t"],
+  ["f", "r", "r", "l"],
+  ["x", "r", "r", "b", null, [[840, 279]]]
+]);
+
+// Photo
+flow("g-photo", 920, 230, [
+  ["a", 0, 20, 200, 70, ["In the browser", "rotate, drop metadata,", "≤1024 px, optional crop"]],
+  ["b", 240, 20, 200, 70, ["Auto focus", "whole photo + 7 regions"]],
+  ["c", 480, 20, 200, 70, ["FashionSigLIP", "photo → vector (CPU)"], "red"],
+  ["d", 720, 20, 200, 70, ["Nearest photos", "in the index"]],
+  ["e", 720, 150, 200, 70, ["Filters + category", "and colour vote"]],
+  ["f", 480, 150, 200, 70, ["Fold colour variants", "\"also in 3 colours\""]],
+  ["g", 240, 150, 200, 70, ["Similar style", "results"], "green"]
+], [
+  ["a", "r", "b", "l"], ["b", "r", "c", "l"], ["c", "r", "d", "l"],
+  ["d", "b", "e", "t"], ["e", "l", "f", "r"], ["f", "l", "g", "r"]
+]);
+
+// Four ways
+{
+  const rows = [
+    [103, "red", "Generic reader", "Product page", ["Data published for Google", "JSON-LD · microdata · OpenGraph"], "1 product"],
+    [5, "blue", "LPP listing", "Category page", ["Product list hidden in the page", "(embedded JSON)"], "Dozens of products"],
+    [3, "amber", "Shop platforms", "Shop's product feed", ["Shopify / WooCommerce", "JSON list"], "Many products"],
+    [2, "green", "Headless browser", "JavaScript page", ["Chromium builds the page,", "then the generic reader"], "1 product"]
+  ];
+  const nodes = [], edges = [];
+  rows.forEach(([n, c, name, a, mid, z], i) => {
+    const y = 14 + i * 84;
+    nodes.push([`n${i}`, 0, y, 150, 62, [n, name], c]);
+    nodes.push([`a${i}`, 190, y + 6, 170, 50, [a]]);
+    nodes.push([`m${i}`, 400, y + 2, 270, 58, mid]);
+    nodes.push([`z${i}`, 710, y + 6, 170, 50, [z], c]);
+    edges.push([`n${i}`, "r", `a${i}`, "l"], [`a${i}`, "r", `m${i}`, "l", "fetch"], [`m${i}`, "r", `z${i}`, "l", "read"]);
+  });
+  flow("g-ways", 890, 350, nodes, edges);
+}
+
+flow("g-find", 900, 340, [
+  ["s", 0, 148, 90, 44, ["A shop"]],
+  ["q1", 130, 148, 150, 44, ["Category pages set?"], null, "q"],
+  ["a1", 130, 20, 150, 62, ["Read category pages", 10], "blue"],
+  ["q2", 330, 148, 150, 44, ["Sitemap set?"], null, "q"],
+  ["a2", 330, 20, 150, 62, ["Read its sitemaps", 82], "blue"],
+  ["a3", 330, 254, 150, 70, ["robots.txt sitemaps,", "else walk the site", 21], "blue"],
+  ["q3", 530, 148, 170, 44, ["Product pattern set?"], null, "q"],
+  ["a4", 530, 20, 170, 62, ["Keep addresses", "that match it"]],
+  ["a5", 530, 254, 170, 70, ["Learn address shapes:", "test 2 pages each", 65], "blue"],
+  ["e", 760, 148, 130, 44, ["Product pages"], "blue"]
+], [
+  ["s", "r", "q1", "l"],
+  ["q1", "t", "a1", "b", "yes"],
+  ["q1", "r", "q2", "l", "no"],
+  ["q2", "t", "a2", "b", "yes"],
+  ["q2", "b", "a3", "t", "no"],
+  ["a2", "r", "q3", "l", null, [[505, 51], [505, 170]]],
+  ["a3", "r", "q3", "l", null, [[505, 289], [505, 170]]],
+  ["q3", "t", "a4", "b", "yes"],
+  ["q3", "b", "a5", "t", "no"],
+  ["a4", "r", "e", "t", null, [[825, 51]]],
+  ["a5", "r", "e", "b", null, [[825, 289]]],
+  ["a1", "r", "e", "t", null, [[300, 51], [300, 6], [825, 6]]]
+]);
+
+flow("g-read", 1080, 250, [
+  ["p", 0, 40, 110, 50, ["Product page"]],
+  ["d", 140, 40, 130, 50, ["Read product data"]],
+  ["q", 300, 40, 130, 50, ["One clear price?"], null, "q"],
+  ["r", 300, 170, 130, 56, ["Rejected,", "reason kept"], "red"],
+  ["o", 460, 32, 150, 66, ["Old price only if", "crossed out and higher"]],
+  ["t", 640, 32, 130, 66, ["Type: shop's", "department or words"]],
+  ["k", 800, 32, 130, 66, ["Deal?", "old price or history"], "amber"],
+  ["h", 800, 170, 130, 56, ["Our 30-day", "price history"]],
+  ["z", 960, 40, 110, 50, ["Offer saved"], "green"]
+], [
+  ["p", "r", "d", "l"], ["d", "r", "q", "l"],
+  ["q", "b", "r", "t", "no"], ["q", "r", "o", "l", "yes"],
+  ["o", "r", "t", "l"], ["t", "r", "k", "l"],
+  ["h", "t", "k", "b", "or"], ["k", "r", "z", "l"]
+]);
+
+flow("g-rules", 900, 300, [
+  ["w", 0, 126, 150, 50, ["Wait 1 s since", "last request here"]],
+  ["s", 190, 126, 160, 50, ["Send it as", "FashionFinderBot"]],
+  ["q", 390, 128, 140, 46, ["Shop answers"], null, "q"],
+  ["ok", 600, 14, 290, 50, ["Read the page"], "green"],
+  ["bk", 600, 126, 290, 50, ["Wait for Retry-After,", "then try again"], "amber"],
+  ["st", 600, 238, 290, 56, ["Stop this shop and", "report why (shop check)"], "red"]
+], [
+  ["w", "r", "s", "l"], ["s", "r", "q", "l"],
+  ["q", "t", "ok", "l", "200, 304", [[460, 39]], [520, 32]],
+  ["q", "r", "bk", "l", "429, 503"],
+  ["q", "b", "st", "l", "block page, challenge, 401/403 again", [[460, 266]], [470, 288]],
+  ["bk", "b", "w", "b", "next try", [[745, 210], [75, 210]], [400, 204]]
+]);
+
+flow("g-fresh", 900, 340, [
+  ["a", 0, 140, 130, 50, ["Offer due"]],
+  ["c", 170, 140, 130, 50, ["Check its page"]],
+  ["ok", 370, 14, 210, 56, ["Saved; price change", "goes into history"], "green"],
+  ["n", 650, 14, 230, 56, ["Next check in 12 h"], "green"],
+  ["er", 370, 137, 210, 56, ["Error: retry in 30 min,", "1 h, 2 h … up to 24 h"], "amber"],
+  ["su", 370, 262, 210, 56, ["Page gone (404/410):", "look again in 6 h"], "amber"],
+  ["un", 650, 262, 230, 56, ["Gone twice, 6 h apart:", "hidden, checked weekly"], "red"]
+], [
+  ["a", "r", "c", "l"],
+  ["c", "t", "ok", "l", "OK", [[235, 42]]],
+  ["ok", "r", "n", "l"],
+  ["c", "r", "er", "l", "error"],
+  ["c", "b", "su", "l", "404", [[235, 290]]],
+  ["su", "r", "un", "l", "404 again"],
+  ["un", "t", "n", "b", "found again", null, [765, 170]],
+  ["n", "t", "a", "t", "when due", [[765, 4], [65, 4]], [150, 22]],
+  ["er", "b", "a", "b", "retry later", [[475, 222], [65, 222]], [400, 216]]
+]);
+
+// Data
+flow("g-data", 940, 260, [
+  ["ret", 0, 30, 170, 70, ["Retailer", "one per shop"], "green"],
+  ["off", 240, 22, 210, 86, ["Offer", "title, price, old price,", "sizes, next check"], "green"],
+  ["obs", 520, 30, 190, 70, ["Price observation", "one per price change"], "green"],
+  ["img", 770, 30, 170, 70, ["Photo index file", "vectors, ≤5,000 offers"], "green"],
+  ["run", 0, 170, 200, 64, ["Collection run", "one per shop per run"], "green"],
+  ["chk", 240, 170, 210, 64, ["Shop check", "outcome per shop per run"], "green"],
+  ["met", 520, 170, 190, 64, ["Daily metric", "site counters"], null, "x"],
+  ["usr", 770, 170, 170, 64, ["Admin users", "made from settings"], null, "x"]
+], [
+  ["ret", "r", "off", "l", "has many"],
+  ["off", "r", "obs", "l", "has many"],
+  ["obs", "t", "img", "t", "photos of offers", [[615, 8], [855, 8]], [735, 22], true]
+]);
+
+// Hosting
+flow("g-host", 940, 190, [
+  ["p", 0, 20, 160, 56, ["Push to main"]],
+  ["ci", 195, 20, 170, 56, ["Tests and lint", "(GitHub Actions)"]],
+  ["bd", 400, 20, 200, 56, ["Render builds", "both Docker images"]],
+  ["lv", 640, 20, 160, 56, ["Live"], "green"],
+  ["sl", 0, 120, 160, 64, ["API asleep", "after 15 idle min"], "amber"],
+  ["rq", 195, 120, 170, 64, ["A request", "wakes it"]],
+  ["rs", 400, 120, 200, 64, ["Restore snapshot", "from the release file"]],
+  ["mg", 640, 120, 140, 64, ["Migrate,", "admin login"]],
+  ["sv", 810, 120, 130, 64, ["Serving", "≈ 1 min later"], "green"]
+], [
+  ["p", "r", "ci", "l"], ["ci", "r", "bd", "l", "pass"], ["bd", "r", "lv", "l"],
+  ["sl", "r", "rq", "l"], ["rq", "r", "rs", "l"], ["rs", "r", "mg", "l"], ["mg", "r", "sv", "l"]
+]);
+
+// Admin loop
+flow("g-admin", 900, 220, [
+  ["y", 0, 80, 170, 60, ["You press", "\"Find new products\""], "amber"],
+  ["api", 220, 80, 170, 60, ["API asks GitHub", "to start the pipeline"]],
+  ["run", 440, 80, 190, 60, ["The run crawls shops", "one check per shop"], "red"],
+  ["h", 690, 80, 200, 60, ["Shop health: ok, blocked,", "failed, empty, changed"], "green"]
+], [
+  ["y", "r", "api", "l"], ["api", "r", "run", "l"], ["run", "r", "h", "l"],
+  ["h", "b", "y", "b", "you decide what to fix", [[790, 190], [85, 190]], [440, 184]]
+]);
+
+// Stack
+flow("g-stack", 940, 200, [
+  ["c", 0, 10, 172, 180, ["Collect", "Python 3.12", "Scrapy", "Playwright (Chromium)", "Pydantic"], "red"],
+  ["s", 192, 10, 172, 180, ["Store and serve", "Django", "SQLite", "Gunicorn"], "ink"],
+  ["p", 384, 10, 172, 180, ["Photo search", "ONNX Runtime", "FashionSigLIP (INT8)"], "red"],
+  ["w", 576, 10, 172, 180, ["Website", "Next.js 16", "React 19", "TypeScript", "plain CSS"], "blue"],
+  ["r", 768, 10, 172, 180, ["Run", "GitHub Actions", "Render (2 free", "Docker services)", "release file"], "green"]
+], []);
+
+// Timeline
+{
+  const m = (h, mi) => (h * 60 + mi) / 1440 * 100;
+  const lanes = [
+    ["Clothes", "red", [[8, 17, 50, "08:17 find"], [20, 17, 50, "20:17 update"]], [[9, 7, 45], [21, 7, 45]]],
+    ["Deals", "blue", [[10, 47, 90, "10:47 find"], [22, 47, 73, "22:47 update"]], []]
+  ];
+  let h = "";
+  for (const [name, c, runs, photos] of lanes) {
+    h += `<div class="lane"><b style="color:${C[c]}">${name}</b><div class="track">`;
+    for (const [hh, mm, dur, lbl] of runs) h += `<span class="blk" style="left:${m(hh, mm)}%;width:${dur / 1440 * 100}%;background:${C[c]}"></span><span class="lbl" style="left:${m(hh, mm) + dur / 2880 * 100}%;transform:translateX(${m(hh, mm) > 80 ? -100 : -50}%)">${lbl}</span>`;
+    for (const [hh, mm, dur] of photos) h += `<span class="blk" style="left:${m(hh, mm)}%;width:${dur / 1440 * 100}%;background:${C.green}"></span>`;
+    h += `</div></div>`;
+  }
+  h += `<div class="axis"><span class="mute" style="font-size:13px"><span style="display:inline-block;width:10px;height:10px;background:${C.green};border-radius:2px"></span> photos</span><div class="ticks">${[0, 6, 12, 18, 24].map(t => `<span style="left:${t / 24 * 100}%;transform:translateX(${t === 0 ? 0 : t === 24 ? -100 : -50}%)">${String(t).padStart(2, "0")}:00</span>`).join("")}</div></div>`;
+  document.getElementById("timeline").innerHTML = h;
+}
+
+// Bars
+const bar = (id, rows, max) => document.getElementById(id).innerHTML = rows.map(([s, n, c, d, shown]) => `<div class="row"><span><b>${esc(s)}</b><small>${esc(d)}</small></span><span class="t" style="width:${n / max * 100}%;background:${c === "ink" ? "var(--mute)" : C[c]}"></span><b class="n">${esc(shown ?? n)}</b></div>`).join("");
+bar("status-rows", [
+  ["auto", 108, "red", "crawled, best effort"],
+  ["reviewed", 5, "blue", "crawled, checked by hand"],
+  ["blocked", 26, "amber", "parked: they block the crawler"],
+  ["candidate", 6, "ink", "researched, not tried yet"],
+  ["demo + practice", 2, "green", "local test data"]
+], 108);
+bar("live-rows", [
+  ["shops listed", 147, "ink", "entries in source_definitions.toml"],
+  ["shops crawled", 113, "blue", "auto + reviewed"],
+  ["shops with offers live", 39, "green", "19,264 offers between them"]
+], 147);
+bar("quality-rows", [
+  ["photo → same category in top 5", 0.953, "red", "was 0.937", "0.953"],
+  ["garment in a street photo → first", 0.60, "red", "was 0.35", "0.60"],
+  ["Hungarian phrase, match by look", 0.958, "blue", "MRR@10, was 0.876", "0.958"],
+  ["same phrases in English", 0.936, "blue", "MRR@10, was 0.791", "0.936"]
+], 1);
+}
+</script>
+</body>
+</html>

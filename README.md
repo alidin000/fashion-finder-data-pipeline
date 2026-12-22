@@ -23,54 +23,37 @@ workflow) skips robots.txt, TDMRep and opt-out tags and spaces requests 1 s per 
 Vans and NUBU are read from Shopify's `/products.json`, Daalarna from the WooCommerce
 Store API.
 
-## The whole picture: business and design in one model
+## How it works
 
-Who Fashion Finder serves, what it gives them, how the app delivers it, what it costs
-and how it could earn, in one diagram and one table. Today it is a free personal
-prototype with no income: the parts marked *option* are not built.
+**[How Fashion Finder works](docs/how-it-works.pdf)** explains the whole project on one
+page, mostly in diagrams, for someone new to it: the product, the system, one search
+end to end, how words, photos and deals are read, the crawler, the data, the hosting,
+the admin, the results and limits, and the business model. GitHub shows the PDF in the
+browser. Its source, [`docs/how-it-works.html`](docs/how-it-works.html), opens in any
+browser once downloaded.
 
-```mermaid
-flowchart LR
-  subgraph Supply["Supply: where the offers come from"]
-    Shops["81 Hungarian shops<br/>product pages, sitemaps,<br/>Shopify and WooCommerce data"]
-    Feeds["Affiliate product feeds<br/>(option: ABOUT YOU, Answear)"]
-  end
-  subgraph Engine["Engine: free plans, 0 Ft a month"]
-    Collector["Collector<br/>GitHub Actions,<br/>08:17 and 20:17 UTC"]
-    Catalogue[("Catalogue<br/>offers, price history,<br/>photo index")]
-    API["Search API on Render<br/>words, filters, deals,<br/>photo, live price re-check"]
-  end
-  subgraph Product["Product: the shopper page"]
-    Page["Search bar (words or photo)<br/>filter row with counts and Sort<br/>product grid that loads as you scroll<br/>Deals tab"]
-  end
-  subgraph Demand["Demand: who it serves"]
-    Shopper["Shoppers in Hungary<br/>one search, prices in forint"]
-  end
-  Shops --> Collector
-  Feeds -.-> Collector
-  Collector --> Catalogue --> API --> Page --> Shopper
-  Shopper -- "opens an offer" --> Shops
-  Shops -. "commission on a sale (option)" .-> Income["Income (option)"]
-```
+![Sketch of the two tabs: Search with a search bar, Photo button, filters and product cards; Deals with type and discount chips](docs/images/how-it-works/product.png)
 
-| Part of the model | Today | Where it lives |
-|---|---|---|
-| **Who it serves** | Shoppers in Hungary who want one search across many shops, priced in forint; bargain hunters; anyone with a photo of something they like. | The start page, the **Deals** tab, the **Photo** button |
-| **What they get** | One clothing search over 44 clothing shops and the clothing of 13 marketplaces, in Hungarian or English; live filters with counts; deals backed by the shop's crossed-out price or our own 30-day price history, for every kind of shop in Deals and for clothing in the search's On sale filter; similar styles from a photo. | [`page.tsx`](web/app/page.tsx), [`live-filters.tsx`](web/app/_components/live-filters.tsx), [`deals.py`](src/fashion_finder_data/deals.py) |
-| **How they reach it** | A website. Every search is a link to share: the address holds the words and filters. No account, no app. | [`search-url.ts`](web/lib/search-url.ts) |
-| **Why they can trust it** | The page says what it did: what it read from the words, which words it left out, the box it compared in a photo, "Similar style" (not "same"). Each card says when its price was checked; prices older than 6 hours are re-checked on screen. | [`smart_query.py`](src/fashion_finder_data/smart_query.py), [`live_check.py`](src/fashion_finder_data/live_check.py) |
-| **Key work** | Finding product pages (sitemaps, learned URL shapes, a site walk, Chromium for two shops), reading prices, keeping price history, spotting deals, ranking, the photo index. | [`src/fashion_finder_data/`](src/fashion_finder_data/), [scraper guide](docs/scraper.md) |
-| **Key assets** | The catalogue (13,562 offers on 19 December 2026), its price history, the photo index (up to 5,000 offers), the shop list. | [`source_definitions.toml`](src/fashion_finder_data/source_definitions.toml), the snapshot release |
-| **Partners** | The shops, which supply the offers and make the sale; GitHub Actions and Render free plans for hosting. *Option:* affiliate networks for licensed feeds and tracked links. | [`render.yaml`](render.yaml), [clothes](.github/workflows/fashion-finder-clothes.yml) and [deals](.github/workflows/fashion-finder-deals.yml) pipelines, [affiliate feeds](docs/data-research/affiliate-feeds.md) |
-| **Costs** | 0 Ft a month. The price of free: the API sleeps when idle, so the first visit takes about a minute while it wakes and restores the catalogue. | [Hosted demo](#hosted-demo) |
-| **Income** | None. *Option:* affiliate commission on sales that start with a click to a shop. The click-out exists; it would carry the shop's tracking link. | [Partner access handoff](docs/partner-access-handoff.md) |
-| **Before it can go public** | Each shop's permission or a licensed feed: source policies and politeness are switched off for this personal experiment. Then the 30-task shopper evaluation. | [Important boundaries](#important-boundaries) |
+*Two tabs, no account: Search finds clothing by words or by photo, Deals lists discounts
+from every kind of shop.*
 
-**One search, end to end:** a shopper types `fekete kabát 30000 Ft alatt`. The page
-reads the budget; the API reads *black coat* and finds the offers that match; the
-filter row shows how many each choice would leave; cards show the price and when it
-was checked, and stale ones are re-checked live; a click opens the shop's own page,
-where the sale happens.
+![System diagram: GitHub Actions reads the shops and sends offers to the API on Render; a release file snapshot restores the API after it sleeps; the website reaches the API through a same-origin proxy](docs/images/how-it-works/system.png)
+
+*Nothing is scraped when someone searches. GitHub Actions collects ahead of time, the
+API on Render serves the catalogue, and a snapshot file survives the free plan's sleep.*
+
+![Sequence of one search from the shopper through the website, API and catalogue, with a live re-check of stale prices](docs/images/how-it-works/one-search.png)
+
+*One search, end to end. The first page returns results and filter counts together;
+prices older than 6 hours are read again from the shop.*
+
+![Metro map of the Clothes and Deals pipelines joining one shared queue of steps: find pages, read product, type and deal, API, snapshot](docs/images/how-it-works/crawler.png)
+
+*Two pipelines, one set of steps: Clothes (44 shops) and Deals (69 shops), twice a day
+each, Budapest time.*
+
+After editing the HTML, print it again to `docs/how-it-works.pdf` (headless Chromium,
+background graphics on) and refresh these four pictures from the same figures.
 
 ## What it looks like
 
@@ -136,159 +119,10 @@ The demo's products and prices are invented; its five photos and the query photo
 Wilfredor) are CC0 ([credits](docs/demo-image-credits.md)). Real shop photos are never
 stored in this repository.
 
-## What a shopper can do
+## Match by look (local only)
 
-1. **Type what you want**, in Hungarian or English, with or without accents. The
-   search reads more than keywords (`smart_query.py`):
-   - who it is for (`női`, `men's`, `gyerek`) becomes the **For** filter, judged from
-     each offer's title, category, the shop's own category and its URL;
-   - a size (`M`, `42`, `41.5`) becomes the **Size** filter;
-   - a budget (`fekete kabát 30000 Ft alatt`, `under 15 000 Ft`) sets the price limit
-     (read by the page, `web/lib/query.ts`);
-   - sport words add their cues: `men's football shoes` also finds boots sold as
-     *stoplis* or with stud types such as FG, AG or TF;
-   - a kind of item (`shoes`, `kabát`) keeps out offers whose title names another
-     kind, so `football shoes` no longer lists the football shop's balls, shin guards
-     and goalkeeper gloves, and `shoes` no longer lists shoe polish. Close kinds count
-     as one: coat and jacket, shirt and top, trousers and jeans.
-
-   When no offer has every word, the search drops the words that match nothing, then
-   the most common one, and says which it left out. It never drops them all.
-2. **Narrow the results live** from the filter row above them: For, Size, Shop,
-   Category, Colour, a price range and **On sale**, with Sort (best match, lowest or
-   highest price, freshest price, biggest discount) beside the heading. Each option shows
-   how many offers it would leave. Offers that list your size come first; offers from
-   shops that list no sizes follow them instead of disappearing. **For** works the same
-   way: offers marked for that person (or unisex) come first, then those whose title
-   names nobody, and its counts are the marked offers. Under **Best match** the
-   closest match comes first and For and Size only break ties, so a sneaker marked
-   for men never jumps above football boots that match the words better. Typing a new
-   search starts with no filters. A product that a shop lists as one page per size
-   (New Balance, About You) is one card with all its sizes; with a size chosen, its
-   link opens that size.
-3. **Open Deals** to see discounts from shops of every kind, biggest first. An offer
-   counts as on sale when the shop shows a crossed-out regular price, or when our own
-   price history saw it drop in the last 30 days below every price of the 30 days
-   before (`deals.py`). Each offer has a type: a shop that sells one kind of thing
-   gives it (IKEA: home, MediaMarkt: electronics), and a marketplace (eMAG, Pepita,
-   Tchibo) types each offer from its category and title (`departments.py`). Clothing
-   from a marketplace also shows in the search; the rest shows only in Deals, so a
-   search for "kabát" never lists lamps.
-4. **Narrow clothing deals** in the search with the **On sale** filter, together with
-   size, gender and colour. Deals also show in ordinary results, as a "-N%" badge and
-   a "Was" price.
-5. **Trust the price on screen.** When a shown offer was last checked more than 6 hours
-   ago, the page asks the API to read that product page again and updates the card
-   (`live_check.py`). Each card says when its price was checked and what is known about
-   stock.
-6. **Upload a photo.** The app focuses on the main garment, draws the box it used,
-   names what it saw ("Jacket · black") and lets you crop by hand or use the whole
-   photo. Colour variants fold into a "+N colours" badge. Results are labelled
-   **Similar style**: similar is not identical.
-7. **Match by look** (local only): rank product photos by the description itself. The
-   page shows how the query was read ("Searching for: black women's coat (from 'fekete
-   női kabát')").
-8. Open the offer on the shop's Hungarian website to confirm the details.
-
-There is no account, checkout, delivery estimate, stock guarantee or price alert. A
-search never starts a crawl; at most it re-checks a few stale offers on screen.
-
-## Design
-
-### Visual design
-
-A calm shop layout, in the spirit of large fashion retailers: a serif display face for
-headlines, a warm off-white background, dark ink for the main button, and coral kept
-for sale prices and discount badges. A plain header strip stays at the top with the
-logo, the **Search** and **Deals** tabs and the fixed "Hungary · HUF"
-market label. The
-start page shows only the headline, one rounded search bar (words, a **Photo** button
-and **Search**) and a few example searches.
-
-After a search the headline folds away and the search bar stays at the top for the
-next search. The results sit under one heading ("Results for …", "Deals right now",
-"Like your photo") with the count and the Sort menu on the same row. Below it, one row
-of dropdowns holds For, Size, Shop, Category and Colour (each option with its count), a
-price range, an **On sale** toggle and **Clear all**. On a phone a **Filters** button
-opens them in a bottom sheet, and the chosen filters show as removable chips.
-
-Cards have no box: a 3:4 photo with a discount badge in its corner when on sale, then
-the shop in small capitals, a two-line title, the HUF price (coral with the crossed-out
-"Was" price when on sale) and one quiet line about when the price was checked and what
-is known about stock. The whole card opens the shop's page. The grid has five or six
-columns on a wide screen and two on a phone, and more results load by themselves as
-you scroll; there is no "show more" button. Buttons are pills like the search bar. The
-page always says what it did: what it
-read from your words, which words it left out, the box it compared in a photo, and
-labels for demo or practice items.
-
-### System design
-
-```mermaid
-flowchart LR
-  subgraph Collect["Collection (local, or GitHub Actions twice a day)"]
-    A[collect: clothes and deals pipelines, 113 shops] --> N[Normalise and validate]
-    R[refresh: due offers] --> N
-    F[Partner feed CSV/XML] --> N
-  end
-  N --> D[(SQLite: offers, price history, runs, refresh queue)]
-  N -->|token-protected ingest API| D
-  D --> S[Snapshot release file]
-  S -->|restored when the free API starts| D
-  D --> I[fetch-images or index-photos]
-  I --> X[(Photo index)]
-  P[Source policy, now open] --> API
-  D --> API[Django /api/v1: search, facets, deals]
-  X --> API
-  API -->|live re-check of a stale offer| Shop[Shop product page]
-  API --> W[Next.js shopper page]
-```
-
-- **Collection:** `collect all` covers 113 shops in
-  `src/fashion_finder_data/source_definitions.toml`: 5 `reviewed` (the LPP shops) and
-  108 `auto` (best effort); 26 shops that block the crawler stay listed as `blocked`.
-  The clothes pipeline runs the 44 clothing shops, the deals pipeline the other 69. For an `auto` shop the collector reads its sitemaps, learns
-  which URL shapes are product pages from a few test fetches (`shape_learning.py`), or
-  walks the site from its home page when the sitemaps list no products. It reads
-  prices from schema.org data, embedded JSON, or the shop's own analytics event
-  (`page_events.py`). Two shops (Footshop, ABOUT YOU) are read in headless Chromium.
-  `refresh` re-checks known offers when they fall due. A blocked shop is skipped and
-  reported; the collector never uses proxies, spoofing or CAPTCHA solving. See the
-  [scraper guide](docs/scraper.md).
-- **Politeness switch:** the refresh workflow sets `FASHION_FINDER_POLITENESS=off`, so
-  robots.txt, TDMRep and opt-out tags are not read and requests to one host are spaced
-  1 s apart (10 s by default). One request per host at a time, backing off on 429/503
-  and stopping on a block stay on.
-- **Storage:** raw JSONL is kept, records are normalised, deduplicated by source
-  product ID or URL, and every price change and run error is recorded in SQLite. That
-  price history is what the tracked deals are computed from.
-- **Publication:** a default-deny source policy controls listing, photo display and
-  photo processing separately; `FASHION_FINDER_POLICY_MODE=open` switches it off. The
-  API hides stale, out-of-stock, non-HUF or foreign-link offers; unknown stock stays
-  unknown.
-- **Serving:** Django returns bounded, cursor-paged JSON. A first page also returns the
-  filter counts (`facets`) and what it read from the words (`understood`). The page
-  talks to the API through its own same-origin proxy.
-
-### How photo search works
-
-```mermaid
-flowchart LR
-  U[Shopper photo] --> B[Browser: apply rotation, drop metadata, max 1024 px, optional crop]
-  B --> F[Auto focus: whole photo plus 7 regions, scored against garment and person prompts]
-  F --> E[Marqo-FashionSigLIP embedding, INT8 ONNX]
-  E --> K[Nearest indexed photos, one matrix product]
-  K --> P[Policy, freshness and filters per offer]
-  P --> V[Category vote plus zero-shot category and colour]
-  V --> C[Fold colour variants]
-  C --> O[Results and what was understood]
-```
-
-The model is [Marqo-FashionSigLIP](https://huggingface.co/Marqo/marqo-fashionSigLIP)
-(Apache-2.0), pinned by SHA-256 and run on CPU with ONNX Runtime; uploads stay in
-memory. Auto focus needs the text model too; without it the whole photo is compared.
-
-### How match by look works
+Describe an item in words and rank product photos by that description. It runs only
+locally: its text model does not fit in the free API's 512 MB.
 
 ```mermaid
 flowchart LR
@@ -307,24 +141,7 @@ An optional pinned offline translator (opus-mt-hu-en) handles words the dictiona
 does not know. Colour, category and gender boost results; price filters them. A size
 rules out only offers whose size list lacks it, as in word search.
 
-### Measured results
-
-On the practice catalogue (3,387 products, held-out queries, INT8 models); details and
-commands in [benchmark results](docs/benchmark-results.md).
-
-| Task | Before | Now |
-| --- | --- | --- |
-| Photo of an item → same category in the top 5 (Hit@5) | 0.937 | 0.953 |
-| Garment inside a street photo → that item first (Hit@1) | 0.35 | 0.60 |
-| Hungarian phrase, match by look (MRR@10) | 0.876 | 0.958 |
-| Same phrases in English (MRR@10) | 0.791 | 0.936 |
-| Photo search time, 95th percentile (laptop) | | 1.2 s |
-
-Auto focus costs about two points on clean product photos (exact item in the top 5:
-0.702 → 0.685) and wins far more on street photos. The exact-item case for a real
-person wearing the product is not measured: no licence-safe test set exists.
-
-### API routes
+## API routes
 
 | Route | Purpose |
 | --- | --- |
@@ -342,7 +159,7 @@ person wearing the product is not measured: no licence-safe test set exists.
 | `GET /api/v1/ingest/photos`, `POST /api/v1/ingest/image-index` | Same token. A runner builds the photo index: it asks which permitted photos are missing, then uploads their vectors (never the photos). |
 | `GET /api/v1/ingest/snapshot` | Same token. The catalogue and photo index as one archive, with every table outside the catalogue emptied; the refresh workflow publishes it as a release file. |
 
-### Where the code lives
+## Where the code lives
 
 | Path | Responsibility |
 | --- | --- |
@@ -490,7 +307,7 @@ on Render's free plan, in Frankfurt.
   server. `FASHION_FINDER_POLICY_MODE=open` in `render.yaml` lists every source; with
   it removed, `config/source-policies.render-listing.json` (an owner decision of 25
   October 2026, made without the shops' permission) limits it to the five LPP shops.
-  On 19 December 2026 the hosted catalogue held 13,562 offers
+  On 22 December 2026 the hosted catalogue held 19,264 offers from 39 shops
   ([scraper guide](docs/scraper.md#hosted-demo-free-render-plan-temporary-database)).
 - **Search:** words with live filters, Deals, live re-checks of stale prices, and
   photo search. The free instance (0.1 CPU, 512 MB) cannot build a photo index, so
@@ -524,7 +341,7 @@ on Render's free plan, in Frankfurt.
 
 **Hosted catalogue, December 2026.** With policies and politeness off, `collect all`
 reads 113 shops; shops that block the runner or publish no readable prices are skipped
-and reported. The hosted catalogue held 13,562 offers on 19 December 2026. Many shops
+and reported. The hosted catalogue held 19,264 offers from 39 shops on 22 December 2026. Many shops
 list no sizes, which is why a size filter keeps their offers after the ones that list
 the size. Each refresh run's GitHub Actions job summary has one row per shop.
 
@@ -736,7 +553,7 @@ The web colour filter works the same way (`blue` matches `sötétkék`), and a s
 such as `M` matches a combined size like `M/L`. The API's search also reads who an
 item is for and a size out of the words, adds English sport and clothing words
 (`football`, `hoodie`, `trainers`) to the Hungarian ones, and drops words that match
-nothing; see [What a shopper can do](#what-a-shopper-can-do).
+nothing; see [How it works](#how-it-works).
 
 Search pages use a keyset cursor: scrolling to the end loads the page after the last
 result shown, even if that item has since sold out or changed price.
