@@ -52,7 +52,11 @@ const nextConfig: NextConfig = {
     return [{ source: "/api/v1/:path*", destination: `${apiTarget()}/api/v1/:path*` }];
   },
   async headers() {
-    return [{ source: "/(.*)", headers: [{ key: "Content-Security-Policy", value: contentSecurityPolicy }] }];
+    return [
+      { source: "/(.*)", headers: [{ key: "Content-Security-Policy", value: contentSecurityPolicy }] },
+      // The owner's admin pages stay out of search engines; the pages also say so in a meta tag.
+      { source: "/admin/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] },
+    ];
   },
 };
 

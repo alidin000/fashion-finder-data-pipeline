@@ -388,3 +388,142 @@ html:has(.filter-sheet[open]){overflow:hidden}
    began with three tabs; the two tabs since 2026-12-22 would fit on one row down to 320px. */
 .header-tab{white-space:nowrap}
 @media(max-width:400px){html{scroll-padding-top:calc(var(--space-900) + var(--space-400))}.header-bar{flex-wrap:wrap;row-gap:var(--space-50)}.market-label{order:1;margin-left:auto}.header-nav{order:2;flex-basis:100%;margin-left:0}}
+
+/* Admin (/admin and /admin/shops): the owner's pages, under the same header and footer and built
+   from the same tokens, buttons, pills and states as the shopper pages. Each badge pairs its word
+   with a tint; every text pair measures AA (the thinnest: --coral-deep on --coral-tint, 4.67:1). */
+.admin-main{min-height:60dvh}
+.admin-checking{padding:var(--space-600) 0;color:var(--muted)}
+.admin-offline{margin:var(--space-600) 0}
+.admin-main code,.admin-hint code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere}
+.admin-hero{display:flex;flex-direction:column;gap:var(--space-300);padding:var(--space-500) 0 0}
+.admin-hero .search-intro{margin-bottom:0}
+.admin-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--space-100) var(--space-300);padding-bottom:var(--space-200);border-bottom:1px solid var(--line)}
+.admin-tabs{display:flex;flex-wrap:wrap;gap:var(--space-75)}
+.admin-tab{display:inline-flex;align-items:center;min-height:var(--touch-target);padding:0 var(--space-300);border:1px solid var(--line);border-radius:var(--rounded-full);background:var(--surface);color:var(--ink-soft);text-decoration:none;transition:background-color var(--duration-color) var(--ease),border-color var(--duration-color) var(--ease),color var(--duration-color) var(--ease)}
+.admin-tab:hover,.admin-tab:focus-visible{border-color:var(--ink-soft);color:var(--ink)}
+.admin-tab[aria-current=page],.admin-tab[aria-current=page]:hover{border-color:var(--ink);background:var(--ink);color:var(--on-ink)}
+.admin-user{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-50) var(--space-100);color:var(--muted)}
+.admin-user strong{color:var(--ink);overflow-wrap:anywhere}
+.admin-flash{padding:var(--space-100) var(--space-200);border:1px solid var(--mint-line);border-radius:var(--rounded-xl);background:var(--mint);color:var(--green)}
+.admin-error{display:flex;align-items:flex-start;gap:var(--space-75);color:var(--error);overflow-wrap:anywhere}
+.admin-error .icon,.action-note .icon,.github-line .icon{margin-top:var(--space-25)}
+.admin-section{display:flex;flex-direction:column;gap:var(--space-200);padding-top:var(--space-500)}
+.admin-section-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:var(--space-75) var(--space-200)}
+.admin-refresh{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-50) var(--space-100);color:var(--muted)}
+/* The catalogue in four numbers: one strip with dividers, not four cards. */
+.admin-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:0;overflow:hidden;border:1px solid var(--line);border-radius:var(--rounded-2xl);background:var(--surface)}
+.admin-stats>div{display:flex;flex-direction:column;gap:var(--space-25);min-width:0;padding:var(--space-200) var(--space-300)}
+.admin-stats>div+div{border-left:1px solid var(--line)}
+.admin-stats dt{color:var(--muted);text-transform:uppercase;letter-spacing:var(--tracking-wide)}
+.admin-stats dd{margin:0;overflow-wrap:anywhere}
+.admin-stats dd.caption-2,.admin-stat-of{color:var(--muted)}
+.admin-stats .heading-5,.badge-count,.run-meta,.next-runs time,.shop-table .numeric{font-variant-numeric:tabular-nums}
+/* Badges: a word on a tint. Running is the one dark badge, so it reads first. */
+.admin-badge{display:inline-flex;align-items:center;gap:var(--space-50);min-height:var(--space-300);padding:0 var(--space-75);border:1px solid transparent;border-radius:var(--rounded-full);white-space:nowrap}
+.badge-count{padding-left:var(--space-50);border-left:1px solid currentColor}
+.tone-ok{background:var(--mint);color:var(--green)}
+.tone-warn{background:var(--amber-bg);color:var(--amber-ink)}
+.tone-blocked{background:var(--coral-tint);color:var(--coral-deep)}
+.tone-bad{background:var(--error-bg);color:var(--error)}
+.tone-muted{background:var(--surface-muted);color:var(--ink-soft)}
+.tone-never{border-style:dashed;border-color:var(--field-border);background:var(--surface);color:var(--muted)}
+.tone-info{border-color:var(--field-border);background:var(--surface);color:var(--ink)}
+.tone-active{background:var(--ink);color:var(--on-ink)}
+.tone-active .recheck-dot{background:var(--coral)}
+.health-strip{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--space-100) var(--space-200)}
+.health-counts{display:flex;flex-wrap:wrap;gap:var(--space-50);margin:0;padding:0;list-style:none}
+.health-links{display:flex;flex-wrap:wrap;gap:var(--space-50) var(--space-200)}
+.health-links a,.admin-main .run-main a,.action-result a,.github-line a,.check-run{color:var(--ink-soft);text-underline-offset:var(--space-50);transition:color var(--duration-color) var(--ease)}
+.health-links a:hover,.admin-main .run-main a:hover,.action-result a:hover,.github-line a:hover,.check-run:hover{color:var(--ink)}
+.github-line{display:flex;align-items:flex-start;gap:var(--space-75);padding-top:var(--space-300);color:var(--ink-soft)}
+.github-setup{margin-top:var(--space-400)}
+.github-setup h2{margin-bottom:var(--space-50)}
+.github-setup ol{display:flex;flex-direction:column;gap:var(--space-50);margin:var(--space-75) 0 0;padding-left:var(--space-300)}
+.github-setup a{color:inherit}
+/* A pipeline: what it does, when it runs, its shops, the two start buttons, then its last runs. */
+.pipeline-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-300);align-items:start}
+.pipeline-card{display:flex;flex-direction:column;gap:var(--space-300);min-width:0;padding:var(--space-400);border:1px solid var(--line);border-radius:var(--rounded-3xl);background:var(--surface);box-shadow:var(--shadow-card)}
+.pipeline-card.skeleton{gap:var(--space-200);min-height:320px}
+.pipeline-card.skeleton .skeleton-line:nth-child(1){width:30%;height:24px}
+.pipeline-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--space-100)}
+.pipeline-summary{color:var(--ink-soft)}
+.pipeline-facts{display:flex;flex-direction:column;gap:var(--space-200);margin:0}
+.pipeline-facts>div{display:grid;grid-template-columns:112px minmax(0,1fr);gap:var(--space-50) var(--space-200);padding-top:var(--space-200);border-top:1px solid var(--line)}
+.pipeline-facts dt{padding-top:var(--space-25);color:var(--muted);text-transform:uppercase;letter-spacing:var(--tracking-wide)}
+.pipeline-facts dd{min-width:0;margin:0}
+.pipeline-facts .health-strip{flex-direction:column;align-items:flex-start}
+.next-runs{display:flex;flex-direction:column;gap:var(--space-50);margin:0;padding:0;list-style:none}
+.next-runs li{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--space-25) var(--space-100)}
+.next-what{min-width:140px}
+.next-in,.fact-note{color:var(--muted)}
+.fact-note{margin-top:var(--space-75)}
+.shop-names summary,.start-options summary,.outcome-legend summary{width:fit-content;border-radius:var(--rounded);color:var(--ink-soft);cursor:pointer;transition:color var(--duration-color) var(--ease)}
+.shop-names summary:hover,.start-options summary:hover,.outcome-legend summary:hover{color:var(--ink)}
+.shop-names p{margin-top:var(--space-75);color:var(--ink-soft);overflow-wrap:anywhere}
+.pipeline-actions{display:flex;flex-direction:column;gap:var(--space-100);padding:var(--space-300);border-radius:var(--rounded-2xl);background:var(--cream)}
+.start-buttons{display:flex;flex-wrap:wrap;gap:var(--space-100)}
+/* The two start buttons: large and side by side; on a phone, full width. */
+.btn-lg{flex:1 1 180px;min-height:var(--space-600);padding:var(--space-100) var(--space-300);white-space:normal;text-align:center}
+.action-note{display:flex;align-items:flex-start;gap:var(--space-75);color:var(--amber-ink)}
+.action-result{padding:var(--space-100) var(--space-200);border-radius:var(--rounded-xl);background:var(--mint);color:var(--green)}
+.action-result a{display:inline-flex;align-items:center;gap:var(--space-25);color:var(--green)}
+.start-confirm{display:flex;flex-direction:column;gap:var(--space-100)}
+.start-fields{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:var(--space-100);margin:var(--space-100) 0 var(--space-75)}
+.start-options .caption-2{color:var(--muted)}
+.admin-field{display:flex;flex-direction:column;gap:var(--space-50);min-width:0}
+.admin-field>span{color:var(--ink-soft)}
+.pipeline-runs{display:flex;flex-direction:column;gap:var(--space-100)}
+.run-list{display:flex;flex-direction:column;margin:0;padding:0;list-style:none}
+.run-row{display:grid;grid-template-columns:104px minmax(0,1fr) auto;align-items:center;gap:var(--space-50) var(--space-100);padding:var(--space-75) 0;border-bottom:1px solid var(--line)}
+.run-row .admin-badge{justify-self:start}
+.run-main{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--space-25) var(--space-75);min-width:0}
+.run-trigger{color:var(--muted)}
+.run-meta{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:var(--space-25) var(--space-100);color:var(--muted);text-align:right}
+/* How it works: four numbered steps with arrows between, then the wake-up loop. */
+.flow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--space-400);margin:0;padding:0;list-style:none}
+.flow-step{position:relative;display:flex;flex-direction:column;gap:var(--space-75);min-width:0;padding:var(--space-300);border:1px solid var(--line);border-radius:var(--rounded-2xl);background:var(--surface)}
+.flow-step p{color:var(--ink-soft)}
+.flow-number{display:grid;place-items:center;width:var(--space-400);height:var(--space-400);border-radius:var(--rounded-full);background:var(--coral-tint);color:var(--coral-deep)}
+.flow-arrow{position:absolute;top:50%;right:calc(var(--space-400) * -1);display:grid;place-items:center;width:var(--space-400);color:var(--muted);transform:translateY(-50%)}
+.flow-loop{display:flex;align-items:flex-start;gap:var(--space-100);padding:var(--space-200) var(--space-300);border:1px dashed var(--mint-line);border-radius:var(--rounded-2xl);background:var(--mint);color:var(--green)}
+.flow-loop .icon{margin-top:var(--space-25)}
+.flow-note{color:var(--muted)}
+/* Sign-in: one small panel in the page's flow, under the same header. */
+.admin-signin{display:flex;flex-direction:column;gap:var(--space-200);max-width:480px;margin:var(--space-600) auto var(--space-400);padding:var(--space-400);border:1px solid var(--line);border-radius:var(--rounded-3xl);background:var(--surface);box-shadow:var(--shadow-card)}
+.admin-signin .hero-lede{margin-top:0}
+.admin-signin-form{display:flex;flex-direction:column;gap:var(--space-200)}
+.admin-hint{color:var(--muted)}
+/* Shops: the shopper pages' search bar and filter pills over one table. */
+.shop-search{max-width:520px}
+.shop-filters .sale-toggle[aria-pressed=true]{border-color:var(--ink);background:var(--ink);color:var(--on-ink)}
+.shop-filters .sale-toggle[aria-pressed=true] .chip-count{color:inherit}
+.outcome-legend dl{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:var(--space-100) var(--space-300);margin:var(--space-100) 0 0}
+.outcome-legend dl>div{display:flex;align-items:flex-start;gap:var(--space-100)}
+.outcome-legend dt{flex:none;min-width:112px}
+.outcome-legend dd{margin:0;color:var(--ink-soft)}
+.shop-table{width:100%;overflow:hidden;border:1px solid var(--line);border-radius:var(--rounded-2xl);border-spacing:0;background:var(--surface)}
+.shop-table th,.shop-table td{padding:var(--space-200);border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.shop-table thead th{padding-block:var(--space-100);background:var(--surface-muted);color:var(--muted);font:var(--caption-3);text-transform:uppercase;letter-spacing:var(--tracking-wide);white-space:nowrap}
+.shop-table tbody tr:last-child>*{border-bottom:0}
+.shop-table tbody th{font-weight:inherit}
+.shop-table .numeric{text-align:right}
+.shop-table tr.is-failing>th{box-shadow:inset var(--space-50) 0 0 var(--error-line)}
+.shop-name,.shop-meta,.shop-notes,.check-problem,.check-idle,.cell-sub{display:block}
+.shop-name{overflow-wrap:anywhere}
+.shop-meta,.cell-sub,.check-idle,.cell-none,.shop-notes,.shop-config{color:var(--muted)}
+.shop-meta code{color:var(--ink-soft)}
+.shop-config{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-50);margin-top:var(--space-75)}
+.shop-notes{max-width:360px;margin-top:var(--space-50);overflow-wrap:anywhere}
+.check-head{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-50) var(--space-100)}
+.check-head .caption-2{color:var(--ink-soft)}
+.check-problem{max-width:360px;margin-top:var(--space-50);color:var(--error);overflow-wrap:anywhere}
+.check-run{display:inline-flex;align-items:center;gap:var(--space-25);margin-top:var(--space-50)}
+.change-list{display:flex;flex-wrap:wrap;gap:var(--space-50)}
+@media(pointer:coarse){.admin-tab,.health-links a,.check-run,.shop-names summary,.start-options summary,.outcome-legend summary{display:inline-flex;align-items:center;min-height:var(--touch-target)}}
+@media(max-width:1100px){.pipeline-grid{grid-template-columns:minmax(0,1fr)}.flow{grid-template-columns:repeat(2,minmax(0,1fr))}.flow-step:nth-child(2) .flow-arrow{display:none}}
+/* Narrow screens: each shop becomes a small card; the column names label each value. */
+@media(max-width:900px){.shop-table,.shop-table tbody{display:block;overflow:visible;border:0;background:none}.shop-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.shop-table tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-200);margin-bottom:var(--space-100);padding:var(--space-200);border:1px solid var(--line);border-radius:var(--rounded-2xl);background:var(--surface)}.shop-table tr.is-failing{border-color:var(--error-line)}.shop-table tr.is-failing>th{box-shadow:none}.shop-table th,.shop-table td{padding:0;border:0}.shop-table tbody tr:last-child>*{border:0}.shop-table tbody th,.shop-table td[data-label="Last check"],.shop-table td[data-label="What changed"]{grid-column:1/-1}.shop-table td::before{content:attr(data-label);display:block;margin-bottom:var(--space-25);color:var(--muted);font:var(--caption-3);text-transform:uppercase;letter-spacing:var(--tracking-wide)}.shop-table .numeric{text-align:left}}
+@media(max-width:700px){.admin-hero{padding-top:var(--space-300)}.admin-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.admin-stats>div+div{border-left:0}.admin-stats>div:nth-child(even){border-left:1px solid var(--line)}.admin-stats>div:nth-child(n+3){border-top:1px solid var(--line)}.admin-stats>div{padding:var(--space-100) var(--space-200)}.pipeline-card{padding:var(--space-300) var(--space-200)}.pipeline-actions{padding:var(--space-200)}.pipeline-facts>div{grid-template-columns:minmax(0,1fr)}.start-fields{grid-template-columns:minmax(0,1fr)}.flow{grid-template-columns:minmax(0,1fr);gap:var(--space-300)}.flow-arrow,.flow-step:nth-child(2) .flow-arrow{display:grid;top:auto;right:auto;bottom:calc(var(--space-300) * -1);left:var(--space-300);height:var(--space-300);transform:rotate(90deg)}.run-row{grid-template-columns:auto minmax(0,1fr)}.run-meta{grid-column:2;justify-content:flex-start;text-align:left}.admin-signin{margin-top:var(--space-400);padding:var(--space-300) var(--space-200)}.flow-loop{padding:var(--space-200)}}
+@media(max-width:480px){.btn-lg{flex-basis:100%}.shop-table tr{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){.admin-tab,.health-links a,.check-run{transition:none}}

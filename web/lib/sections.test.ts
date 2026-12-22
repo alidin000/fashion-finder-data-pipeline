@@ -4,7 +4,8 @@ import { getRedirectUrl, getRewrittenUrl, unstable_getResponseFromNextConfig } f
 import nextConfig from "../next.config.ts";
 import { DEAL_TYPES, dealsFromUrl, EMPTY_DEALS } from "./all-deals.ts";
 import { ON_SALE_SEARCH, searchFromUrl } from "./search-url.ts";
-import { clothingSaleHref, SECTIONS } from "./sections.ts";
+import { ADMIN_API } from "./admin.ts";
+import { ADMIN_SECTION, clothingSaleHref, SECTIONS } from "./sections.ts";
 
 // Runs an address through next.config.ts's redirects and rewrites, as the server would.
 const SITE = "https://fashion-finder.test";
@@ -55,4 +56,20 @@ test("only Fashion deals link to the clothing search, which opens on sale with i
   assert.equal(link.hash, "#results");
   assert.equal(getRedirectUrl(await open(`${link.pathname}${link.search}`)), null);
   for (const type of ["", ...DEAL_TYPES.filter((key) => key !== "fashion")] as const) assert.equal(clothingSaleHref(type), null, type || "all");
+});
+
+test("the admin pages are their own, kept out of search engines, and reach the API through this origin", async () => {
+  assert.ok(!SECTIONS.some((section) => section.href === ADMIN_SECTION.href), "Admin is not a public tab");
+  for (const path of [ADMIN_SECTION.href, ADMIN_SECTION.shopsHref, `${ADMIN_SECTION.shopsHref}?failing=1`]) {
+    const response = await open(path);
+    assert.equal(getRedirectUrl(response), null, path);
+    assert.equal(getRewrittenUrl(response), null, path);
+    assert.equal(response.headers.get("x-robots-tag"), "noindex, nofollow", path);
+  }
+  for (const section of SECTIONS) assert.equal((await open(section.href)).headers.get("x-robots-tag"), null, section.label);
+  // The session cookie is set and read on this origin; the rewrite carries the call to the API.
+  for (const path of ["session", "login", "pipelines/clothes/start"]) {
+    const target = new URL(getRewrittenUrl(await open(`${ADMIN_API}/${path}`))!);
+    assert.equal(target.pathname, `/api/v1/admin/${path}`);
+  }
 });
