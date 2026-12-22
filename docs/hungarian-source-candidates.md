@@ -236,3 +236,34 @@ bypass = fake a "yes"        feed = the shop hands you the data
 - **Assessment (inference):** the Akamai shops are unlikely to open without a feed
   or a direct agreement. The five silent shops behave like Zalando's quiet block.
   Order to try: affiliate feeds first, then Verified Bot, then asking shops directly.
+
+## Shops beyond fashion (22 December 2026)
+
+The All deals tab shows discounts from shops of every kind. Each shop below got one
+honest request per page (`FashionFinderBot` with its contact URL): robots.txt, then one
+or two product pages through the normal reader.
+
+```
+added and working ████████████  IKEA, Praktiker, Pepita (+ eMAG, Tchibo already in)
+needs a browser   ██████        MediaMarkt, dm (no product data in the HTML)
+blocked or gone   ██████████    Alza, Notino, Douglas, LEGO (403); Extreme Digital
+                                (no DNS); edigital (now redirects to eMAG)
+```
+
+| Shop | Department | Result on 22 December 2026 |
+|---|---|---|
+| IKEA | home | 10 of 10 saved; 6 with a crossed-out price. Its offers page (`/hu/hu/offers/limited-time-offers/`, linked from the home page) is read first. |
+| Praktiker | home | 10 of 10 saved from the product sitemaps; none had a crossed-out price. Its offers page (`/ajanlatok`) loads products by script. |
+| Pepita | mixed | 10 of 10 saved from `product-available-group.hu.xml`; none had a crossed-out price. Many sellers: fans, tools, shoes. |
+| eMAG | mixed | Already configured; 5 of 5 saved in a local run the same day. The two pages sampled were not on sale, so its old-price field is not mapped yet. |
+| Tchibo | mixed | Already configured. Its 170 offers have no category, so the title decides: 136 are clothing. |
+| MediaMarkt, dm | — | Product pages carry no structured product data without a browser; not added. |
+| Notino, OBI, Rossmann, zooplus, JYSK, Bookline, Euronics | — | 403, 404 or no product page found in one try; not added. |
+
+- **Department.** A shop's `department` in `source_definitions.toml` is what it sells:
+  `home` for IKEA and Praktiker, `mixed` for marketplaces. A marketplace offer is
+  fashion when its category, its shop category or its title names a garment;
+  otherwise `departments.py` reads its type from Hungarian and English words.
+- **Deals without a crossed-out price.** Praktiker, Pepita and eMAG show deals only
+  once our own price history sees a drop (the `tracked` basis in `deals.py`), so their
+  deals appear after a few refresh runs.
