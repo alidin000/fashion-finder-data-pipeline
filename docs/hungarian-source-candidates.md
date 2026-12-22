@@ -272,3 +272,25 @@ blocked or gone   ██████████    Alza, Notino, Douglas, LEGO 
   only when `canShowLowestPrice`. Both flags matter: a page with no discount can carry
   a higher 30-day lowest price that it does not show. eMAG's supplier RRP is never
   read. Other drops still come from our own price history (`tracked` in `deals.py`).
+
+## Clean-up on 22 December 2026
+
+41 of the 76 crawled shops had never saved an offer in the hosted catalogue (snapshot of
+22 December, run 50943883527). One home-page request each, with the crawler's user
+agent, sorted them:
+
+- **Removed (no working shop):** Sizeer (page says "Fejlesztés folyamatban"), SNIPES
+  (`/hu-hu/` 404), Tom Tailor and Unused (certificate for another host), s.Oliver (not
+  a shop page), PUMA (`/hu/hu/` 404), Salamander (redirects to astormueller.com),
+  Benetton (`/hu` redirects to it.benetton.com, 404), Nanushka (site-builder page),
+  Abodi (history articles).
+- **Kept as `blocked`, for a later look:** Zara, H&M, Pull&Bear, Zalando, Levi's,
+  Lacoste, Lindex, Bershka, Stradivarius, Massimo Dutti (403 "Access Denied"); Decathlon,
+  Sportisimo, GUESS (Cloudflare challenge); Mango (429 Vercel checkpoint); Answear (403
+  "Site Maintenance"); Temu and SHEIN (terms ban automated access); Hunkemöller and The
+  North Face (TLS handshake refused); Timberland, Marks & Spencer and Reebok (no answer
+  in 20 s).
+- **Still crawled, they answer now:** Fashion Days, Sportfactory, EXIsport, Jesuisbelle
+  and Dorko. Home-page sale discovery may give them a way in.
+- eMAG, IKEA, Praktiker and Pepita had no offers only because no discover run had
+  happened since they were added.

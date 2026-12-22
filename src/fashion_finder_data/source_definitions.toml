@@ -20,7 +20,8 @@
 [sources.zara]
 name = "Zara"
 host = "zara.com"
-status = "auto"
+# 2026-12-22: home page 403 "Access Denied" to our crawler; kept for a later look.
+status = "blocked"
 category_url = "https://www.zara.com/hu/en/woman-jackets-l1114.html"
 category = "jackets"
 product_pattern = '-p\d+\.html(?:$|\?)'
@@ -29,7 +30,8 @@ notes = "HTTP 403 for robots.txt, category and browser checks on 2026-10-12."
 [sources.hm]
 name = "H&M"
 host = "hm.com"
-status = "auto"
+# 2026-12-22: home page 403 "Access Denied" to our crawler; kept for a later look.
+status = "blocked"
 category_url = "https://www2.hm.com/hu_hu/noi/vasarlas-termek-szerint/dzsekik/dzsekik.html"
 category = "jackets"
 product_pattern = 'productpage\.\d+\.html(?:$|\?)'
@@ -201,7 +203,8 @@ category_urls = [
 [sources.pullandbear]
 name = "Pull&Bear"
 host = "pullandbear.com"
-status = "auto"
+# 2026-12-22: home page 403 "Access Denied" to our crawler; kept for a later look.
+status = "blocked"
 category_url = "https://www.pullandbear.com/hu/noi/ruhazat/bluzok-es-ingek-n6525"
 category = "shirts"
 product_pattern = '-p\d+\.html(?:$|\?)'
@@ -438,7 +441,8 @@ notes = "Shoptet storefront."
 name = "Zalando"
 host = "zalando.hu"
 hosts = ["zalando.hu", "www.zalando.hu"]
-status = "auto"
+# 2026-12-22: home page 403 to our crawler; kept for a later look.
+status = "blocked"
 market_paths = ["/"]
 notes = "Akamai Bot Manager: our user agent with its contact URL gets no answer or 403 (2026-12-19)."
 
@@ -469,14 +473,6 @@ extraction = { regular_price = [
   { script_id = "owaData", items = "preHydrationOwaSnapshot.pageEventPayload", price = "product_price", regular = "product_old_price" },
 ] }
 
-[sources.sizeer]
-name = "Sizeer"
-host = "sizeer.hu"
-hosts = ["www.sizeer.hu", "sizeer.hu"]
-status = "auto"
-market_paths = ["/"]
-notes = "2026-12-19: the home page says 'Fejlesztés folyamatban | JD Sports Hungary' (under development) and robots.txt lists the jdsports.hu sitemap; see the jdsports source."
-
 [sources.jdsports]
 name = "JD Sports"
 host = "jdsports.hu"
@@ -497,19 +493,12 @@ extraction = { regular_price = [
   { script_pattern = 'NB_METRIC_DATA\s*=\s*', price = "price", regular = "prevprice" },
 ] }
 
-[sources.snipes]
-name = "SNIPES"
-host = "snipes.com"
-hosts = ["www.snipes.com"]
-status = "auto"
-market_paths = ["/hu-hu/"]
-notes = "/hu-hu/ answered 404 on 2026-12-19; no Hungarian shop path known."
-
 [sources.decathlon]
 name = "Decathlon"
 host = "decathlon.hu"
 hosts = ["www.decathlon.hu"]
-status = "auto"
+# 2026-12-22: Cloudflare challenge to our crawler; kept for a later look.
+status = "blocked"
 market_paths = ["/"]
 sitemaps = ["https://www.decathlon.hu/decathlon-products-index.xml"]
 notes = "Home page answered 403 on 2026-12-19."
@@ -535,7 +524,8 @@ notes = "Home page answered 403 on 2026-12-19."
 name = "Sportisimo"
 host = "sportisimo.hu"
 hosts = ["www.sportisimo.hu"]
-status = "auto"
+# 2026-12-22: Cloudflare challenge to our crawler; kept for a later look.
+status = "blocked"
 market_paths = ["/"]
 sitemaps = ["https://www.sportisimo.hu/pub/sitemaps/sportisimo.hu/sitemaps_index.xml"]
 notes = "Home page answered 403 on 2026-12-19."
@@ -1430,22 +1420,6 @@ extraction = { regular_price = [
   { script_id = "__NUXT_DATA__", decode = "devalue", items = "pinia.pdp-productstore.product.articles[]", price = "price.amount", regular = "price.oldPrice", minor_units = 2 },
 ] }
 
-[sources.tomtailor]
-name = "TOM TAILOR"
-host = "tomtailor.hu"
-hosts = ["www.tomtailor.hu", "tomtailor.hu"]
-status = "auto"
-market_paths = ["/"]
-notes = "2026-12-19: both hosts present a certificate for secure.silicium.eu, so HTTPS fails; no Hungarian TOM TAILOR webshop found."
-
-[sources.soliver]
-name = "s.Oliver"
-host = "soliver.hu"
-hosts = ["www.soliver.hu"]
-status = "auto"
-market_paths = ["/"]
-notes = "2026-12-19: the home page is a meta refresh to itself and renders a 'Thinfinity VirtualUI' app, not a shop."
-
 [sources.calzedonia]
 name = "Calzedonia"
 host = "calzedonia.com"
@@ -1471,7 +1445,8 @@ market_paths = ["/hu/"]
 name = "Hunkemöller"
 host = "hunkemoller.hu"
 hosts = ["www.hunkemoller.hu"]
-status = "auto"
+# 2026-12-22: TLS handshake refused (internal error alert) to our crawler; kept for a later look.
+status = "blocked"
 market_paths = ["/"]
 notes = "Did not answer the 2026-12-19 probe."
 
@@ -1479,7 +1454,8 @@ notes = "Did not answer the 2026-12-19 probe."
 name = "Levi's"
 host = "levi.com"
 hosts = ["www.levi.com"]
-status = "auto"
+# 2026-12-22: home page 403 "Access Denied" to our crawler; kept for a later look.
+status = "blocked"
 market_paths = ["/HU/hu_HU/"]
 notes = "Answered 403 on 2026-12-19."
 
@@ -1487,23 +1463,17 @@ notes = "Answered 403 on 2026-12-19."
 name = "GUESS"
 host = "guess.eu"
 hosts = ["www.guess.eu"]
-status = "auto"
+# 2026-12-22: Cloudflare challenge to our crawler; kept for a later look.
+status = "blocked"
 market_paths = ["/hu-hu/"]
 notes = "Answered 403 on 2026-12-19."
-
-[sources.puma]
-name = "PUMA"
-host = "puma.com"
-hosts = ["eu.puma.com"]
-status = "auto"
-market_paths = ["/hu/hu/"]
-notes = "/hu/hu/ answered 404 on 2026-12-19."
 
 [sources.timberland]
 name = "Timberland"
 host = "timberland.hu"
 hosts = ["www.timberland.hu"]
-status = "auto"
+# 2026-12-22: no answer in 20 s to our crawler; kept for a later look.
+status = "blocked"
 market_paths = ["/"]
 notes = "Did not answer the 2026-12-19 probe."
 
@@ -1511,7 +1481,8 @@ notes = "Did not answer the 2026-12-19 probe."
 name = "The North Face"
 host = "thenorthface.hu"
 hosts = ["www.thenorthface.hu"]
-status = "auto"
+# 2026-12-22: TLS handshake refused (internal error alert) to our crawler; kept for a later look.
+status = "blocked"
 market_paths = ["/"]
 notes = "Did not answer the 2026-12-19 probe."
 
@@ -1539,35 +1510,21 @@ notes = "/hu-HU/ answered 410 on 2026-12-19; tamaris.com/ redirects to /en-HU/ (
 # The product block's microdata also holds the recommended products' offers.
 extraction = { offer = "first" }
 
-[sources.salamander]
-name = "Salamander"
-host = "salamander.hu"
-hosts = ["www.salamander.hu"]
-status = "auto"
-market_paths = ["/"]
-notes = "Redirected to astormueller.com on 2026-12-19."
-
 [sources.lacoste]
 name = "Lacoste"
 host = "lacoste.com"
 hosts = ["www.lacoste.com"]
-status = "auto"
+# 2026-12-22: home page 403 "Access Denied" to our crawler; kept for a later look.
+status = "blocked"
 market_paths = ["/hu/"]
 notes = "Answered 403 on 2026-12-19."
-
-[sources.benetton]
-name = "Benetton"
-host = "benetton.com"
-hosts = ["www.benetton.com"]
-status = "auto"
-market_paths = ["/hu/"]
-notes = "/hu redirected to it.benetton.com on 2026-12-19."
 
 [sources.marksandspencer]
 name = "Marks & Spencer"
 host = "marksandspencer.hu"
 hosts = ["www.marksandspencer.hu"]
-status = "auto"
+# 2026-12-22: no answer in 20 s to our crawler; kept for a later look.
+status = "blocked"
 market_paths = ["/"]
 notes = "Did not answer the 2026-12-19 probe."
 
@@ -1592,7 +1549,8 @@ extraction = { regular_price = [
 name = "Lindex"
 host = "lindex.com"
 hosts = ["www.lindex.com"]
-status = "auto"
+# 2026-12-22: home page 403 "Access Denied" to our crawler; kept for a later look.
+status = "blocked"
 market_paths = ["/"]
 notes = "Answered 403 on 2026-12-19; no Hungarian path known."
 
@@ -1600,7 +1558,8 @@ notes = "Answered 403 on 2026-12-19; no Hungarian path known."
 name = "Reebok"
 host = "reebok.hu"
 hosts = ["www.reebok.hu"]
-status = "auto"
+# 2026-12-22: no answer in 20 s to our crawler; kept for a later look.
+status = "blocked"
 market_paths = ["/"]
 notes = "Did not answer the 2026-12-19 probe."
 
@@ -1632,22 +1591,6 @@ status = "auto"
 market_paths = ["/"]
 notes = "www.mayochix.hu redirects to mayochix-webshop.hu, which moved to mayochix.com (2026-12-19)."
 
-[sources.nanushka]
-name = "Nanushka"
-host = "nanushka.com"
-hosts = ["nanushka.com", "www.nanushka.com"]
-status = "auto"
-market_paths = ["/"]
-notes = "2026-12-19: nanushka.com serves a GoDaddy site-builder page with no shop links; international store, prices may not be in HUF."
-
-[sources.useunused]
-name = "Use Unused"
-host = "useunused.com"
-hosts = ["www.useunused.com"]
-status = "auto"
-market_paths = ["/"]
-notes = "2026-12-19: the host presents a certificate for coqtech.com (a hosting default), so HTTPS fails."
-
 [sources.gomez]
 name = "Gomez"
 host = "gomez.hu"
@@ -1665,14 +1608,6 @@ listing = "shopify"
 category_url = "https://nubustudio.com/products.json?limit=250"
 extraction = { currency = "HUF" }
 notes = "nubu.hu redirects here. Shopify /products.json; currency HUF from cart.js, 2026-12-19."
-
-[sources.abodi]
-name = "Abodi"
-host = "abodi.hu"
-hosts = ["www.abodi.hu"]
-status = "auto"
-market_paths = ["/"]
-notes = "2026-12-19: abodi.hu is three history articles, not a shop."
 
 [sources.jesuisbelle]
 name = "Je Suis Belle"
@@ -1703,7 +1638,8 @@ notes = "budmil.hu redirects here."
 name = "Mango"
 host = "mango.com"
 hosts = ["shop.mango.com"]
-status = "auto"
+# 2026-12-22: 429 "Vercel Security Checkpoint" to our crawler; kept for a later look.
+status = "blocked"
 market_paths = ["/hu/"]
 notes = "Sitemap answered 429 in the 2026-10-13 survey; /hu/ path not verified."
 
@@ -1711,7 +1647,8 @@ notes = "Sitemap answered 429 in the 2026-10-13 survey; /hu/ path not verified."
 name = "Bershka"
 host = "bershka.com"
 hosts = ["www.bershka.com"]
-status = "auto"
+# 2026-12-22: home page 403 "Access Denied" to our crawler; kept for a later look.
+status = "blocked"
 market_paths = ["/hu/"]
 notes = "Akamai challenge in the 2026-10-13 survey; /hu/ path not verified."
 
@@ -1719,7 +1656,8 @@ notes = "Akamai challenge in the 2026-10-13 survey; /hu/ path not verified."
 name = "Stradivarius"
 host = "stradivarius.com"
 hosts = ["www.stradivarius.com"]
-status = "auto"
+# 2026-12-22: home page 403 "Access Denied" to our crawler; kept for a later look.
+status = "blocked"
 market_paths = ["/hu/"]
 notes = "Survey 2026-10-13: HUF amounts labelled EUR."
 
@@ -1727,7 +1665,8 @@ notes = "Survey 2026-10-13: HUF amounts labelled EUR."
 name = "Massimo Dutti"
 host = "massimodutti.com"
 hosts = ["www.massimodutti.com"]
-status = "auto"
+# 2026-12-22: home page 403 "Access Denied" to our crawler; kept for a later look.
+status = "blocked"
 market_paths = ["/hu/"]
 notes = "/hu/ path not verified."
 
@@ -1735,7 +1674,8 @@ notes = "/hu/ path not verified."
 name = "Temu"
 host = "temu.com"
 hosts = ["www.temu.com"]
-status = "auto"
+# 2026-12-22: its terms ban automated access to our crawler; kept for a later look.
+status = "blocked"
 market_paths = ["/hu/"]
 notes = "Its terms ban automated access; /hu/ path not verified."
 
@@ -1743,7 +1683,8 @@ notes = "Its terms ban automated access; /hu/ path not verified."
 name = "SHEIN"
 host = "shein.com"
 hosts = ["www.shein.com"]
-status = "auto"
+# 2026-12-22: its terms ban automated access to our crawler; kept for a later look.
+status = "blocked"
 market_paths = ["/"]
 notes = "Its terms ban automated access; no Hungarian path known."
 
@@ -1768,7 +1709,8 @@ notes = "Product pages carry their Product JSON-LD only after rendering (checked
 name = "Answear"
 host = "answear.hu"
 hosts = ["answear.hu", "www.answear.hu"]
-status = "auto"
+# 2026-12-22: 403 "Site Maintenance" to our crawler; kept for a later look.
+status = "blocked"
 market_paths = ["/p/"]
 # Only /p/ product pages are in scope, so no sale page could be found there.
 sale_discovery = false
