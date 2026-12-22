@@ -35,6 +35,9 @@ KEPT_TABLES = frozenset(
         "retailer_offer",
         "price_observation",
         "collection_run",
+        # What each offer's text says, for the search (``prepared``); rebuilt from the
+        # offers when missing, so it only saves the woken instance work.
+        "offer_search",
         # Per-shop crawl checks for the admin's Shop health page: counts and reasons only.
         "shop_check",
         "django_migrations",

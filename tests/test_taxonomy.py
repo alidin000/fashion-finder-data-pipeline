@@ -51,6 +51,10 @@ def test_existing_sqlite_categories_migrate_without_losing_original(tmp_path: Pa
     ingest_records(engine, tmp_path, "reserved", [raw("Kabátok")])
     connections[engine.alias].close()
     with sqlite3.connect(path) as connection:
+        # A catalogue from before the column also predates the change-log triggers, and
+        # SQLite refuses to drop a column a trigger reads.
+        for (name,) in connection.execute("SELECT name FROM sqlite_master WHERE type = 'trigger'"):
+            connection.execute(f'DROP TRIGGER "{name}"')
         connection.execute("ALTER TABLE retailer_offer DROP COLUMN source_category")
         connection.execute("UPDATE retailer_offer SET category = ?", ("Kabátok",))
     migrated = open_database(path)

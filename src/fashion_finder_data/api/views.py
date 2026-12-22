@@ -20,6 +20,7 @@ from PIL import Image, UnidentifiedImageError
 
 from fashion_finder_data import live_check
 from fashion_finder_data.analytics import record_metric
+from fashion_finder_data.api.answers import answer
 from fashion_finder_data.catalogue.models import RetailerOffer
 from fashion_finder_data.demo_images import demo_image_bytes, demo_index_ready, search_demo_image
 from fashion_finder_data.image_index import (
@@ -194,25 +195,29 @@ def search(request):
         max_price = Decimal(params["max_price"]) if params.get("max_price") else None
         min_price = Decimal(params["min_price"]) if params.get("min_price") else None
         database, policy_path = _config()
-        result = search_public_catalogue(
+        return answer(
+            request,
             database,
-            load_policies(policy_path),
-            query=params.get("q"),
-            category=params.get("category"),
-            colour=params.get("colour"),
-            size=params.get("size"),
-            min_price=min_price,
-            max_price=max_price,
-            source=params.get("source"),
-            gender=params.get("gender") or None,
-            on_sale=params.get("on_sale") == "1",
-            sort=params.get("sort", "price-asc"),
-            limit=limit,
-            cursor=params.get("cursor"),
+            policy_path,
+            lambda: search_public_catalogue(
+                database,
+                load_policies(policy_path),
+                query=params.get("q"),
+                category=params.get("category"),
+                colour=params.get("colour"),
+                size=params.get("size"),
+                min_price=min_price,
+                max_price=max_price,
+                source=params.get("source"),
+                gender=params.get("gender") or None,
+                on_sale=params.get("on_sale") == "1",
+                sort=params.get("sort", "price-asc"),
+                limit=limit,
+                cursor=params.get("cursor"),
+            ),
         )
     except (ValueError, InvalidOperation) as exc:
         return _error(str(exc), 400)
-    return JsonResponse(result)
 
 
 @_busy_as_503
@@ -295,22 +300,26 @@ def all_deals_view(request):
         max_price = Decimal(params["max_price"]) if params.get("max_price") else None
         min_price = Decimal(params["min_price"]) if params.get("min_price") else None
         database, policy_path = _config()
-        result = all_deals(
+        return answer(
+            request,
             database,
-            load_policies(policy_path),
-            department=params.get("type") or None,
-            query=params.get("q") or None,
-            source=params.get("source") or None,
-            min_discount=int(discount),
-            min_price=min_price,
-            max_price=max_price,
-            sort=params.get("sort") or "discount",
-            limit=limit,
-            cursor=params.get("cursor") or None,
+            policy_path,
+            lambda: all_deals(
+                database,
+                load_policies(policy_path),
+                department=params.get("type") or None,
+                query=params.get("q") or None,
+                source=params.get("source") or None,
+                min_discount=int(discount),
+                min_price=min_price,
+                max_price=max_price,
+                sort=params.get("sort") or "discount",
+                limit=limit,
+                cursor=params.get("cursor") or None,
+            ),
         )
     except (ValueError, InvalidOperation) as exc:
         return _error(str(exc), 400)
-    return JsonResponse(result)
 
 
 @_busy_as_503
@@ -328,7 +337,12 @@ def shops(request):
     if request.method != "GET":
         return _error("method not allowed", 405)
     database, policy_path = _config()
-    response = JsonResponse({"shops": public_shops(database, load_policies(policy_path))})
+    response = answer(
+        request,
+        database,
+        policy_path,
+        lambda: {"shops": public_shops(database, load_policies(policy_path))},
+    )
     response["Cache-Control"] = "public, max-age=300"
     return response
 

@@ -10,8 +10,10 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from functools import lru_cache
+from typing import Any
 from urllib.parse import urlsplit
 
 from .hungarian import ENGLISH_GENDERS, GENDERS
@@ -141,20 +143,23 @@ def made_for(wanted: str, genders: frozenset[str], unisex: bool) -> bool:
     return not genders or unisex or wanted in genders
 
 
-def relax(words: list[tuple[str, Term]], texts: list[str]) -> tuple[list[Term], list[str]]:
+def relax(
+    words: list[tuple[str, Term]],
+    texts: Sequence[Any],
+    match: Callable[[list[Term], Any], bool] = matches_terms,
+) -> tuple[list[Term], list[str]]:
     """When no offer has every word, leave words out until some offer matches.
 
     Words no offer has go first; then the most common word, which says least about what
     was meant ("red football shirt" keeps "football shirt"). Returns the terms to require
-    and the words left out, in the order typed. Never leaves out every word.
+    and the words left out, in the order typed. Never leaves out every word. ``texts``
+    are offer texts, or whatever ``match`` reads (the search passes its results).
     """
-    hits = [sum(1 for text in texts if matches_terms([term], text)) for _, term in words]
+    hits = [sum(1 for text in texts if match([term], text)) for _, term in words]
     kept = [(word, term, count) for (word, term), count in zip(words, hits) if count]
     if not kept:
         return [term for _, term in words], []
-    while len(kept) > 1 and not any(
-        matches_terms([term for _, term, _ in kept], text) for text in texts
-    ):
+    while len(kept) > 1 and not any(match([term for _, term, _ in kept], text) for text in texts):
         kept.remove(max(kept, key=lambda item: item[2]))
     left = {word for word, _, _ in kept}
     return [term for _, term, _ in kept], [word for word, _ in words if word not in left]

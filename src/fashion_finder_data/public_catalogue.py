@@ -8,6 +8,8 @@ import hashlib
 import json
 import os
 import re
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from functools import lru_cache
@@ -18,6 +20,7 @@ from django.db.models import Count, F, Q
 
 from .deals import TrackedDrop, deal_for, tracked_drops
 from .departments import DEPARTMENTS, department_for
+from .prepared import Catalogue, Prepared, catalogue_for
 from .sizes import matches_size, offer_size_labels, size_fit, size_labels, size_order
 from .smart_query import (
     GENDER_CHOICES,
@@ -31,12 +34,14 @@ from .source_policy import SourcePolicy
 from .sources import SOURCES, Source, allowed_url
 from .storage import Database, offer_rows
 from .text_match import (
+    SEARCH_FIELDS,
+    Term,
+    _words,
+    field_relevance,
     fits_type,
     item_types,
     matches_terms,
     query_terms,
-    relevance,
-    row_text,
 )
 
 
@@ -132,59 +137,6 @@ def _without_size(title: str, sizes: list[str], *, loose: bool = False) -> str:
         if cut != title and cut.strip(" -–,"):
             return cut.rstrip(" -–,")
     return title
-
-
-def fold_size_pages(
-    visible: list[tuple[dict[str, Any], SourcePolicy]], size: str | None = None
-) -> list[tuple[dict[str, Any], SourcePolicy]]:
-    """One result per product where a shop gives each size, or each listing, its own page.
-
-    On 2026-12-19 New Balance listed ``…_kek?size=L`` and ``…_kek?size=XL`` as two
-    products (1,440 pages for about 190 products), About You did the same with ``?vid=``,
-    and Retro Jeans showed one product under several ``?category=`` pages. Offers of one
-    shop on the same page path with the same first photo are one product. It keeps every
-    size and colour; its cheapest page stands for it, or the cheapest page in the chosen
-    size, so the link opens that size.
-    """
-    groups: dict[tuple, list[tuple[dict[str, Any], SourcePolicy]]] = {}
-    for row, policy in visible:
-        images = json.loads(row["image_urls"])
-        parts = urlsplit(row["source_url"])
-        key = (row["source_key"], parts.netloc, parts.path, images[0]) if images else (row["id"],)
-        groups.setdefault(key, []).append((row, policy))
-    folded = []
-    for members in groups.values():
-        if len(members) == 1:
-            row, policy = members[0]
-            own = json.loads(row["size_options"])
-            title = _without_size(row["title"], own) if len(own) == 1 else row["title"]
-            folded.append(({**row, "title": title} if title != row["title"] else row, policy))
-            continue
-
-        def order(member: tuple[dict[str, Any], SourcePolicy]) -> tuple:
-            row = member[0]
-            fits = size is not None and matches_size(size, json.loads(row["size_options"]))
-            return (not fits, Decimal(row["price_amount"]), row["id"])
-
-        members.sort(key=order)
-        row, policy = members[0]
-        sizes: list[str] = []
-        colours: list[str] = []
-        for member, _ in members:
-            sizes += [s for s in json.loads(member["size_options"]) if s not in sizes]
-            colours += [c for c in json.loads(member["colour_names"]) if c not in colours]
-        sizes.sort(key=lambda raw: size_order((size_labels(raw) or (raw,))[0]))
-        title = _without_size(
-            _shown_title(row["title"]), json.loads(row["size_options"]), loose=True
-        )
-        merged = {
-            **row,
-            "title": title,
-            "size_options": json.dumps(sizes, ensure_ascii=False),
-            "colour_names": json.dumps(colours, ensure_ascii=False),
-        }
-        folded.append((merged, policy))
-    return folded
 
 
 def _public_offer(
@@ -424,98 +376,372 @@ def search_public_catalogue(
             "understood": understood.as_dict([]),
             "facets": empty,
         }
-    tracked = tracked_drops(engine, now=current)
-    # The facets count across every shop and category, so read them all on the first page.
-    rows = _rows(
-        engine,
-        policies,
-        source=None if want_facets else source,
-        category=None if want_facets else category,
-        fashion_only=True,
-    )
-    visible = fold_size_pages(
-        [
-            (row, policy)
-            for row in rows
-            if (policy := _visible(row, policies, current)) and is_fashion(row)
-        ],
-        size,
-    )
+    catalogue = catalogue_for(engine)
+    offers = catalogue.offers()
+    tracked = catalogue.tracked(current) if now is None else tracked_drops(engine, now=current)
+    # The facets count across every shop and category, so they look at them all on the
+    # first page; later pages read only the chosen shop and category, as before.
+    narrow_source = None if want_facets else source
+    narrow_category = None if want_facets or not category else category
+
+    def shown() -> list[_Shown]:
+        offers_now = _shown_offers(
+            offers,
+            policies,
+            current,
+            fashion_only=True,
+            source=narrow_source,
+            category=narrow_category,
+        )
+        return _fold(offers_now, size)
+
+    # What a shopper may see changes with the catalogue, the policies, demo mode and, slowly,
+    # the clock (a check grows too old), so live requests share it for up to a minute.
+    demo = os.environ.get("FASHION_FINDER_DEMO_MODE") == "1"
+    key = ("search", narrow_source, narrow_category, size, demo)
+    visible = catalogue.reuse(key, policies, current, shown) if now is None else shown()
     terms = [term for _, term in understood.words]
     dropped: list[str] = []
     if terms:
-        texts = [row_text(row) for row, _ in visible]
-        hits = [matches_terms(terms, text) for text in texts]
+        match = _matcher(catalogue, [term for _, term in understood.words])
+        hits = [match(terms, view) for view in visible]
         if not any(hits) and len(terms) > 1:
-            terms, dropped = relax(understood.words, texts)
-            hits = [matches_terms(terms, text) for text in texts]
+            terms, dropped = relax(understood.words, visible, match)
+            hits = [match(terms, view) for view in visible]
         # A search for shoes skips a title that says it is a ball, whatever its shop's
         # category says.
         wanted = item_types(" ".join(word for word, _ in understood.words if word not in dropped))
         visible = [
-            pair
-            for pair, hit in zip(visible, hits, strict=True)
-            if hit and fits_type(wanted, pair[0]["title"], pair[0]["category"], pair[0]["brand"])
+            view
+            for view, hit in zip(visible, hits, strict=True)
+            if hit and fits_type(wanted, view.title, view.row_value("category"), view.brand)
         ]
     colour_terms = query_terms(colour) if colour else None
     counts = _FacetCounts() if want_facets else None
-    matches: list[tuple[tuple, dict[str, Any], SourcePolicy]] = []
-    for row, policy in visible:
-        price = Decimal(row["price_amount"])
-        sizes = tuple(json.loads(row["size_options"]))
-        genders, unisex = offer_genders(row)
+    matches: list[tuple[tuple, _Shown]] = []
+    wants_deal = on_sale or sort == "discount" or counts is not None
+    # A result counts for the live filters when it fails at most one of them (that one
+    # is left out of its own counts) and is shown when it fails none; once it fails too
+    # many, its other filters are not worth checking.
+    too_many = 2 if counts is not None else 1
+    for view in visible:
+        entry = view.entry
+        row = entry.row
+        price = entry.price
+        sizes = view.sizes
+        genders, unisex = view.genders, view.unisex
+        failed: str | None = None
+        misses = 0
+        if source and row["source_key"] != source:
+            failed, misses = "source", misses + 1
+        if category and row["category"] != category:
+            failed, misses = "category", misses + 1
+        if (min_price is not None and price < min_price) or (
+            max_price is not None and price > max_price
+        ):
+            failed, misses = "price", misses + 1
         fit = size_fit(size, sizes) if size else 0
-        wants_deal = on_sale or sort == "discount" or counts is not None
-        deal = deal_for(row, tracked) if wants_deal else None
-        failed = [
-            name
-            for name, ok in (
-                ("source", not source or row["source_key"] == source),
-                ("category", not category or row["category"] == category),
-                (
-                    "price",
-                    (min_price is None or price >= min_price)
-                    and (max_price is None or price <= max_price),
-                ),
-                ("size", fit is not None),
-                (
-                    "colour",
-                    not colour_terms
-                    or any(
-                        matches_terms(colour_terms, name)
-                        for name in json.loads(row["colour_names"])
-                    ),
-                ),
-                ("gender", not gender or made_for(gender, genders, unisex)),
-                ("on_sale", not on_sale or deal is not None),
+        if fit is None:
+            failed, misses = "size", misses + 1
+        if misses >= too_many:
+            continue
+        if colour_terms and not any(matches_terms(colour_terms, name) for name in view.colours):
+            failed, misses = "colour", misses + 1
+        if gender and not made_for(gender, genders, unisex):
+            failed, misses = "gender", misses + 1
+        deal = _deal(entry, tracked) if wants_deal else None
+        if on_sale and deal is None:
+            failed, misses = "on_sale", misses + 1
+        if misses >= too_many:
+            continue
+        if counts is not None:
+            counts.add(
+                row["source_key"],
+                row["category"],
+                view.colour_names,
+                failed,
+                price,
+                sizes,
+                genders,
+                unisex,
+                deal,
             )
-            if not ok
-        ]
-        if counts is not None and len(failed) <= 1:
-            counts.add(row, failed[0] if failed else None, price, sizes, genders, unisex, deal)
-        if failed:
+        if misses:
             continue
         # Accent folding dominates the cost, so score only when the order uses it. An
         # empty query scores 0, as relevance() does, so paging cursors stay the same.
         score = 0.0
         if sort == "relevance" and terms:
-            score = relevance(terms, row)
+            score = field_relevance(terms, view.fields())
         percent = deal["percent"] if deal else 0
         # Offers that say they are for the chosen person come before those that name
         # nobody; then offers that list the size come before those whose shop lists none.
         tiers = ((0 if unisex or gender in genders else 1,) if gender else ()) + (
             (fit,) if size else ()
         )
-        matches.append((_with_tiers(sort, sort_key(sort, row, score, percent), tiers), row, policy))
+        matches.append((_with_tiers(sort, _offer_key(sort, entry, score, percent), tiers), view))
     page, next_cursor = _page(
         matches, cursor, fingerprint, sort, limit, tiers=bool(gender) + bool(size)
     )
     return {
-        "items": [_public_offer(row, policy, tracked) for _, row, policy in page],
+        "items": [_public_offer(view.row(), view.policy, tracked) for _, view in page],
         "next_cursor": next_cursor,
         "understood": understood.as_dict(dropped),
         "facets": counts.as_dict() if counts is not None else None,
     }
+
+
+@dataclass(slots=True, eq=False)
+class _Shown:
+    """One result: an offer, or several size pages of one product folded into one.
+
+    The row ``_fold`` gives, built from the prepared catalogue: the facts
+    are the offer's own unless folding changed its title or merged its colours.
+    """
+
+    entry: Prepared
+    policy: SourcePolicy
+    title: str
+    sizes: tuple[str, ...]
+    colours: tuple[str, ...]
+    # The colour list as stored, or the merged list as JSON.
+    colour_names: str
+    words: tuple[str, ...]
+    bounds: tuple[int, ...]
+    genders: frozenset[str]
+    unisex: bool
+    department: str
+    # The words are the offer's own, so the catalogue's word index answers for them.
+    indexed: bool
+
+    @property
+    def brand(self) -> str | None:
+        return self.entry.row["brand"]
+
+    def row_value(self, name: str) -> Any:
+        return self.entry.row[name]
+
+    def fields(self) -> dict[str, tuple[str, ...]]:
+        """Each search field's folded words (text_match.field_relevance)."""
+        starts = (0, *self.bounds[:-1])
+        return {
+            name: self.words[start:end]
+            for name, start, end in zip(SEARCH_FIELDS, starts, self.bounds, strict=True)
+        }
+
+    def row(self) -> dict[str, Any]:
+        """The row as stored, with the folded title, sizes and colours, for ``_public_offer``."""
+        return {
+            **self.entry.row,
+            "title": self.title,
+            "size_options": json.dumps(list(self.sizes), ensure_ascii=False),
+            "colour_names": self.colour_names,
+        }
+
+
+@lru_cache(maxsize=32_768)
+def _refolded(
+    title: str,
+    colour_names: str,
+    middle: tuple[str, ...],
+    category: str | None,
+    source_category: str | None,
+    source_url: str,
+) -> tuple[tuple[str, ...], int, frozenset[str], bool, str]:
+    """Facts of a row whose title or colours folding changed: its words, where the
+    title's words end, who it is for, and what a marketplace would call it."""
+    title_words = _words(title)
+    words = title_words + middle + _words(colour_names)
+    row = {
+        "title": title,
+        "category": category,
+        "source_category": source_category,
+        "source_url": source_url,
+    }
+    genders, unisex = offer_genders(row)
+    return words, len(title_words), genders, unisex, department_for(row, "mixed")
+
+
+def _view(
+    entry: Prepared,
+    policy: SourcePolicy,
+    title: str,
+    sizes: tuple[str, ...],
+    colours: tuple[str, ...],
+    colour_names: str,
+) -> _Shown:
+    row = entry.row
+    facts = entry.facts
+    if title == row["title"] and colour_names is row["colour_names"]:
+        return _Shown(
+            entry,
+            policy,
+            title,
+            sizes,
+            colours,
+            colour_names,
+            facts.words,
+            facts.bounds,
+            facts.genders,
+            facts.unisex,
+            entry.department,
+            True,
+        )
+    ends = facts.bounds
+    middle = facts.words[ends[0] : ends[4]]
+    words, title_end, genders, unisex, kind = _refolded(
+        title, colour_names, middle, row["category"], row["source_category"], row["source_url"]
+    )
+    shift = title_end - ends[0]
+    bounds = (title_end, *(end + shift for end in ends[1:5]), len(words))
+    if title == row["title"]:
+        genders, unisex = facts.genders, facts.unisex
+    department = entry.department
+    if title != row["title"] and entry.source is not None and entry.source.department == "mixed":
+        department = kind
+    return _Shown(
+        entry,
+        policy,
+        title,
+        sizes,
+        colours,
+        colour_names,
+        words,
+        bounds,
+        genders,
+        unisex,
+        department,
+        False,
+    )
+
+
+def _shown_offers(
+    offers: Iterable[Prepared],
+    policies: dict[tuple[str, str], SourcePolicy],
+    now: datetime,
+    *,
+    fashion_only: bool,
+    source: str | None = None,
+    category: str | None = None,
+) -> list[tuple[Prepared, SourcePolicy]]:
+    """The offers a shopper may see now, with their policy: ``_rows`` and ``_visible``."""
+    allowed: dict[tuple[str, str], tuple[SourcePolicy, datetime]] = {}
+    for key in _approved_pairs(policies, source):
+        policy = policies[key]
+        allowed[key] = (policy, now - timedelta(hours=policy.freshness_hours))
+    shown = []
+    for entry in offers:
+        row = entry.row
+        found = allowed.get((row["source_key"], row["market_code"]))
+        if found is None or not entry.ok:
+            continue
+        if category is not None and row["category"] != category:
+            continue
+        policy, oldest = found
+        entry.with_source()
+        if entry.source is None or not entry.listed:
+            continue
+        if fashion_only and entry.department != "fashion":
+            continue
+        if policy.allow_image_display and not entry.images_ok:
+            continue
+        if entry.checked_at > now or entry.checked_at < oldest:
+            continue
+        shown.append((entry, policy))
+    return shown
+
+
+def _fold(visible: list[tuple[Prepared, SourcePolicy]], size: str | None = None) -> list[_Shown]:
+    """One result per product where a shop gives each size, or each listing, its own page.
+
+    On 2026-12-19 New Balance listed ``…_kek?size=L`` and ``…_kek?size=XL`` as two
+    products (1,440 pages for about 190 products), About You did the same with ``?vid=``,
+    and Retro Jeans showed one product under several ``?category=`` pages. Offers of one
+    shop on the same page path with the same first photo are one product. It keeps every
+    size and colour; its cheapest page stands for it, or the cheapest page in the chosen
+    size, so the link opens that size.
+    """
+    groups: dict[tuple, list[tuple[Prepared, SourcePolicy]]] = {}
+    for pair in visible:
+        groups.setdefault(pair[0].fold_key, []).append(pair)
+    folded = []
+    for members in groups.values():
+        if len(members) == 1:
+            entry, policy = members[0]
+            title = entry.single_title
+            if title is None:
+                own = list(entry.sizes)
+                title = _without_size(entry.row["title"], own) if len(own) == 1 else None
+                title = entry.single_title = title or entry.row["title"]
+            folded.append(
+                _view(entry, policy, title, entry.sizes, entry.colours, entry.row["colour_names"])
+            )
+            continue
+
+        def order(member: tuple[Prepared, SourcePolicy]) -> tuple:
+            entry = member[0]
+            fits = size is not None and matches_size(size, entry.sizes)
+            return (not fits, entry.price, entry.id)
+
+        members.sort(key=order)
+        entry, policy = members[0]
+        sizes: list[str] = []
+        colours: list[str] = []
+        for member, _ in members:
+            sizes += [s for s in member.sizes if s not in sizes]
+            colours += [c for c in member.colours if c not in colours]
+        sizes.sort(key=lambda raw: size_order((size_labels(raw) or (raw,))[0]))
+        title = _without_size(_shown_title(entry.row["title"]), list(entry.sizes), loose=True)
+        folded.append(
+            _view(
+                entry,
+                policy,
+                title,
+                tuple(sizes),
+                tuple(colours),
+                json.dumps(colours, ensure_ascii=False),
+            )
+        )
+    return folded
+
+
+def _matcher(catalogue: Catalogue, terms: list[Term]) -> Callable[[list[Term], _Shown], bool]:
+    """``matches_terms`` for results, through the catalogue's word index where it can.
+
+    Whether a word satisfies a query word depends on that word alone
+    (``text_match._quality``), so the catalogue works out once which of its words do,
+    and a result matches when its words meet that set.
+    """
+    accepted = {id(term): catalogue.accepted(term) for term in terms}
+
+    def match(wanted: list[Term], view: _Shown) -> bool:
+        if not view.indexed:
+            return matches_terms(wanted, view.words)
+        return all(not accepted[id(term)].isdisjoint(view.words) for term in wanted)
+
+    return match
+
+
+def _deal(entry: Prepared, tracked: dict[int, TrackedDrop]) -> dict[str, Any] | None:
+    """``deal_for`` an offer: its shop's own crossed-out price first, then our history."""
+    if entry.shop_deal is not None:
+        return entry.shop_deal
+    if tracked and entry.id in tracked:
+        return deal_for(entry.row, tracked)
+    return None
+
+
+def _offer_key(sort: str, entry: Prepared, score: float = 0.0, percent: int = 0) -> tuple:
+    """``sort_key`` from a prepared offer's parsed price and check time."""
+    if sort == "discount":
+        return (-percent, entry.price, entry.id)
+    if sort == "recent":
+        return (-entry.checked_at.timestamp(), entry.id)
+    if sort == "price-desc":
+        return (-entry.price, entry.id)
+    if sort == "relevance":
+        return (-round(score, 6), entry.price, entry.id)
+    return (entry.price, entry.id)
 
 
 def _page(
@@ -547,32 +773,6 @@ ALL_DEALS_SORTS = ("discount", "price-asc", "price-desc")
 DISCOUNT_STEPS = (20, 40, 60)
 # SQLite takes 32,766 bound values; above this many tracked drops, every row is read.
 MAX_TRACKED_IDS = 5_000
-
-
-def _deal_rows(
-    engine: Database,
-    policies: dict[tuple[str, str], SourcePolicy],
-    tracked: dict[int, TrackedDrop],
-) -> list[dict[str, Any]]:
-    """Rows that can be a deal: a crossed-out price, or a drop in our price history."""
-    pairs = _approved_pairs(policies)
-    if not pairs:
-        return []
-    approved = Q()
-    for key, market in pairs:
-        approved |= Q(retailer__source_key=key, retailer__market_code=market)
-    maybe_deal = Q()
-    if len(tracked) <= MAX_TRACKED_IDS:
-        maybe_deal = (Q(original_price_amount__isnull=False) & ~Q(original_price_amount="")) | Q(
-            id__in=sorted(tracked)
-        )
-    return offer_rows(
-        engine,
-        predicate=approved & ~Q(availability_status="out_of_stock") & maybe_deal,
-        status="active",
-        currency="HUF",
-        price_amount__isnull=False,
-    )
 
 
 def all_deals(
@@ -611,25 +811,34 @@ def all_deals(
     filters += [str(max_price), sort]
     fingerprint = hashlib.sha256(json.dumps(filters).encode()).hexdigest()[:16]
     current = now or datetime.now(UTC)
-    tracked = tracked_drops(engine, now=current)
+    catalogue = catalogue_for(engine)
+    offers = catalogue.offers()
+    tracked = catalogue.tracked(current) if now is None else tracked_drops(engine, now=current)
     terms = query_terms(query) if query else []
     counts = _DealCounts() if cursor is None else None
-    matches: list[tuple[tuple, dict[str, Any], SourcePolicy, str]] = []
-    rows = _deal_rows(engine, policies, tracked)
-    visible = fold_size_pages(
-        [(row, policy) for row in rows if (policy := _visible(row, policies, current))]
-    )
-    for row, policy in visible:
-        deal = deal_for(row, tracked)
-        if deal is None or (terms and not matches_terms(terms, row_text(row))):
+    matches: list[tuple[tuple, _Shown, str]] = []
+    # Offers that can be a deal: a crossed-out price, or a drop in our price history
+    # (``_deal_rows``); with very many tracked drops, every offer.
+    every = len(tracked) > MAX_TRACKED_IDS
+    candidates = [
+        entry
+        for entry in offers
+        if every or entry.row["original_price_amount"] not in (None, "") or entry.id in tracked
+    ]
+    visible = _fold(_shown_offers(candidates, policies, current, fashion_only=False))
+    match = _matcher(catalogue, terms)
+    for view in visible:
+        entry = view.entry
+        deal = _deal(entry, tracked)
+        if deal is None or (terms and not match(terms, view)):
             continue
-        kind = department_of(row)
-        price = Decimal(row["price_amount"])
+        kind = view.department
+        price = entry.price
         failed = [
             name
             for name, ok in (
                 ("type", not department or kind == department),
-                ("source", not source or row["source_key"] == source),
+                ("source", not source or entry.row["source_key"] == source),
                 ("discount", deal["percent"] >= min_discount),
                 (
                     "price",
@@ -640,14 +849,20 @@ def all_deals(
             if not ok
         ]
         if counts is not None and len(failed) <= 1:
-            counts.add(kind, row["source_key"], deal["percent"], failed[0] if failed else None)
+            counts.add(
+                kind, entry.row["source_key"], deal["percent"], failed[0] if failed else None
+            )
         if not failed:
-            matches.append((sort_key(sort, row, 0.0, deal["percent"]), row, policy, kind))
+            matches.append((_offer_key(sort, entry, 0.0, deal["percent"]), view, kind))
     page, next_cursor = _page(matches, cursor, fingerprint, sort, limit)
     return {
         "items": [
-            {**_public_offer(row, policy, tracked), "type": kind, "type_label": DEPARTMENTS[kind]}
-            for _, row, policy, kind in page
+            {
+                **_public_offer(view.row(), view.policy, tracked),
+                "type": kind,
+                "type_label": DEPARTMENTS[kind],
+            }
+            for _, view, kind in page
         ],
         "next_cursor": next_cursor,
         "facets": counts.as_dict(department) if counts is not None else None,
@@ -707,16 +922,18 @@ class _FacetCounts:
         self.low: Decimal | None = None
         self.high: Decimal | None = None
 
-    def add(self, row, skip, price, sizes, genders, unisex, deal) -> None:
+    def add(
+        self, source_key, category, colour_names, skip, price, sizes, genders, unisex, deal
+    ) -> None:
         if skip in (None, "source"):
-            self.sources[row["source_key"]] = self.sources.get(row["source_key"], 0) + 1
-        if skip in (None, "category") and row["category"]:
-            self.categories[row["category"]] = self.categories.get(row["category"], 0) + 1
+            self.sources[source_key] = self.sources.get(source_key, 0) + 1
+        if skip in (None, "category") and category:
+            self.categories[category] = self.categories.get(category, 0) + 1
         if skip in (None, "size"):
             for label in offer_size_labels(sizes):
                 self.sizes[label] = self.sizes.get(label, 0) + 1
         if skip in (None, "colour"):
-            for name in basic_colours(row["colour_names"]):
+            for name in basic_colours(colour_names):
                 self.colours[name] = self.colours.get(name, 0) + 1
         # Like sizes, a person counts the offers that say they are for them; offers that
         # name nobody still show when one is chosen, after those.

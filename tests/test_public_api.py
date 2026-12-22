@@ -15,6 +15,7 @@ from django.test import Client
 from django.test.utils import CaptureQueriesContext
 from PIL import Image
 
+from fashion_finder_data.api import answers
 from fashion_finder_data.api.views import api_context
 from fashion_finder_data.catalogue.models import RetailerOffer as StoredOffer
 from fashion_finder_data.schema import RetailerOffer
@@ -240,7 +241,7 @@ def test_local_web_origin_preflight_is_explicit_and_other_origins_are_denied(
     assert "Access-Control-Allow-Origin" not in denied
 
 
-def test_public_queries_filter_approved_source_and_category_in_sql(tmp_path) -> None:
+def test_search_lists_approved_shops_and_reads_only_changed_offers(tmp_path) -> None:
     db_path = tmp_path / "catalog.sqlite"
     database = open_database(db_path)
     now = datetime.now(UTC)
@@ -249,31 +250,34 @@ def test_public_queries_filter_approved_source_and_category_in_sql(tmp_path) -> 
     add_offer(database, "unapproved", "8000", now, source="zara")
     path = policy_file(tmp_path)
     params = {"source": "reserved", "category": "jackets", "limit": "1"}
+
+    def offer_reads(queries) -> list[str]:
+        return [query["sql"] for query in queries if "retailer_offer" in query["sql"]]
+
     with ApiRequester(db_path, path) as client:
-        with CaptureQueriesContext(connections[database.alias]) as queries:
-            first = client.get("/api/v1/search", params).json()
+        first = client.get("/api/v1/search", params).json()
         assert [item["source_product_id"] for item in first["items"]] == ["approved"]
-        # The first page counts every listed shop for the live filters, but only those.
-        offer_queries = [
-            query["sql"] for query in queries if 'FROM "retailer_offer"' in query["sql"]
-        ]
-        assert len(offer_queries) == 1
-        assert '"retailer"."source_key"' in offer_queries[0]
+        # The live filters count every listed shop, and only those.
         assert [shop["value"] for shop in first["facets"]["sources"]] == ["reserved"]
-        # Later pages need no counts, so the shop and category narrow the query itself.
-        with CaptureQueriesContext(connections[database.alias]) as queries:
-            second = client.get("/api/v1/search", {**params, "cursor": first["next_cursor"]})
+        second = client.get("/api/v1/search", {**params, "cursor": first["next_cursor"]})
         assert [item["source_product_id"] for item in second.json()["items"]] == ["approved-2"]
         assert second.json()["facets"] is None
-        offer_queries = [
-            query["sql"] for query in queries if 'FROM "retailer_offer"' in query["sql"]
-        ]
-        assert len(offer_queries) == 1
-        assert '"retailer_offer"."category"' in offer_queries[0]
-        with CaptureQueriesContext(connections[database.alias]) as denied_queries:
-            denied = client.get("/api/v1/search", params={"source": "zara"})
-        assert denied.json()["items"] == []
-        assert not any('FROM "retailer_offer"' in query["sql"] for query in denied_queries)
+        # The catalogue stays in memory: with nothing changed, a search reads no offers.
+        with CaptureQueriesContext(connections[database.alias]) as queries:
+            every = client.get("/api/v1/search", {"q": "jacket"}).json()
+        assert {item["source_product_id"] for item in every["items"]} == {
+            "approved",
+            "approved-2",
+        }
+        assert offer_reads(queries) == []
+        # A new price is logged by SQLite, and only that offer is read again.
+        add_offer(database, "approved", "9000", now)
+        with CaptureQueriesContext(connections[database.alias]) as queries:
+            cheaper = client.get("/api/v1/search", {"q": "jacket", "sort": "price-asc"}).json()
+        assert cheaper["items"][0]["price_amount"] == "9000"
+        reads = offer_reads(queries)
+        assert len(reads) == 1 and "o.id IN (" in reads[0]
+        assert client.get("/api/v1/search", params={"source": "zara"}).json()["items"] == []
 
 
 def test_english_colour_and_single_size_match_hungarian_listing(tmp_path) -> None:
@@ -362,3 +366,37 @@ def test_a_server_error_leaves_its_traceback_in_the_log(tmp_path, monkeypatch) -
     written = log.getvalue()
     assert "Internal Server Error: /api/v1/search" in written
     assert "RuntimeError: catalogue read failed" in written
+
+
+def test_a_repeated_question_is_answered_from_memory_until_something_changes(
+    tmp_path, monkeypatch
+) -> None:
+    db_path = tmp_path / "catalog.sqlite"
+    database = open_database(db_path)
+    now = datetime.now(UTC)
+    add_offer(database, "approved", "10000", now)
+    path = policy_file(tmp_path)
+    clock = [1000.0]
+    monkeypatch.setattr(answers, "_clock", lambda: clock[0])
+    jacket = {"q": "jacket"}
+    with ApiRequester(db_path, path) as client:
+        first = client.get("/api/v1/search", jacket)
+        again = client.get("/api/v1/search", jacket)
+        assert (first[answers.HEADER], again[answers.HEADER]) == ("miss", "hit")
+        assert again.json() == first.json()
+        shops = [client.get("/api/v1/shops")[answers.HEADER] for _ in range(2)]
+        deals = [client.get("/api/v1/all-deals")[answers.HEADER] for _ in range(2)]
+        assert shops == deals == ["miss", "hit"]
+        # A new price moves SQLite's change log, so no kept answer matches any more.
+        add_offer(database, "approved", "9000", now)
+        changed = client.get("/api/v1/search", jacket)
+        assert changed[answers.HEADER] == "miss"
+        assert changed.json()["items"][0]["price_amount"] == "9000"
+        assert client.get("/api/v1/shops")[answers.HEADER] == "miss"
+        # A check grows old with the clock alone, so answers are kept for minutes only.
+        clock[0] += answers.KEEP_SECONDS
+        assert client.get("/api/v1/search", jacket)[answers.HEADER] == "miss"
+        # Other words, or another policy file, are another question.
+        assert client.get("/api/v1/search", {"q": "black"})[answers.HEADER] == "miss"
+        path.write_text(path.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+        assert client.get("/api/v1/search", jacket)[answers.HEADER] == "miss"

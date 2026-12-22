@@ -49,6 +49,7 @@ from fashion_finder_data.hosted_index import (
     apply_image_upload,
     photo_listing,
 )
+from fashion_finder_data.prepared import store_prepared_quietly
 from fashion_finder_data.scheduler import (
     MAX_BATCH_ITEMS,
     BatchEnvelope,
@@ -71,6 +72,9 @@ MAX_BODY_BYTES = 4 * 1024 * 1024
 # 147 shops send about 75 KB; this leaves room without accepting the 4 MB of a batch.
 MAX_SHOP_CHECK_BYTES = 512 * 1024
 MIN_TOKEN_LENGTH = 32
+# Offers whose text facts one batch stores for the search (``prepared``): its own, and
+# a backlog left by a busy moment or new reading rules, a little at a time.
+STORE_PER_BATCH = 2 * MAX_BATCH_ITEMS
 # Per-process sliding-window limits; a runner needs far fewer calls than this.
 RATE_LIMITS = {"GET": (120, 60.0), "POST": (60, 60.0)}
 _calls: dict[tuple[str, str], deque] = {}
@@ -261,6 +265,8 @@ def offers(request):
             save_cycle_rows(database, envelope.cycle_report, actor=actor)
     except DatabaseError:
         return _error("the catalogue is busy; try again shortly", 503)
+    # The search reads stored text facts instead of reading each new offer's text.
+    store_prepared_quietly(database, limit=STORE_PER_BATCH)
     counts = Counter(result["status"] for result in results)
     audit_log.info(
         "ingest batch actor=%s run=%s items=%d results=%s",
@@ -413,6 +419,9 @@ def snapshot(request):
     if problem is not None:
         return problem
     database, _ = _config()
+    # The snapshot carries every offer's text facts, so a woken instance need not read
+    # each text again before its first search.
+    store_prepared_quietly(database)
     # FileResponse closes the file once the download ends, so no `with` block here.
     buffer = tempfile.TemporaryFile()  # noqa: SIM115
     try:

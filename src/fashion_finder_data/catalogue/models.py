@@ -75,6 +75,45 @@ class RetailerOffer(models.Model):
         return self.title
 
 
+class OfferSearch(models.Model):
+    """What an offer's text says, worked out once for the search (``prepared``).
+
+    The searchable words, who the offer is for and what kind of item its words name
+    depend only on its text and on the reading rules. A SQLite trigger deletes the row
+    when the text changes, and ``rules`` names the rules it was read with, so a stale
+    row is never used. It is part of the public snapshot, so a woken instance does not
+    have to read every offer's text again.
+    """
+
+    offer_id = models.IntegerField(primary_key=True)
+    rules = models.CharField(max_length=16)
+    # Folded words of text_match.SEARCH_FIELDS, space separated, and where each field ends.
+    words = models.TextField()
+    bounds = models.CharField(max_length=64)
+    genders = models.CharField(max_length=64)
+    unisex = models.BooleanField()
+    # departments.department_for(row, "mixed"): used for marketplaces only.
+    kind = models.CharField(max_length=16)
+
+    class Meta:
+        db_table = "offer_search"
+
+
+class OfferChange(models.Model):
+    """One changed offer, logged by SQLite triggers (migration 0006).
+
+    The search keeps the catalogue in memory and reads only the offers logged after the
+    last change it saw. Every writer is covered, the ingest API, live re-checks and the
+    command line alike, because the database itself writes the log.
+    """
+
+    seq = models.AutoField(primary_key=True)
+    offer_id = models.IntegerField()
+
+    class Meta:
+        db_table = "offer_change"
+
+
 class PriceObservation(models.Model):
     offer = models.ForeignKey(RetailerOffer, on_delete=models.PROTECT, db_column="offer_id")
     price_amount = models.CharField(max_length=255)

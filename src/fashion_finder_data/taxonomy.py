@@ -62,10 +62,24 @@ def normalize_category(value: str | None) -> str | None:
     return key if key in CATEGORIES else ALIASES.get(key)
 
 
+class _Marks(dict):
+    """A ``str.translate`` table that drops combining marks (accents), filled as read."""
+
+    def __missing__(self, code: int) -> int | None:
+        kept = None if unicodedata.combining(chr(code)) else code
+        self[code] = kept
+        return kept
+
+
+_MARKS = _Marks()
+
+
 def fold(value: str) -> str:
     """Casefold and drop accents, so ``Kabát`` and ``kabat`` compare equal."""
     decomposed = unicodedata.normalize("NFKD", value.casefold())
-    return "".join(char for char in decomposed if not unicodedata.combining(char))
+    # Plain ASCII has no marks to drop; most shop text is, and reading it char by char
+    # was the slowest part of reading the catalogue.
+    return decomposed if decomposed.isascii() else decomposed.translate(_MARKS)
 
 
 SLUG_ALIASES = {fold(alias): category for alias, category in ALIASES.items()}

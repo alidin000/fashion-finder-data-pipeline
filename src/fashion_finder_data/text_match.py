@@ -173,10 +173,15 @@ def row_text(row: dict) -> str:
     return " ".join(str(row.get(field) or "") for field in SEARCH_FIELDS)
 
 
+def words_of(text: str) -> tuple[str, ...]:
+    """Folded words of ``text``, uncached: for reading many texts once (``prepared``)."""
+    return tuple(_WORD.findall(fold(text)))
+
+
 @lru_cache(maxsize=65_536)
 def _words(text: str) -> tuple[str, ...]:
     """Folded words; cached, because every search re-reads the same titles."""
-    return tuple(_WORD.findall(fold(text)))
+    return words_of(text)
 
 
 def _hungarian_stems(word: str) -> tuple[str, ...]:
@@ -277,15 +282,44 @@ def _quality(options: Term, words: tuple[str, ...]) -> float:
     return best
 
 
-def matches_terms(terms: list[Term], text: str) -> bool:
-    """Every query word must appear, in some accepted form, somewhere in ``text``."""
-    words = _words(text)
+def accepting(options: Term, vocabulary: frozenset[str] | set[str]) -> frozenset[str]:
+    """The words of ``vocabulary`` that satisfy one query word: those ``_quality`` scores
+    above 0 on their own. A score depends on the word alone, so a catalogue can work this
+    out once per query word instead of once per offer (``prepared.Catalogue.accepted``).
+    """
+    found: set[str] = set()
+    for text, whole in options:
+        found.update(word for word in (text, text + "s", text + "es") if word in vocabulary)
+        if whole:
+            found.update(word for end in WHOLE_WORD_ENDINGS if (word := text + end) in vocabulary)
+        elif len(text) >= 5:
+            # A word that starts or ends with the text also contains it.
+            found.update(word for word in vocabulary if text in word)
+        else:
+            found.update(
+                word for word in vocabulary if word.startswith(text) or word.endswith(text)
+            )
+    return frozenset(found)
+
+
+def matches_terms(terms: list[Term], text: str | tuple[str, ...]) -> bool:
+    """Every query word must appear, in some accepted form, somewhere in ``text``.
+
+    ``text`` may also be its folded words already, as the prepared catalogue keeps them.
+    """
+    words = text if isinstance(text, tuple) else _words(text)
     return all(_quality(options, words) > 0 for options in terms)
 
 
 def relevance(terms: list[Term], row: dict) -> float:
     """Score how well a row matches: title hits count most, exact words beat partial ones."""
-    fields = {field: _words(str(row.get(field) or "")) for field in FIELD_WEIGHTS}
+    return field_relevance(
+        terms, {field: _words(str(row.get(field) or "")) for field in FIELD_WEIGHTS}
+    )
+
+
+def field_relevance(terms: list[Term], fields: dict[str, tuple[str, ...]]) -> float:
+    """``relevance`` from each field's folded words."""
     return sum(
         max(weight * _quality(options, fields[field]) for field, weight in FIELD_WEIGHTS.items())
         for options in terms
