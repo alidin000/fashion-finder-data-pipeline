@@ -42,6 +42,30 @@ Refresh schedule (migration 0004; see [the scraper guide](scraper.md)):
   make the offer unavailable
 - missing_since — first time a complete category listing no longer showed the offer
 
+## OfferSearch (`offer_search`, migration 0006)
+What search reads from an offer's text, stored so the API does not work it out again
+at every start. Not a source of truth: any row can be deleted and is rebuilt.
+
+- offer_id — the offer (primary key)
+- rules — hash of the rule files that made the row; a row with another hash is ignored
+- words — the folded search words of the title, brand, description, category, source
+  category and colours
+- bounds — where each searched field ends in `words`
+- genders, unisex — who the offer is for, read from its text
+- kind — the offer's type, only for shops that sell everything (`mixed`); empty otherwise
+
+A trigger deletes the row when the offer's title, brand, description, category,
+source category, colours or address changes, and when the offer is deleted.
+
+## OfferChange (`offer_change`, migration 0006)
+A log that tells the API's in-memory catalogue which offers to read again.
+
+- seq — increasing number (primary key)
+- offer_id — the offer that was added, changed, deleted or got a new price
+
+Triggers on `retailer_offer`, `price_observation` and `retailer` write it. The API
+keeps the last 200,000 rows; the snapshot leaves the table empty.
+
 ## PriceObservation
 - id
 - offer_id

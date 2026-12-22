@@ -35,6 +35,7 @@ GitHub Actions: clothes pipeline 08:17 and 20:17, deals pipeline 10:47 and 22:47
   snapshot job ◄── GET /api/v1/ingest/snapshot ──► release file
                                                         │
 Render free API (wiped on sleep) ◄── restore on start ──┘
+  catalogue kept in memory, kept current from the offer_change log
   /api/v1/search: words read by smart_query, filter counts, deals
   /api/v1/all-deals: deals from every kind of shop, by type
   /api/v1/offers/{id}/recheck ──► one stale offer's shop page
@@ -55,12 +56,63 @@ Next.js page: Search and Deals tabs, search bar, live filter toolbar, photo pane
   type.
 - **Pipelines:** `--pipeline clothes` runs the shops whose department is `fashion`,
   `--pipeline deals` every other shop, marketplaces included; each shop is in one.
-- **Search:** the first page of a search reads every eligible row once and returns
-  the results plus filter counts; later pages narrow in SQL and continue from a keyset
-  cursor bound to the filters.
+- **Search:** every page of a search matches the catalogue kept in memory; the first
+  page also returns the filter counts, and later pages continue from a keyset cursor
+  bound to the filters. See [Search speed](#search-speed).
 - **Policies and politeness** are both switched off for now
   (`FASHION_FINDER_POLICY_MODE=open`, `FASHION_FINDER_POLITENESS=off`); the sections
   below describe the design with them on.
+
+## Search speed
+
+```text
+API start ──► read every offer once ──► catalogue in memory
+search ──► newest offer_change seq moved? ──yes──► re-read those offers only
+   │ no
+   ▼
+same question within 5 min? ──yes──► answer from memory
+   │ no
+   ▼
+match in memory (each word checked once against the vocabulary)
+```
+
+- **Catalogue in memory (`prepared.py`):** each API process keeps the offers with the
+  words, sizes, gender and type that search reads from them. A thread reads them at
+  start (`FASHION_FINDER_WARM_CATALOGUE`, default `1`).
+- **Change log:** SQLite triggers (migration 0006) write an offer's id to
+  `offer_change` when it is added, deleted or changed in a field search reads, when it
+  gets a new price, and when its shop's key changes. Before each search the API reads
+  the newest `seq`. When it moved, the API re-reads only those offers. It reads
+  everything again after more than 8,000 changes, a pruned log or a replaced database
+  file. Without the triggers, every search reads the whole catalogue and the log says
+  so.
+- **Stored words (`offer_search`):** the words, gender and type that search reads from
+  an offer's text, stored per offer with a hash of the rule files (`rules`). A text
+  change deletes the row (trigger `offer_search_stale`). The ingest API fills missing
+  rows after each batch (up to 1,000) and all of them before the snapshot, which keeps
+  the table. A row with an old `rules` hash is worked out again in memory.
+- **Answers from memory (`api/answers.py`):** `/search`, `/all-deals` and `/shops` keep
+  up to 256 answers (at most 1 MB each) for 5 minutes. The key is the whole question,
+  the catalogue version, the policy file and the policy and demo modes. The response
+  header `X-Answer-Cache` says `hit` or `miss`.
+- **Website:** a search in the address starts at once, without waiting for `/health`;
+  a "match by look" link still waits for it. Search and Deals keep their last results
+  for 15 minutes in the browser tab (`web/lib/tab-memory.ts`), and the header tabs
+  return to them.
+- **Measured** on 22 December 2026 on a laptop, with a copy of the catalogue snapshot
+  (34,330 active offers), old code (`058b495`) against new:
+
+| Step | Before | After |
+| --- | --- | --- |
+| First search after start | 2.1 s | 2.1 s (4.8 s while the stored words are out of date) |
+| The same search again | 1.0 s | 0.06 s |
+| A new word (median of 8) | 1.3 s | 0.13 s |
+| Deals, first page | 0.2–0.3 s | 0.02–0.05 s |
+| Peak memory | 255 MB | 222 MB |
+| Snapshot download | 10.7 MB | 14.5 MB |
+
+  36 test questions (2,224 results, three pages each) gave byte-identical answers
+  with the old and the new code.
 
 ## Responsibilities
 

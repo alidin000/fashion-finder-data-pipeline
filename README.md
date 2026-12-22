@@ -25,7 +25,7 @@ hosting, the admin, results, limits and the business model. Source:
 
 ![System diagram: GitHub Actions reads the shops and sends offers to the API on Render; a release file snapshot restores the API after it sleeps; the website reaches the API through a same-origin proxy](docs/images/how-it-works/system.png)
 
-![Sequence of one search from the shopper through the website, API and catalogue, with a live re-check of stale prices](docs/images/how-it-works/one-search.png)
+![Sequence of one search from the shopper through the website, API and the catalogue it keeps in memory, with a live re-check of stale prices](docs/images/how-it-works/one-search.png)
 
 ![Metro map of the Clothes and Deals pipelines joining one shared queue of steps: find pages, read product, type and deal, API, snapshot](docs/images/how-it-works/crawler.png)
 
@@ -155,6 +155,12 @@ catalogue held 19,264 offers from 39 shops.
   release file, which the API restores on start (`FASHION_FINDER_SNAPSHOT_URL`).
 - **Photo search:** the free instance (0.1 CPU, 512 MB) can't build the index, so the
   clothes pipeline uploads vectors for up to 5,000 offers. A search takes about 5 s.
+- **Speed:** the API reads the catalogue into memory once, at start
+  (`FASHION_FINDER_WARM_CATALOGUE=0` turns that off), and after that reads only the
+  offers that changed. The search words of each offer are stored in the database, so
+  that start-up read takes about 2 s on a laptop instead of 9. A question asked again
+  within 5 minutes, with nothing changed, is answered from memory
+  (`X-Answer-Cache: hit`). Details: [architecture](docs/architecture.md#search-speed).
 - **Deploys:** each service deploys when CI passes on `main` and a changed file
   matches its `buildFilter` (`src/**` and a few files for the API, `web/**` for the
   page). Otherwise use **Manual Deploy** in the Render dashboard.
@@ -203,7 +209,7 @@ flowchart LR
 | `GET /api/v1/shops` | The shops a search can show offers from now, for the shop filter (clothing only). |
 | `GET /api/v1/all-deals` | Deals from every kind of shop. Parameters: `type` (`fashion`, `electronics`, `home`, `beauty`, `toys`, `books`, `sport`, `pets`, `food`, `other`), `q`, `source`, `min_discount` (0–90), `min_price`, `max_price`, `sort` (`discount`, `price-asc`, `price-desc`), `limit` (1–50), `cursor`. Each item is an offer with its `deal`, `type` and `type_label`. A first page adds `facets`: counts per type and shop, counts at 20, 40 and 60 % off, and the `total`. |
 | `GET /api/v1/offers/{id}` | One current, permitted offer or 404. |
-| `POST /api/v1/offers/{id}/recheck` | Read a shown offer's product page again when its last check is older than 6 hours (`FASHION_FINDER_RECHECK_AFTER_HOURS`); one at a time, a gap per shop, 120 an hour. Off for the demo and with `FASHION_FINDER_LIVE_RECHECK=0`. |
+| `POST /api/v1/offers/{id}/recheck` | Read a shown offer's product page again when its last check is older than 13 hours (`FASHION_FINDER_RECHECK_AFTER_HOURS`); the page asks for at most 3 at a time; one read at a time, a gap per shop, 120 an hour. Off for the demo and with `FASHION_FINDER_LIVE_RECHECK=0`. |
 | `GET /api/v1/search/look` | Match by look; returns `interpreted_query` and `interpretation` (language, translation, colour, category, size, price limits). |
 | `POST /api/v1/search/image` | Photo search over an enabled photo index (or the five demo samples); returns what it understood in `query`. Uploads: up to 5 MB and 2048×2048 px; the page sends 1024 px. |
 | `POST /api/v1/events` | Coarse daily metrics, only when analytics is enabled. |
@@ -219,7 +225,7 @@ flowchart LR
 | `web/app/page.tsx`, `web/app/_components/` | Shopper page, header with the Search and Deals tabs, and the live filter row (`live-filters.tsx`). |
 | `web/app/deals/`, `web/lib/all-deals.ts`, `web/lib/sections.ts` | The Deals tab (`/deals`): filters in the address, response checks, type chips; the two header tabs. |
 | `web/app/admin/`, `web/lib/admin.ts` | The admin (`/admin`, `/admin/shops`): sign-in, pipeline cards and start buttons, shop list and filters; the Admin header tab after sign-in. |
-| `web/lib/` | Filter state and URLs (`filters.ts`, `search-url.ts`), deal and re-check answers (`deals.ts`, `recheck.ts`), budget phrases (`query.ts`), photo crop and upload, look-search display. |
+| `web/lib/` | Filter state and URLs (`filters.ts`, `search-url.ts`), deal and re-check answers (`deals.ts`, `recheck.ts`), each tab's last results (`tab-memory.ts`), budget phrases (`query.ts`), photo crop and upload, look-search display. |
 | `src/fashion_finder_data/collectors.py`, `discovery.py`, `structured_data.py`, `politeness.py` | Discovery crawls, schema.org and embedded-JSON extraction, robots and pacing. |
 | `src/fashion_finder_data/shape_learning.py`, `page_events.py` | Product-page shapes learned from a sitemap or a site walk; prices read from a shop's analytics event. |
 | `src/fashion_finder_data/source_definitions.toml`, `sources.py` | Every shop as validated configuration (hosts, start pages, sitemaps, status). |
@@ -230,7 +236,8 @@ flowchart LR
 | `src/fashion_finder_data/practice/` | Licence-safe practice catalogue and the search benchmark. |
 | `src/fashion_finder_data/feed.py`, `refresh.py` | Partner feed import and the feed worker. |
 | `src/fashion_finder_data/schema.py`, `pipeline.py`, `storage.py` | Validation, normalisation, raw archive and SQLite writes. |
-| `src/fashion_finder_data/public_catalogue.py`, `api/` | Policy-aware search, filter counts and Django HTTP routes. |
+| `src/fashion_finder_data/public_catalogue.py`, `api/` | Policy-aware search, filter counts and Django HTTP routes; repeated answers from memory (`api/answers.py`). |
+| `src/fashion_finder_data/prepared.py` | The catalogue kept in memory, the change log that keeps it current, and the stored search words. |
 | `src/fashion_finder_data/smart_query.py`, `sizes.py` | Reading gender, size and fillers from the words, dropping words that match nothing; size labels, order and fit. |
 | `src/fashion_finder_data/deals.py`, `live_check.py` | Which offers are on sale and by how much; the live re-check of a stale offer. |
 | `src/fashion_finder_data/departments.py` | The type of each offer (fashion, electronics, home…) for Deals, and which offers the clothing search shows. |

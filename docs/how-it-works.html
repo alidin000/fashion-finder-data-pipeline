@@ -136,8 +136,8 @@ footer{border-top:1px solid var(--rule);color:var(--mute);font-size:14px}
 
 <section class="stop" id="search" style="--c:var(--amber)">
   <h2>One search, end to end</h2>
-  <figure><div class="d"><svg id="g-seq-search" style="min-width:720px" role="img" aria-label="Sequence: the shopper types a search; the website reads the budget and asks the API; the API reads the words, finds matching offers and counts per filter in the catalogue; results come back with what was understood; prices older than 6 hours are read again from the shop; the shopper opens the offer on the shop's site."></svg></div>
-  <figcaption>The first page returns results and the filter counts together. Later pages load as you scroll and continue from a bookmark (a cursor) tied to the same filters.</figcaption></figure>
+  <figure><div class="d"><svg id="g-seq-search" style="min-width:720px" role="img" aria-label="Sequence: the shopper types a search; the website reads the budget and asks the API; the API reads the words, finds matching offers and counts per filter in the catalogue it keeps in memory, after reading any offers that changed; results come back with what was understood; prices older than 13 hours are read again from the shop; the shopper opens the offer on the shop's site."></svg></div>
+  <figcaption>The first page returns results and the filter counts together. Later pages load as you scroll and continue from a bookmark (a cursor) tied to the same filters. The API keeps the catalogue in memory and reads only the offers that changed since the last search, so a search takes about 0.1 s on a laptop instead of 1–2 s. The same question within 5 minutes is answered from memory, and the website keeps each tab's last results for 15 minutes.</figcaption></figure>
 </section>
 
 <section class="stop" id="words" style="--c:var(--green)">
@@ -253,7 +253,7 @@ sitemap_follow = "prod-hu-HU"        # only the Hungarian product sitemaps</code
 <section class="stop" id="data" style="--c:var(--green)">
   <h2>Data: offers, their price history and the photo index</h2>
   <figure><div class="d"><svg id="g-data" style="min-width:700px" role="img" aria-label="Data diagram: a retailer has many offers; an offer has many price observations and photos in the photo index file. Collection runs and shop checks record each run. Daily metrics and admin users are left out of the public snapshot."></svg></div>
-  <figcaption>The tables live in one SQLite file. Green boxes travel in the public snapshot. Red dashed boxes are emptied first, so no user, session or site-metric data is ever published.</figcaption></figure>
+  <figcaption>The tables live in one SQLite file. Green boxes travel in the public snapshot. Red dashed boxes are emptied first, so no user, session or site-metric data is ever published. Two helper tables make search fast: each offer's search words, which travel in the snapshot, and a change log that tells the API which offers to read again, which is emptied.</figcaption></figure>
 </section>
 
 <section class="stop" id="hosting" style="--c:var(--red)">
@@ -283,7 +283,7 @@ sitemap_follow = "prod-hu-HU"        # only the Hungarian product sitemaps</code
     <div class="panel">
       <h3>Limits today</h3>
       <ul>
-        <li>The free API sleeps: the first visit after a quiet spell takes about a minute.</li>
+        <li>The free API sleeps: the first visit after a quiet spell takes about a minute. After waking, it reads the catalogue into memory once, in the background.</li>
         <li>Many configured shops don't deliver yet. 41 of the 76 "auto" shops before the 22 December additions never did. The new shop checks will show why.</li>
         <li>Shop permissions and politeness are off. That's fine for a personal experiment, but it must change before going public.</li>
         <li>No accounts, price alerts or stock guarantees.</li>
@@ -323,7 +323,7 @@ sitemap_follow = "prod-hu-HU"        # only the Hungarian product sitemaps</code
 
 <footer class="band">
   <div class="wrap">
-    Checked against the code on 22 December 2026: <a href="https://github.com/alidin000/fashion-finder-data-pipeline/tree/9d0ba68">main 9d0ba68</a> plus the website admin, with the repository's README and docs. Live counts come from the API on 22 December. Quality numbers are from the README's "Measured results" table.
+    Checked against the code on 22 December 2026: <a href="https://github.com/alidin000/fashion-finder-data-pipeline/tree/9d0ba68">main 9d0ba68</a> plus the website admin and the search-speed changes, with the repository's README and docs. Live counts come from the API on 22 December. Quality numbers are from the README's "Measured results" table.
   </div>
 </footer>
 
@@ -436,14 +436,14 @@ flow("g-system", 1010, 420, [
 ]);
 
 // One search
-seq("g-seq-search", [["Shopper", 80, "amber"], ["Website", 260, "blue"], ["API", 450, "ink"], ["Catalogue", 630, "ink"], ["Shop's page", 820, "red"]], [
+seq("g-seq-search", [["Shopper", 80, "amber"], ["Website", 260, "blue"], ["API", 450, "ink"], ["Catalogue in memory", 630, "ink"], ["Shop's page", 820, "red"]], [
   [0, 1, "types \"fekete kabát 30000 Ft alatt\""],
   [1, 2, "words + budget (page read 30,000 Ft)"],
   [2, 3, "offers matching \"black coat\" + counts"],
-  [3, 2, "rows"],
+  [3, 2, "matches (changed offers re-read first)"],
   [2, 1, "results, filter counts, what it understood"],
   [1, 0, "cards + \"Read: black coat\""],
-  [1, 2, "re-check prices older than 6 h"],
+  [1, 2, "re-check prices older than 13 h"],
   [2, 4, "read that one product page"],
   [0, 4, "opens the offer and buys there"]
 ]);
