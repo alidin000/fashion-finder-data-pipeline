@@ -1468,6 +1468,173 @@ market_paths = ["/p/"]
 # Only /p/ product pages are in scope, so no sale page could be found there.
 sale_discovery = false
 
+# Beauty and health, pets, food and drink, and sport equipment, for the All deals tab
+# (2026-12-22). Each shop answered robots.txt (no rule against our bot or `*` on these
+# paths) and a product page with Product JSON-LD or microdata to the plain crawler,
+# then saved offers in a `collect <key> --limit 5` run. Domains come from web search
+# results; sitemaps from each shop's robots.txt. None showed a crossed-out price in its
+# structured data except zooplus, so most deals come from our own price history.
+[sources.fressnapf]
+name = "Fressnapf"
+host = "fressnapf.hu"
+hosts = ["www.fressnapf.hu"]
+status = "auto"
+department = "pets"
+market_paths = ["/termekek/"]
+product_pattern = '/termekek/[^/?#]+$'
+# robots.txt lists sitemap.xml, an index of one gzipped sitemap (12,299 URLs on
+# 2026-12-22) mixing products (/termekek/...) with store and news pages.
+sitemaps = ["https://www.fressnapf.hu/sitemap.xml"]
+notes = "Pet food and supplies. A 2026-12-22 sample: 'Real Nature Wilderness száraz macskaeledel' at 1799 Ft in Product JSON-LD."
+
+[sources.zooplus]
+name = "zooplus"
+host = "zooplus.hu"
+hosts = ["www.zooplus.hu"]
+status = "auto"
+department = "pets"
+market_paths = ["/shop/"]
+product_pattern = '/shop/.+/[0-9]+$'
+# robots.txt lists sitemap.xml; its /hu/details/ child holds the product pages
+# (11,182 URLs on 2026-12-22).
+sitemaps = ["https://www.zooplus.hu/sitemap.xml"]
+sitemap_follow = '/hu/details/'
+notes = "Pet food and supplies. A 2026-12-22 sample: 'Sanabelle Adult pisztráng & áfonya 2 kg' at 6990 Ft in Product JSON-LD."
+
+[sources.gymbeam]
+name = "GymBeam"
+host = "gymbeam.hu"
+hosts = ["gymbeam.hu"]
+status = "auto"
+department = "mixed"
+market_paths = ["/"]
+product_pattern = '^https://gymbeam\.hu/[^/?#]+\.html$'
+# robots.txt lists this index; products_hu.xml holds 6,855 product URLs (2026-12-22).
+sitemaps = ["https://gymbeam.hu/pub/media/sitemap/sitemap_hu.xml"]
+sitemap_follow = 'products_hu'
+notes = "Sports nutrition, supplements and sportswear, so each offer's department comes from its category and title (leggings are fashion). In the 2026-12-22 collect, 2 of 4 saved offers had no price: some product pages (a sports bra sold in sizes, sampled the same day) carry no offer in their Product JSON-LD."
+
+[sources.bringaland]
+name = "Bringaland"
+host = "bringaland.hu"
+hosts = ["bringaland.hu"]
+status = "auto"
+department = "sport"
+market_paths = ["/"]
+# robots.txt lists one sitemap mixing products and category pages (3,849 URLs on
+# 2026-12-22); product and category URLs share the slug-number shape.
+sitemaps = ["https://bringaland.hu/sitemap.xml"]
+notes = "Bicycles, parts and accessories. A 2026-12-22 sample: 'TOPEAK AERO WEDGE PACK MEDIUM nyeregtáska' at 10710 Ft in Product JSON-LD."
+
+[sources.kifli]
+name = "Kifli"
+host = "kifli.hu"
+hosts = ["www.kifli.hu"]
+status = "auto"
+department = "mixed"
+market_paths = ["/"]
+product_pattern = 'kifli\.hu/[0-9]+-[^/?#]+$'
+# robots.txt lists sitemap.xml; sitemap_products.xml holds 15,281 URLs (2026-12-22).
+sitemaps = ["https://www.kifli.hu/sitemap.xml"]
+sitemap_follow = 'sitemap_products'
+notes = "Online supermarket: food and drink, but also a pharmacy corner, drugstore, household and baby goods (all five offers of the 2026-12-22 collect were health products), so each offer's department comes from its category and title."
+
+[sources.auchan]
+name = "Auchan"
+host = "auchan.hu"
+hosts = ["auchan.hu"]
+status = "auto"
+department = "mixed"
+market_paths = ["/shop/"]
+product_pattern = '/shop/[^/?#]+\.p-[0-9]+$'
+# robots.txt lists sitemap.xml; product-sitemap-N.xml are the product sitemaps
+# (20,000 URLs in the first on 2026-12-22).
+sitemaps = ["https://auchan.hu/sitemap.xml"]
+sitemap_follow = 'product-sitemap'
+notes = "Hypermarket webshop: groceries, drugstore, household and electronics, so each offer's department comes from its category and title. 2026-12-22 samples: a 189 Ft sponge cake and a 398999 Ft fridge, both in Product JSON-LD."
+
+[sources.bortarsasag]
+name = "Bortársaság"
+host = "bortarsasag.hu"
+hosts = ["www.bortarsasag.hu"]
+status = "auto"
+department = "food"
+market_paths = ["/hu/"]
+# robots.txt lists this Hungarian product sitemap (1,273 URLs on 2026-12-22).
+sitemaps = ["https://www.bortarsasag.hu/sitemap/sitemap-products-hu.xml"]
+notes = "Wine shop chain. A 2026-12-22 sample: 'PANNONHALMI FŐAPÁTSÁG Infusio 2024 Magnum' at 38500 Ft in Product JSON-LD."
+
+[sources.multivitamin]
+name = "Multi-Vitamin"
+host = "multi-vitamin.hu"
+hosts = ["multi-vitamin.hu"]
+status = "auto"
+department = "beauty"
+market_paths = ["/"]
+# Blog pages also carry Product JSON-LD, so only /<category>/<name>-p<id> pages count.
+product_pattern = 'multi-vitamin\.hu/[^/]+/[^/?#]+-p[0-9]+$'
+# robots.txt lists this index on export.multi-vitamin.hu; product_p*.xml.gz holds the
+# product pages (7,877 URLs on 2026-12-22).
+sitemaps = ["https://export.multi-vitamin.hu/sitemap/sitemap.xml"]
+sitemap_follow = 'product_p'
+notes = "Vitamins, supplements and natural cosmetics. A 2026-12-22 sample: 'Parusan sampon Nőknek' at 3495 Ft in Product JSON-LD."
+
+[sources.haldorado]
+name = "Haldorádó"
+host = "haldorado.hu"
+hosts = ["www.haldorado.hu"]
+status = "auto"
+department = "sport"
+market_paths = ["/termekek/"]
+product_pattern = '/termekek/.+-i[0-9]+$'
+# robots.txt lists /sitemap, an index of two sitemaps mixing products (6,724 -i<id>
+# URLs in the first on 2026-12-22) with catch diaries and articles.
+sitemaps = ["https://www.haldorado.hu/sitemap"]
+notes = "Fishing tackle shop (Kiskunhalas). A 2026-12-22 sample: 'Winner Tele Travel 2,4 m horgászbot' at 3190 Ft in Product JSON-LD."
+
+[sources.parfumcenter]
+name = "ParfümCenter"
+host = "parfumcenter.hu"
+hosts = ["www.parfumcenter.hu"]
+status = "auto"
+department = "beauty"
+market_paths = ["/"]
+# Linked from https://www.parfumcenter.hu/ ; about 50 product links in its HTML on
+# 2026-12-22.
+sale_urls = ["https://www.parfumcenter.hu/akcios-parfumok"]
+# robots.txt lists one sitemap mixing products, brands and categories (5,446 URLs on
+# 2026-12-22).
+sitemaps = ["https://www.parfumcenter.hu/sitemap.xml"]
+notes = "Perfume webshop. A 2026-12-22 sample: 'Dior Miss Dior Eau De Toilette 100 ml' at 31580 Ft in Product JSON-LD."
+
+[sources.parfum]
+name = "Parfum.hu"
+host = "parfum.hu"
+hosts = ["www.parfum.hu"]
+status = "auto"
+department = "beauty"
+market_paths = ["/"]
+# robots.txt lists one sitemap mixing products (/<brand>/<product>) and listing pages
+# (19,528 URLs on 2026-12-22).
+sitemaps = ["https://www.parfum.hu/arlista/sitemap.xml"]
+# Linked from https://www.parfum.hu/ ; about 70 product links in its HTML on 2026-12-22.
+sale_urls = ["https://www.parfum.hu/akciok"]
+notes = "Perfume and cosmetics webshop (Budaörs). A 2026-12-22 sample: 'Kenzo - Flower by Kenzo Poppy Bouquet' at 15870 Ft in Product JSON-LD."
+
+[sources.parfimo]
+name = "Parfimo"
+host = "parfimo.hu"
+hosts = ["www.parfimo.hu"]
+status = "auto"
+department = "beauty"
+market_paths = ["/"]
+product_pattern = '_z[0-9]+/$'
+# robots.txt lists sitemap.xml; <n>/sitemap_products.xml are the product sitemaps
+# (2,500 URLs in the first on 2026-12-22).
+sitemaps = ["https://www.parfimo.hu/sitemap.xml"]
+sitemap_follow = '/sitemap_products\.xml'
+notes = "Perfume and cosmetics; the Hungarian storefront of a Czech company (Árukereső store page). A 2026-12-22 sample: 'La Roche-Posay Cicaplast Levres' at 2920 Ft in Product JSON-LD."
+
 [sources.demo]
 name = "Demo"
 host = "fashion-finder-demo.invalid"
