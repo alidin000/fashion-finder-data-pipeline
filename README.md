@@ -337,6 +337,7 @@ person wearing the product is not measured: no licence-safe test set exists.
 | `GET /api/v1/search/look` | Match by look; returns `interpreted_query` and `interpretation` (language, translation, colour, category, size, price limits). |
 | `POST /api/v1/search/image` | Photo search over an enabled photo index (or the five demo samples); returns what it understood in `query`. Uploads: up to 5 MB and 2048×2048 px; the page sends 1024 px. |
 | `POST /api/v1/events` | Coarse daily metrics, only when analytics is enabled. |
+| `/api/v1/admin/*` | Staff only: sign-in, pipelines, shops and starting a run, for the website's admin. Session login with CSRF; see the [admin guide](docs/admin.md). |
 | `GET /api/v1/ingest/due`, `GET /api/v1/ingest/known`, `POST /api/v1/ingest/offers` | Token-only API for a refresh runner (503 unless `FASHION_FINDER_INGEST_TOKEN` is set); never publishes by itself and refuses demo and practice rows. |
 | `GET /api/v1/ingest/photos`, `POST /api/v1/ingest/image-index` | Same token. A runner builds the photo index: it asks which permitted photos are missing, then uploads their vectors (never the photos). |
 | `GET /api/v1/ingest/snapshot` | Same token. The catalogue and photo index as one archive, with every table outside the catalogue emptied; the refresh workflow publishes it as a release file. |
@@ -347,6 +348,7 @@ person wearing the product is not measured: no licence-safe test set exists.
 | --- | --- |
 | `web/app/page.tsx`, `web/app/_components/` | Shopper page, header with the Search and Deals tabs, and the live filter row (`live-filters.tsx`). |
 | `web/app/deals/`, `web/lib/all-deals.ts`, `web/lib/sections.ts` | The Deals tab (`/deals`): filters in the address, response checks, type chips; the two header tabs. |
+| `web/app/admin/`, `web/lib/admin.ts` | The admin (`/admin`, `/admin/shops`): sign-in, pipeline cards and start buttons, shop list and filters; the Admin header tab after sign-in. |
 | `web/lib/` | Filter state and URLs (`filters.ts`, `search-url.ts`), deal and re-check answers (`deals.ts`, `recheck.ts`), budget phrases (`query.ts`), photo crop and upload, look-search display. |
 | `src/fashion_finder_data/collectors.py`, `discovery.py`, `structured_data.py`, `politeness.py` | Discovery crawls, schema.org and embedded-JSON extraction, robots and pacing. |
 | `src/fashion_finder_data/shape_learning.py`, `page_events.py` | Product-page shapes learned from a sitemap or a site walk; prices read from a shop's analytics event. |
@@ -363,7 +365,7 @@ person wearing the product is not measured: no licence-safe test set exists.
 | `src/fashion_finder_data/deals.py`, `live_check.py` | Which offers are on sale and by how much; the live re-check of a stale offer. |
 | `src/fashion_finder_data/departments.py` | The type of each offer (fashion, electronics, home…) for Deals, and which offers the clothing search shows. |
 | `src/fashion_finder_data/snapshot.py` | The public catalogue snapshot the free API restores on start. |
-| `src/fashion_finder_data/catalogue/` | Django models, migrations, the read-only staff admin and its Pipelines and Shop health pages. |
+| `src/fashion_finder_data/catalogue/` | Django models, migrations, the read-only staff admin and its Pipelines and Shop health pages, and the admin JSON routes the website uses (`admin_api.py`). |
 | `src/fashion_finder_data/github_actions.py`, `shop_checks.py`, `shop_health.py` | Starting the workflows from the admin; one check per shop per run; the Shop health rows. |
 | `config/source-policies.*.json` | The example (all pending) and the hosted demo's policy. |
 | `tests/`, `web/lib/*.test.ts`, `.github/workflows/` | Tests, CI, and the scheduled refresh. |
@@ -575,10 +577,13 @@ Private task inputs stay outside Git; the report excludes queries and photos.
   They skip until the `FASHION_FINDER_API_URL` and `FASHION_FINDER_API_TOKEN` secrets
   exist. See "Hosted demo" in the [scraper guide](docs/scraper.md).
   The same commands run as a Render cron job or on a self-hosted runner.
-- **Admin:** the API's `/admin/` has a **Pipelines** page that starts the clothes
-  or deals workflow on GitHub and lists recent runs, and a **Shop health** page that
-  shows each shop's last check (ok, partial, blocked, failed, empty) and what
-  changed. Setup on Render: [admin guide](docs/admin.md).
+- **Admin:** the website's `/admin`, in the site's design, has a **Pipelines** page
+  that explains each pipeline, shows its next and last runs, and starts it on GitHub
+  (**Find new products** or **Update prices**), and a **Shops** page that shows each
+  shop's last check (ok, partial, blocked, failed, empty), what changed, and which
+  shops the config parks or blocks. After sign-in the header shows an **Admin** tab.
+  The API's Django `/admin/` keeps the same two pages. Setup on Render:
+  [admin guide](docs/admin.md).
 - **Playwright:** Chromium rendering for shops marked `rendering = "browser"`
   (Footshop and ABOUT YOU). It does not guarantee access to a blocked storefront.
 - **Crawlee:** compared with Scrapy on a local fixture; it is not required at
