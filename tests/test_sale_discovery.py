@@ -358,11 +358,16 @@ def test_links_robots_txt_disallows_are_not_picked() -> None:
 
     source = shop()
     spider = ProductSpider([source], CrawlState(), 3)
-    home, _ = spider.start_requests()
-    rules = b"User-agent: FashionFinderBot\nDisallow: /akcios\n"
+    home, index = spider.start_requests()
+    rules = b"User-agent: FashionFinderBot\nDisallow: /akcios\nDisallow: /termek/rejtett\n"
     spider._robots_parsed(robotparser=ProtegoRobotParser(rules, None), request=home)
+    assert list(spider.parse_sitemap(sitemap(index, LISTED), source)) == []
     sales = list(spider.parse_home(page(home, HOME_LINKS), source))
     assert [request.url for request in sales] == [*FOUND[1:], f"{SHOP}/c/123"]
+    # Nor are the sale page's own links that robots.txt disallows.
+    hidden = [(f"{SHOP}/termek/rejtett-1", "x"), (ON_SALE_HERE[0], "x")]
+    fetched = answer_all(spider, sales, {FOUND[1]: hidden})
+    assert fetched == [ON_SALE_HERE[0], *LISTED[:2]]
 
 
 def test_configured_sale_pages_win_and_a_shop_can_opt_out(tmp_path) -> None:

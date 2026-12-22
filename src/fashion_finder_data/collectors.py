@@ -1317,7 +1317,8 @@ class ProductSpider(scrapy.Spider):
     def parse_sale(self, response: Response, source: Source):
         self._done(source.key, response)
         if response.status == 200:
-            self.sale_links.setdefault(source.key, []).extend(site_links(response, source))
+            links = [url for url in site_links(response, source) if self._robots_allow(url)]
+            self.sale_links.setdefault(source.key, []).extend(links)
         else:
             self.state.skip(source.key, f"sale page HTTP {response.status}")
         yield from self._sale_answered(source)
