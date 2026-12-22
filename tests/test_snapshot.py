@@ -12,15 +12,21 @@ import io
 import json
 import sqlite3
 import tarfile
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
+from django.contrib.admin.models import ADDITION, LogEntry
+from django.contrib.auth import get_user_model
 from django.test import Client
 
 from fashion_finder_data import cli
+from fashion_finder_data.admin_account import PASSWORD_ENV, USERNAME_ENV, ensure_admin
 from fashion_finder_data.api import ingest
 from fashion_finder_data.api.views import api_context
+from fashion_finder_data.catalogue.models import ShopCheck
 from fashion_finder_data.image_index import INDEX_FILE
+from fashion_finder_data.shop_checks import save_checks
 from fashion_finder_data.snapshot import DATABASE_FILE, build_snapshot, restore_snapshot
 from fashion_finder_data.storage import open_database
 
@@ -227,3 +233,66 @@ def test_the_start_up_command_restores_or_reports_without_stopping(tmp_path, mon
     assert cli.main(["--data-dir", str(fresh), "restore-snapshot", "http://x.hu/s"]) == 1
     assert "HTTPS" in json.loads(capsys.readouterr().out)["reason"]
     assert not (fresh / DATABASE_FILE).exists()
+
+
+def test_the_admin_login_and_log_stay_private_and_shop_checks_survive(
+    tmp_path, monkeypatch
+) -> None:
+    """The env-created admin, its sessions and admin log are emptied; shop checks are kept."""
+    path = catalogue(tmp_path / "live")
+    database = open_database(path)
+    monkeypatch.setenv(USERNAME_ENV, "shop-owner")
+    monkeypatch.setenv(PASSWORD_ENV, "a-long-admin-password-123")
+    assert ensure_admin(database)["status"] == "created"
+    owner = get_user_model().objects.db_manager(database.alias).get(username="shop-owner")
+    LogEntry.objects.using(database.alias).create(
+        user_id=owner.pk,
+        object_id="1",
+        object_repr="secret-log-entry",
+        action_flag=ADDITION,
+        change_message="secret-change-message",
+    )
+    finished = datetime.now(UTC) - timedelta(minutes=1)
+    check = {
+        "pipeline": "deals",
+        "command": "discover",
+        "run_id": "20412345678",
+        "source_key": "ikea",
+        "started_at": (finished - timedelta(minutes=20)).isoformat(),
+        "finished_at": finished.isoformat(),
+        "outcome": "blocked",
+        "records_discovered": 0,
+        "records_saved": 0,
+        "status_counts": {"403": 3},
+        "stop_reason": "HTTP 403 answered 3 times",
+        "error_summary": "",
+    }
+    assert [result["status"] for result in save_checks(database, [check])] == ["saved"]
+    buffer = io.BytesIO()
+    build_snapshot(path, buffer)
+    files = unpacked(buffer.getvalue())
+    for private in (
+        owner.password.encode(),
+        b"shop-owner",
+        b"secret-log-entry",
+        b"secret-change-message",
+        b"secret-session-data",
+    ):
+        assert private not in files[DATABASE_FILE]
+    restored = tmp_path / "wiped"
+    restored.mkdir()
+    (restored / "snapshot.tar.gz").write_bytes(buffer.getvalue())
+    restore_snapshot(restored / "snapshot.tar.gz", restored)
+    connection = sqlite3.connect(restored / DATABASE_FILE)
+    counts = {
+        table: connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+        for table in ("auth_user", "django_session", "django_admin_log", "shop_check")
+    }
+    columns = {row[1] for row in connection.execute("PRAGMA table_info(shop_check)")}
+    connection.close()
+    assert counts == {"auth_user": 0, "django_session": 0, "django_admin_log": 0, "shop_check": 1}
+    # Only the fields the model declares travel: counts, reasons and times, no secrets.
+    assert columns == {field.column for field in ShopCheck._meta.fields}
+    restarted = open_database(restored / DATABASE_FILE)
+    kept = ShopCheck.objects.using(restarted.alias).get()
+    assert (kept.source_key, kept.outcome, kept.status_counts) == ("ikea", "blocked", {"403": 3})

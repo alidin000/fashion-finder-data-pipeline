@@ -23,6 +23,11 @@ if [ "${FASHION_FINDER_DEMO_MODE:-0}" != "1" ] && [ -n "${FASHION_FINDER_SNAPSHO
     || echo "render-api-start: no snapshot restored; starting with an empty catalogue" >&2
 fi
 fashion-finder --data-dir "$data_dir" migrate
+# The snapshot carries no users, so the admin login is recreated from
+# FASHION_FINDER_ADMIN_USERNAME / FASHION_FINDER_ADMIN_PASSWORD on every start
+# (docs/admin.md). A missing or too-short password only skips the admin login.
+fashion-finder --data-dir "$data_dir" ensure-admin \
+  || echo "render-api-start: the admin login was not set up; see docs/admin.md" >&2
 # The hourly feed worker imports partner CSV files. FASHION_FINDER_FEED_WORKER=0 skips it
 # where offers arrive through the ingest API instead (the free Render plan).
 if [ "${FASHION_FINDER_DEMO_MODE:-0}" != "1" ] && [ "${FASHION_FINDER_FEED_WORKER:-1}" = "1" ]; then

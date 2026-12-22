@@ -11,6 +11,7 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from . import __version__
+from .admin_account import PASSWORD_ENV, USERNAME_ENV, ensure_admin
 from .audit import audit_report
 from .collection import (
     add_collect_arguments,
@@ -65,6 +66,10 @@ def make_parser() -> argparse.ArgumentParser:
     sources = commands.add_parser("sources", help="Show configured Hungarian storefronts")
     sources.add_argument("action", choices=["list"])
     commands.add_parser("migrate", help="Adopt or upgrade the local SQLite catalogue for Django")
+    commands.add_parser(
+        "ensure-admin",
+        help=f"Create or update the staff superuser named in {USERNAME_ENV} and {PASSWORD_ENV}",
+    )
     restore = commands.add_parser(
         "restore-snapshot",
         help="Restore a published catalogue snapshot into a data directory without one",
@@ -348,6 +353,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "migrate":
         print(f"Migrated {engine.path}")
         return 0
+    if args.command == "ensure-admin":
+        result = ensure_admin(engine)  # never prints the password
+        print(json.dumps(result))
+        return 1 if result["status"] == "failed" else 0
     scraper_result = handle_scraper_command(args, engine, parser)
     if scraper_result is not None:
         return scraper_result
