@@ -60,6 +60,7 @@ REGULAR_PRICE_KEYS = {
     "sku",
     "sku_attribute",
     "minor_units",
+    "when",
 }
 REGULAR_PRICE_FORMATS = ("json", "devalue")
 REFRESH_KEYS = {"strategy", "interval_hours"}
@@ -261,6 +262,8 @@ def _regular_price_entry(key: str, entry: Any) -> None:
         )
     if not isinstance(entry.get("regular"), str):
         raise TypeError(f"{key}: a regular_price entry needs a regular path")
+    if "when" in entry and not (isinstance(entry["when"], str) and entry["when"]):
+        raise TypeError(f"{key}: regular_price when must be a path")
     if entry.get("decode", "json") not in REGULAR_PRICE_FORMATS:
         raise ValueError(f"{key}: regular_price decode must be one of {REGULAR_PRICE_FORMATS}")
     if entry.get("script_pattern"):

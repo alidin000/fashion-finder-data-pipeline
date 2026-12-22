@@ -109,6 +109,13 @@ refresh = { interval_hours = 24 }
         (
             (
                 'host = "shop.hu"\nextraction = { regular_price = '
+                '[{ script_id = "a", regular = "b", when = true }] }'
+            ),
+            "when must be a path",
+        ),
+        (
+            (
+                'host = "shop.hu"\nextraction = { regular_price = '
                 '[{ attribute = "x] | //y[@z", regular = "" }] }'
             ),
             "HTML attribute name",

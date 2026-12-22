@@ -485,6 +485,8 @@ def _configured_statements(
             for entry in found if isinstance(found, list) else [found]:
                 if entry is None:
                     continue
+                if config.get("when") and _path(entry, config["when"]) is not True:
+                    continue  # the shop keeps this price but does not show it
                 regular = _path(entry, config.get("regular") or "")
                 if regular in (None, "") or isinstance(regular, dict | list | bool):
                     continue
@@ -516,7 +518,9 @@ def regular_statements(
     script ``id``, a ``script_pattern`` that ends where a JSON value starts, or an
     HTML ``attribute`` holding JSON, with ``items``, ``price``, ``regular`` and
     ``sku`` paths inside it; an attribute entry may name the variant in another
-    attribute of the same element (``sku_attribute``).
+    attribute of the same element (``sku_attribute``). A ``when`` path must hold
+    JSON ``true`` for an item to count: eMAG and Pepita keep every offer's 30-day
+    lowest price in their data but flag the ones the page shows crossed out.
     """
 
     def one(name: str) -> str | None:

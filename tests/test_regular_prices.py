@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 from decimal import Decimal
+from html import escape
 from pathlib import Path
 
 import pytest
@@ -144,3 +145,130 @@ def test_devalue_hydrates_wrappers_shared_values_and_cycles() -> None:
     assert root["pinia"]["price"] == "44900.00" and root["again"] == "44900.00"
     assert root["missing"] is None
     assert root["pinia"]["self"] is None  # a wrapper that contains itself stops
+
+
+# Shops beyond fashion (2026-12-22). Synthetic pages shaped like the shops' product
+# pages: Product JSON-LD with the current price, plus the data the shop renders its
+# crossed-out price from. Only the fields that matter are kept.
+EMAG = (
+    "https://www.emag.hu/televizio-blaupunkt-led-81-cm-keret-nelkuli-smart-webos-hd-e-osztaly-"
+    "32hlw4000s/pd/DTWVKR3BM/"
+)
+PRAKTIKER = (
+    "https://www.praktiker.hu/konyha/konyhai-gep/turmixgep-botmixer/"
+    "midea-kezimixer-400w-5-sebessegfokozat/p/421676"
+)
+PEPITA = (
+    "https://pepita.hu/alulfagyasztos-hutoszekrenyek-c6168/"
+    "lg-szabadonallo-kombi-hutoszekreny-220l113l-e-ezust-p25366924"
+)
+
+
+def product_page(url: str, price: int, body: str) -> str:
+    product = {
+        "@context": "https://schema.org",
+        "@type": "Product",
+        "name": "Termék",
+        "offers": {
+            "@type": "Offer",
+            "url": url,
+            "price": price,
+            "priceCurrency": "HUF",
+            "availability": "https://schema.org/InStock",
+        },
+    }
+    return (
+        "<html><head><title>Termék</title>"
+        f'<script type="application/ld+json">{json.dumps(product)}</script>'
+        f"</head><body>{body}</body></html>"
+    )
+
+
+def emag_page(price: int, lowest: dict, rrp: dict | None = None) -> str:
+    # EM.product names the offer's price as a plain JS object; EM.offer carries the
+    # price box the page renders, as JSON values under unquoted keys.
+    box = {
+        "current": price,
+        "recommended_retail_price": rrp or {"amount": 0, "is_visible": False, "label": "RRP:"},
+        "lowest_price_30_days": lowest,
+        "initial": price,
+    }
+    script = (
+        "EM.product = {\n    id: 1,\n    offer: {\n        id: 2,\n        price: {\n"
+        f"            current: {price},\n        }}\n    }},\n}};\n"
+        "EM.offer = {\n"
+        '    availability: {"id":3,"code":"in_stock"},\n'
+        '    bundle_first: "",\n'
+        f"    price: {json.dumps(box)},\n"
+        "    gifts: null,\n};"
+    )
+    return product_page(EMAG, price, f"<script>{script}</script>")
+
+
+def praktiker_page(price: int, old: int | None) -> str:
+    box = {"price": price, "oldPrice": old, "isLoyaltyPrice": False}
+    data = {"props": {"pageProps": {"product": {"price": box, "loyalty": [{"price": box}]}}}}
+    script = f'<script id="__NEXT_DATA__" type="application/json">{json.dumps(data)}</script>'
+    return product_page(PRAKTIKER, price, script)
+
+
+def pepita_page(price: int, offers: list[dict]) -> str:
+    data = json.dumps({"publicProductId": 25366924, "structuredOfferVoCollection": offers})
+    body = f'<div class="postload-structured-data" data-structured-data="{escape(data)}"></div>'
+    return product_page(PEPITA, price, body)
+
+
+SHOWN = {"amount": 49999, "is_visible": True}
+
+
+@pytest.mark.parametrize(
+    ("text", "url", "source", "price", "regular"),
+    [
+        # eMAG: the 30-day lowest price before the reduction, shown crossed out.
+        (emag_page(47499, SHOWN), EMAG, "emag", "47499", "49999"),
+        # Praktiker: the public price box's oldPrice ("Korábbi ár").
+        (praktiker_page(9999, 16990), PRAKTIKER, "praktiker", "9999", "16990"),
+        # Pepita: the buy-box seller's flagged lowestPrice; another seller's offer at
+        # another price lends nothing.
+        (
+            pepita_page(
+                129990,
+                [
+                    {"price": 169899, "lowestPrice": 189990, "canShowLowestPrice": True},
+                    {"price": 129990, "lowestPrice": 149990, "canShowLowestPrice": True},
+                ],
+            ),
+            PEPITA,
+            "pepita",
+            "129990",
+            "149990",
+        ),
+    ],
+)
+def test_shops_beyond_fashion_state_the_crossed_out_price(
+    text, url, source, price, regular
+) -> None:
+    assert prices(text, url, source) == [(price, regular)]
+    records, _, _ = extract_records(
+        HtmlResponse(url=url, body=text.encode(), encoding="utf-8", request=Request(url)),
+        SOURCES[source],
+    )
+    offer = normalize(records[0])
+    assert offer.price_amount == Decimal(price)
+    assert offer.original_price_amount == Decimal(regular)
+
+
+def test_a_lowest_price_the_page_does_not_show_is_not_a_regular_price() -> None:
+    # Pepita (2026-12-22): a page with no discount still names the buy-box offer's
+    # 30-day lowest price, higher than its price, with canShowLowestPrice false.
+    hidden = [{"price": 129990, "lowestPrice": 144990, "canShowLowestPrice": False}]
+    assert prices(pepita_page(129990, hidden), PEPITA, "pepita") == [("129990", None)]
+    # eMAG keeps the amount but marks it not visible.
+    unshown = {"amount": 49999, "is_visible": False}
+    assert prices(emag_page(47499, unshown), EMAG, "emag") == [("47499", None)]
+
+
+def test_a_supplier_recommended_price_is_never_a_regular_price() -> None:
+    rrp = {"amount": 59999, "is_visible": True, "label": "RRP:"}
+    text = emag_page(47499, {"amount": 0, "is_visible": False}, rrp)
+    assert prices(text, EMAG, "emag") == [("47499", None)]

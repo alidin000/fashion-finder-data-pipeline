@@ -255,7 +255,7 @@ blocked or gone   ██████████    Alza, Notino, Douglas, LEGO 
 | IKEA | home | 10 of 10 saved; 6 with a crossed-out price. Its offers page (`/hu/hu/offers/limited-time-offers/`, linked from the home page) is read first. |
 | Praktiker | home | 10 of 10 saved from the product sitemaps; none had a crossed-out price. Its offers page (`/ajanlatok`) loads products by script. |
 | Pepita | mixed | 10 of 10 saved from `product-available-group.hu.xml`; none had a crossed-out price. Many sellers: fans, tools, shoes. |
-| eMAG | mixed | Already configured; 5 of 5 saved in a local run the same day. The two pages sampled were not on sale, so its old-price field is not mapped yet. |
+| eMAG | mixed | Already configured; 5 of 5 saved in a local run the same day. The two pages sampled were not on sale; its crossed-out price is read now (below). |
 | Tchibo | mixed | Already configured. Its 170 offers have no category, so the title decides: 136 are clothing. |
 | MediaMarkt, dm | — | Product pages carry no structured product data without a browser; not added. |
 | Notino, OBI, Rossmann, zooplus, JYSK, Bookline, Euronics | — | 403, 404 or no product page found in one try; not added. |
@@ -264,6 +264,11 @@ blocked or gone   ██████████    Alza, Notino, Douglas, LEGO 
   `home` for IKEA and Praktiker, `mixed` for marketplaces. A marketplace offer is
   fashion when its category, its shop category or its title names a garment;
   otherwise `departments.py` reads its type from Hungarian and English words.
-- **Deals without a crossed-out price.** Praktiker, Pepita and eMAG show deals only
-  once our own price history sees a drop (the `tracked` basis in `deals.py`), so their
-  deals appear after a few refresh runs.
+- **Crossed-out prices, read from 22 December 2026.** The pages above were sampled off
+  sale. On sale pages from each shop's own offers, the crossed-out price sits in page
+  data that `extraction.regular_price` now reads: Praktiker's `oldPrice` ("Korábbi
+  ár") in `__NEXT_DATA__`; eMAG's `lowest_price_30_days` in its `EM.offer` script,
+  only when `is_visible`; Pepita's seller `lowestPrice` in `data-structured-data`,
+  only when `canShowLowestPrice`. Both flags matter: a page with no discount can carry
+  a higher 30-day lowest price that it does not show. eMAG's supplier RRP is never
+  read. Other drops still come from our own price history (`tracked` in `deals.py`).
