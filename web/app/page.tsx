@@ -19,6 +19,7 @@ import { resultsHeading } from "../lib/results";
 import { activeFilters, droppedText, type Facets, moveUnderstood, parseFacets, parseUnderstood, rescueFilters, showingText, withoutFilters } from "../lib/filters";
 import { effectiveSort, EMPTY_SEARCH, ON_SALE_SEARCH, SearchState, searchFromUrl, searchToUrl, typedSearch } from "../lib/search-url";
 import { dealLabels, parseDeal } from "../lib/deals";
+import { tabMemory } from "../lib/tab-memory";
 
 type Offer = {
   id: number;
@@ -52,6 +53,8 @@ type SearchResponse = { items: Offer[]; next_cursor: string | null; preferred_ca
 // (a link, reload, Back), or a second run that lets the words' size or gender win.
 type Origin = "words" | "toolbar" | "address" | "rerun";
 type SearchContext = { chosen: SearchState; origin: Origin; showing: string };
+// A text or look search as it was last shown, kept by lib/tab-memory.ts for a quick return.
+type KeptSearch = { chosen: SearchState; items: Offer[]; nextCursor: string | null; facets: Facets | null; showing: string; dropped: string[]; look: LookReading | null; resultSize: string; resultsAt: Date | null; pageParams: string | null };
 
 // The photo endpoint reads shop, category, colour, size and a highest price, nothing else.
 const PHOTO_FILTERS = new Set(["category", "colour", "size", "maxPrice", "source"]);
@@ -263,16 +266,32 @@ export default function Home() {
   const inFlight = useRef<AbortController | null>(null);
   const lastTextParams = useRef<URLSearchParams | null>(null);
   const lastSearchType = useRef<SearchType>("text");
+  // Whether /health allows the coarse metrics; null until it answers. A search from the address
+  // starts without waiting for /health, so its metrics wait here until the answer is known.
+  const metricsAllowed = useRef<boolean | null>(null);
+  const waitingMetrics = useRef<MetricEvent[]>([]);
 
-  const sendMetric = useCallback((event: MetricEvent) => {
-    if (!analyticsEnabled) return;
+  const postMetric = useCallback((event: MetricEvent) => {
     void fetch(`${API_BASE}/api/v1/events`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(event),
       keepalive: true,
     }).catch(() => undefined);
-  }, [analyticsEnabled]);
+  }, []);
+
+  const sendMetric = useCallback((event: MetricEvent) => {
+    if (metricsAllowed.current === null) waitingMetrics.current.push(event);
+    else if (metricsAllowed.current) postMetric(event);
+  }, [postMetric]);
+
+  // Called once /health has answered, or failed (no metrics then).
+  const settleMetrics = useCallback((allowed: boolean) => {
+    metricsAllowed.current = allowed;
+    const waiting = waitingMetrics.current;
+    waitingMetrics.current = [];
+    if (allowed) waiting.forEach(postMetric);
+  }, [postMetric]);
 
   const openOffer = useCallback((sourceKey: string) => sendMetric(clickEvent(lastSearchType.current, sourceKey)), [sendMetric]);
 
@@ -289,6 +308,7 @@ export default function Home() {
         setPhotoCapability(health.image_search === "available");
         setLookCapability(health.text_to_image === "available");
         setAnalyticsEnabled(health.analytics_enabled === true);
+        settleMetrics(health.analytics_enabled === true);
         setDemoMode(health.demo_mode === true);
         const after = health.recheck_after_hours;
         setRecheckAfter(health.live_recheck === "available" && typeof after === "number" && after > 0 ? after : null);
@@ -302,9 +322,12 @@ export default function Home() {
             .catch(() => undefined);
         }
       })
-      .catch(() => setPhotoCapability(false))
+      .catch(() => {
+        setPhotoCapability(false);
+        settleMetrics(false);
+      })
       .finally(() => setHealthKnown(true));
-  }, []);
+  }, [settleMetrics]);
 
   useEffect(() => {
     const remeasure = () => setImageRect(keepIfSame(measure(previewImage.current)?.image ?? null));
@@ -641,30 +664,74 @@ export default function Home() {
     setShown(null);
     setLook(null);
     setNextCursor(null);
+    tabMemory.visit("search", "");
   }
 
-  // Runs the search the address holds: once the API's capabilities are known, then on Back and
-  // Forward. A fragment-only step (#search, #results) also fires popstate and changes nothing here.
-  const restoreFromAddress = useEffectEvent(() => {
+  // Shows a search kept from a moment ago (lib/tab-memory.ts) as it was, without asking the API.
+  function showKept(kept: KeptSearch) {
+    inFlight.current?.abort();
+    requestSerial.current += 1;
+    setBusy(false);
+    setPhotoBusy(false);
+    latest.current = kept.chosen;
+    setQuery(kept.chosen.query);
+    setMatchByLook(kept.chosen.look);
+    setSearched(kept.chosen);
+    setSearchKind("text");
+    lastSearchType.current = "text";
+    lastTextParams.current = kept.pageParams === null ? null : new URLSearchParams(kept.pageParams);
+    retryRequest.current = null;
+    setItems(kept.items);
+    setShown(null);
+    setFirstNew(0);
+    setNextCursor(kept.nextCursor);
+    setFacets(kept.facets);
+    setShowing(kept.showing);
+    setDropped(kept.dropped);
+    setLook(kept.look);
+    setResultSize(kept.resultSize);
+    setResultsAt(kept.resultsAt);
+    setError("");
+    setStatus("ready");
+  }
+
+  // Runs the search the address holds: on arrival, then on Back and Forward. A search shown a
+  // moment ago comes back from memory. A shared "match by look" link waits for the API's
+  // capabilities (`capabilitiesKnown`), so it is run as one; any other search starts at once.
+  // A fragment-only step (#search, #results) also fires popstate and changes nothing here.
+  const restoreFromAddress = useEffectEvent((capabilitiesKnown: boolean) => {
     const first = appliedSearch.current === null;
-    if (window.location.search === appliedSearch.current) return;
-    appliedSearch.current = window.location.search;
-    const chosen = searchFromUrl(window.location.search);
+    const address = window.location.search;
+    if (address === appliedSearch.current) return;
+    const chosen = searchFromUrl(address);
+    const kept = chosen ? tabMemory.recall<KeptSearch>("search", address) : null;
+    if (chosen?.look && !kept && !capabilitiesKnown) return;
+    appliedSearch.current = address;
     if (chosen) {
-      runTextSearch(chosen, "keep", "address");
+      // Kept results are shown just after this effect, as an answer from memory, not during it.
+      if (kept) queueMicrotask(() => showKept(kept));
+      else runTextSearch(chosen, "keep", "address");
       if (first && window.location.hash === "#results") setJumpRequest((count) => count + 1);
     } else if (!first) showStart();
   });
 
   useEffect(() => {
-    if (!healthKnown) return;
-    // The address is an outside system this effect syncs from. It runs after the render that
-    // committed the API's capabilities, so a shared "match by look" link is run as one.
-    restoreFromAddress();
-    const onPopState = () => restoreFromAddress();
+    // The address is an outside system this effect syncs from. It runs again once the API's
+    // capabilities are committed, for a "match by look" link that waited for them.
+    restoreFromAddress(healthKnown);
+    const onPopState = () => restoreFromAddress(healthKnown);
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
   }, [healthKnown]);
+
+  // Keeps the word or look results on screen for a quick return from Deals or Back (lib/tab-memory.ts).
+  // Photo results are not kept: they come from an uploaded photo, not from the address.
+  useEffect(() => {
+    if (status !== "ready" || searchKind !== "text" || !searched) return;
+    const address = window.location.search;
+    if (address !== appliedSearch.current || !searchFromUrl(address)) return;
+    tabMemory.remember<KeptSearch>("search", address, { chosen: searched, items, nextCursor, facets, showing, dropped, look, resultSize, resultsAt, pageParams: lastTextParams.current?.toString() ?? null }, resultsAt?.getTime());
+  }, [status, searchKind, searched, items, nextCursor, facets, showing, dropped, look, resultSize, resultsAt]);
 
   function loadMore() {
     if (lastTextParams.current && nextCursor) void runSearch("search", lastTextParams.current, nextCursor);

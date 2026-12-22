@@ -7,6 +7,7 @@ import { CSSProperties, FormEvent, KeyboardEvent as ReactKeyboardEvent, memo, us
 import { Icon } from "../_components/icons";
 import { SiteFooter } from "../_components/site-footer";
 import { SiteHeader } from "../_components/site-header";
+import { tabMemory } from "../../lib/tab-memory";
 import { type AllDealsState, appendDeals, dealCountText, type DealFacets, type DealItem, dealsFromUrl, dealsHeading, dealsRequest, dealsToUrl, DEAL_SORTS, DISCOUNT_STEPS, EMPTY_DEALS, formatHuf, hasDealFilters, isDealSort, parseDealsPage, SORT_LABELS, typeChips, withoutDealFilters } from "../../lib/all-deals";
 import { dealLabels } from "../../lib/deals";
 import { normalisePrice } from "../../lib/filters";
@@ -84,6 +85,15 @@ function LoadingGrid() {
   return <div className="offer-grid loading-grid" aria-hidden="true">{[0, 1, 2, 3, 4].map((key) => <div className="offer-card skeleton" key={key}><div className="offer-image" /><div className="offer-info"><span className="skeleton-line" /><span className="skeleton-line" /><span className="skeleton-line" /></div></div>)}</div>;
 }
 
+// Deals as they were last shown, kept by lib/tab-memory.ts for a quick return from Search or Back.
+type KeptDeals = { items: DealItem[]; facets: DealFacets | null; shopNames: Record<string, string>; nextCursor: string | null; resultsAt: Date | null };
+
+// The page address (`?…`, "" for none) that shows `filters`.
+function dealsAddress(filters: AllDealsState): string {
+  const query = dealsToUrl(filters);
+  return query ? `?${query}` : "";
+}
+
 export function AllDeals() {
   // The filters the shown deals use; they mirror the page address.
   const [chosen, setChosen] = useState<AllDealsState>(EMPTY_DEALS);
@@ -154,6 +164,23 @@ export function AllDeals() {
       setError(message);
       setStatus("error");
     };
+    // Deals shown a moment ago for the same filters (lib/tab-memory.ts) come back as they were,
+    // without asking the API: back from Search, Back and Forward, or a filter undone.
+    const kept = cursor ? null : tabMemory.recall<KeptDeals>("deals", dealsAddress(filters));
+    if (kept) {
+      await Promise.resolve();
+      if (stale()) return;
+      pageFilters.current = filters;
+      setFacets(kept.facets);
+      setShopNames(kept.shopNames);
+      setFirstNew(0);
+      setItems(kept.items);
+      setNextCursor(kept.nextCursor);
+      setResultsAt(kept.resultsAt);
+      setStatus("ready");
+      setBusy(false);
+      return;
+    }
     try {
       const response = await fetch(`${API_BASE}/api/v1/all-deals?${dealsRequest(filters, cursor)}`, { cache: "no-store", signal });
       if (!response.ok) return fail((await errorDetail(response)) ?? `Search failed (${response.status}).`);
@@ -185,8 +212,7 @@ export function AllDeals() {
     setChosen(next);
     setWords(next.query);
     setOrigin(from);
-    const query = dealsToUrl(next);
-    const address = query ? `?${query}` : "";
+    const address = dealsAddress(next);
     if (address !== window.location.search) {
       const url = `${window.location.pathname}${address}${window.location.hash}`;
       if (history === "push") window.history.pushState(null, "", url);
@@ -293,6 +319,13 @@ export function AllDeals() {
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
+
+  // Keeps the shown deals for a quick return (lib/tab-memory.ts), under the address of their filters.
+  useEffect(() => {
+    const filters = pageFilters.current;
+    if (status !== "ready" || !filters || filters !== latest.current) return;
+    tabMemory.remember<KeptDeals>("deals", dealsAddress(filters), { items, facets, shopNames, nextCursor, resultsAt }, resultsAt?.getTime());
+  }, [status, items, facets, shopNames, nextCursor, resultsAt]);
 
   // The next page arrives by itself while the trigger is within 1000px of the screen's bottom edge,
   // so it is usually in before the shopper reaches the end. The observer is renewed after every

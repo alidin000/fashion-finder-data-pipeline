@@ -9,7 +9,7 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
-    "test": "node lib/query.test.ts && node lib/recheck.test.ts && node lib/search-url.test.ts && node lib/analytics.test.ts && node lib/crop.test.ts && node lib/photo.test.ts && node lib/look.test.ts && node lib/results.test.ts && node lib/paging.test.ts && node lib/deals.test.ts && node lib/filters.test.ts && node lib/all-deals.test.ts && node lib/sections.test.ts && node lib/admin.test.ts"
+    "test": "node lib/query.test.ts && node lib/recheck.test.ts && node lib/search-url.test.ts && node lib/analytics.test.ts && node lib/crop.test.ts && node lib/photo.test.ts && node lib/look.test.ts && node lib/results.test.ts && node lib/paging.test.ts && node lib/deals.test.ts && node lib/filters.test.ts && node lib/all-deals.test.ts && node lib/sections.test.ts && node lib/admin.test.ts && node lib/tab-memory.test.ts"
   },
   "dependencies": {
     "next": "16.5.3",
