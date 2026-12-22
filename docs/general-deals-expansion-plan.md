@@ -8,6 +8,8 @@ Expand All deals from a fashion-heavy catalogue into a Hungarian shopping-deals 
 
 ## What exists today
 
+**Update, 22 December 2026 (local branch, before the push):** `collect all` covers 113 shops: 44 clothing shops in the clothes pipeline and 69 in the deals pipeline (electronics 8, home 10, toys 13, books 8, beauty 5, pets 5, food 4, sport 3, marketplaces 13). 26 shops that block the crawler are listed as `blocked`; ten dead sites were removed (see `docs/hungarian-source-candidates.md`). The header has two tabs, Search and Deals (`/deals`). The bullets below are the audit as written before these changes.
+
 - The live API endpoint is `/api/v1/all-deals`; it is already separate from the fashion-only search and Deals views.
 - The live API returned 3,981 deals on 2026-12-22. Its type facets were Fashion 3,975, Home & garden 2, Toys & kids 1, Sport & outdoor 1, and Other 2. Electronics, Beauty & health, Books & media, Pets and Food & drink had no current deals in that response.
 - The `source_definitions.toml` inventory has 83 source definitions: 76 best-effort auto sources, five reviewed sources, one demo source and one practice source. 78 default to Fashion, three are mixed marketplaces (eMAG, Pepita and Tchibo), and two are Home & garden (IKEA and Praktiker).

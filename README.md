@@ -1,16 +1,16 @@
 # Fashion Finder
 
-Fashion Finder is a clothing search for Hungarian shops. A product collector gathers
-current offers from 81 shops, a Django API serves them, and a Next.js page lets
-shoppers search by **words** (English or Hungarian, narrowed with live filters), browse
-**Deals** (what is on sale, biggest discount first), browse **All deals** (discounts
-from shops of every kind, such as IKEA or eMAG, filtered by type), search by **photo**
+Fashion Finder is a clothing search for Hungarian shops, with a Deals page for shops
+of every kind. A product collector gathers current offers from 113 shops, a Django API
+serves them, and a Next.js page lets shoppers search clothes by **words** (English or
+Hungarian, narrowed with live filters), browse **Deals** (discounts from shops of every
+kind, such as IKEA, MediaMarkt or eMAG, filtered by type), search by **photo**
 (upload a photo, find similar items) and, locally, **match by look** (describe it).
 
 **Live demo:** <https://fashion-finder-web.onrender.com>. It runs on Render's free
 plan: the first visit wakes it (about a minute). On waking, the API restores the
 catalogue from the last scheduled run's snapshot ([hosted demo](#hosted-demo)). It has
-word search, live filters, Deals, All deals and photo search; match by look runs locally, on real
+word search, live filters, Deals and photo search; match by look runs locally, on real
 products or on the licence-safe practice catalogue.
 
 This is a working prototype, not a public shopping service. What each shop's products
@@ -56,7 +56,7 @@ flowchart LR
 | Part of the model | Today | Where it lives |
 |---|---|---|
 | **Who it serves** | Shoppers in Hungary who want one search across many shops, priced in forint; bargain hunters; anyone with a photo of something they like. | The start page, the **Deals** tab, the **Photo** button |
-| **What they get** | One clothing search over 78 shops in Hungarian or English; live filters with counts; deals backed by the shop's crossed-out price or our own 30-day price history, for clothing and, in All deals, for every kind of shop; similar styles from a photo. | [`page.tsx`](web/app/page.tsx), [`live-filters.tsx`](web/app/_components/live-filters.tsx), [`deals.py`](src/fashion_finder_data/deals.py) |
+| **What they get** | One clothing search over 44 clothing shops and the clothing of 13 marketplaces, in Hungarian or English; live filters with counts; deals backed by the shop's crossed-out price or our own 30-day price history, for every kind of shop in Deals and for clothing in the search's On sale filter; similar styles from a photo. | [`page.tsx`](web/app/page.tsx), [`live-filters.tsx`](web/app/_components/live-filters.tsx), [`deals.py`](src/fashion_finder_data/deals.py) |
 | **How they reach it** | A website. Every search is a link to share: the address holds the words and filters. No account, no app. | [`search-url.ts`](web/lib/search-url.ts) |
 | **Why they can trust it** | The page says what it did: what it read from the words, which words it left out, the box it compared in a photo, "Similar style" (not "same"). Each card says when its price was checked; prices older than 6 hours are re-checked on screen. | [`smart_query.py`](src/fashion_finder_data/smart_query.py), [`live_check.py`](src/fashion_finder_data/live_check.py) |
 | **Key work** | Finding product pages (sitemaps, learned URL shapes, a site walk, Chromium for two shops), reading prices, keeping price history, spotting deals, ranking, the photo index. | [`src/fashion_finder_data/`](src/fashion_finder_data/), [scraper guide](docs/scraper.md) |
@@ -90,17 +90,20 @@ dropdown.
 
 ![The filter row: For, Size, Shop, Category, Colour, a price range, On sale, Clear all, with Sort beside the heading](docs/images/ui-live-filters.jpg)
 
-**Deals.** The Deals tab lists what is on sale, biggest discount first. Each card shows
-the discount badge and the crossed-out "Was" price.
+**Deals.** The Deals tab (`/deals`; old `/all-deals` links redirect there) lists
+discounts from shops of every kind: fashion, electronics, home and garden, beauty, toys,
+books, sport, pets and food. Type chips with counts, a minimum discount (20, 40 or
+60 %), a shop, a price range and words narrow it; more cards load as you scroll, and
+the filters live in the address. With Fashion chosen, a link opens the clothing search
+with its On sale filter, where size, gender and colour work too.
 
-![The Deals view: four offers on sale with -30%, -30%, -24% and -20% badges](docs/images/ui-deals.jpg)
+![The Deals view: type chips with counts, filters and deal cards labelled Beauty, Food, Home, Pets and Sport (synthetic data)](docs/images/ui-all-deals.jpg)
 
-**All deals.** The All deals tab (`/all-deals`) lists discounts from shops of every
-kind: fashion, electronics, home and garden, beauty, toys, books, sport, pets and food.
-Type chips with counts, a minimum discount (20, 40 or 60 %), a shop, a price range and
-words narrow it; more cards load as you scroll, and the filters live in the address.
+**On sale.** The search's On sale filter (`/?on_sale=1`) lists clothing on sale,
+biggest discount first. Each card shows the discount badge and the crossed-out "Was"
+price.
 
-![The All deals view: type chips with counts, filters and deal cards labelled Beauty, Food, Home, Pets and Sport (synthetic data)](docs/images/ui-all-deals.jpg)
+![The search with On sale: four offers with -30%, -30%, -24% and -20% badges](docs/images/ui-deals.jpg)
 
 **Photo search.** Upload a photo, crop it if you like, and get similar items, labelled
 "Similar style": similar is not identical.
@@ -163,16 +166,17 @@ stored in this repository.
    search starts with no filters. A product that a shop lists as one page per size
    (New Balance, About You) is one card with all its sizes; with a size chosen, its
    link opens that size.
-3. **Open Deals** to see what is on sale, biggest discount first. An offer counts as
-   on sale when the shop shows a crossed-out regular price, or when our own price
-   history saw it drop in the last 30 days below every price of the 30 days before
-   (`deals.py`). Deals also show in ordinary results, as a "-N%" badge and a "Was"
-   price.
-4. **Open All deals** for discounts beyond clothing. Each offer has a type: a shop that
-   sells one kind of thing gives it (IKEA and Praktiker: home), and a marketplace
-   (eMAG, Pepita, Tchibo) types each offer from its category and title
-   (`departments.py`). Clothing from a marketplace also shows in the search; the rest
-   shows only here, so a search for "kabát" never lists lamps.
+3. **Open Deals** to see discounts from shops of every kind, biggest first. An offer
+   counts as on sale when the shop shows a crossed-out regular price, or when our own
+   price history saw it drop in the last 30 days below every price of the 30 days
+   before (`deals.py`). Each offer has a type: a shop that sells one kind of thing
+   gives it (IKEA: home, MediaMarkt: electronics), and a marketplace (eMAG, Pepita,
+   Tchibo) types each offer from its category and title (`departments.py`). Clothing
+   from a marketplace also shows in the search; the rest shows only in Deals, so a
+   search for "kabát" never lists lamps.
+4. **Narrow clothing deals** in the search with the **On sale** filter, together with
+   size, gender and colour. Deals also show in ordinary results, as a "-N%" badge and
+   a "Was" price.
 5. **Trust the price on screen.** When a shown offer was last checked more than 6 hours
    ago, the page asks the API to read that product page again and updates the card
    (`live_check.py`). Each card says when its price was checked and what is known about
@@ -196,7 +200,7 @@ search never starts a crawl; at most it re-checks a few stale offers on screen.
 A calm shop layout, in the spirit of large fashion retailers: a serif display face for
 headlines, a warm off-white background, dark ink for the main button, and coral kept
 for sale prices and discount badges. A plain header strip stays at the top with the
-logo, the **Search**, **Deals** and **All deals** tabs and the fixed "Hungary · HUF"
+logo, the **Search** and **Deals** tabs and the fixed "Hungary · HUF"
 market label. The
 start page shows only the headline, one rounded search bar (words, a **Photo** button
 and **Search**) and a few example searches.
@@ -223,7 +227,7 @@ labels for demo or practice items.
 ```mermaid
 flowchart LR
   subgraph Collect["Collection (local, or GitHub Actions twice a day)"]
-    A[collect: discovery, 81 shops] --> N[Normalise and validate]
+    A[collect: clothes and deals pipelines, 113 shops] --> N[Normalise and validate]
     R[refresh: due offers] --> N
     F[Partner feed CSV/XML] --> N
   end
@@ -240,9 +244,10 @@ flowchart LR
   API --> W[Next.js shopper page]
 ```
 
-- **Collection:** `collect all` covers 81 shops in
+- **Collection:** `collect all` covers 113 shops in
   `src/fashion_finder_data/source_definitions.toml`: 5 `reviewed` (the LPP shops) and
-  76 `auto` (best effort). For an `auto` shop the collector reads its sitemaps, learns
+  108 `auto` (best effort); 26 shops that block the crawler stay listed as `blocked`.
+  The clothes pipeline runs the 44 clothing shops, the deals pipeline the other 69. For an `auto` shop the collector reads its sitemaps, learns
   which URL shapes are product pages from a few test fetches (`shape_learning.py`), or
   walks the site from its home page when the sitemaps list no products. It reads
   prices from schema.org data, embedded JSON, or the shop's own analytics event
@@ -340,8 +345,8 @@ person wearing the product is not measured: no licence-safe test set exists.
 
 | Path | Responsibility |
 | --- | --- |
-| `web/app/page.tsx`, `web/app/_components/` | Shopper page, header with the Search, Deals and All deals tabs, and the live filter row (`live-filters.tsx`). |
-| `web/app/all-deals/`, `web/lib/all-deals.ts` | The All deals tab: filters in the address, response checks, type chips. |
+| `web/app/page.tsx`, `web/app/_components/` | Shopper page, header with the Search and Deals tabs, and the live filter row (`live-filters.tsx`). |
+| `web/app/deals/`, `web/lib/all-deals.ts`, `web/lib/sections.ts` | The Deals tab (`/deals`): filters in the address, response checks, type chips; the two header tabs. |
 | `web/lib/` | Filter state and URLs (`filters.ts`, `search-url.ts`), deal and re-check answers (`deals.ts`, `recheck.ts`), budget phrases (`query.ts`), photo crop and upload, look-search display. |
 | `src/fashion_finder_data/collectors.py`, `discovery.py`, `structured_data.py`, `politeness.py` | Discovery crawls, schema.org and embedded-JSON extraction, robots and pacing. |
 | `src/fashion_finder_data/shape_learning.py`, `page_events.py` | Product-page shapes learned from a sitemap or a site walk; prices read from a shop's analytics event. |
@@ -356,7 +361,7 @@ person wearing the product is not measured: no licence-safe test set exists.
 | `src/fashion_finder_data/public_catalogue.py`, `api/` | Policy-aware search, filter counts and Django HTTP routes. |
 | `src/fashion_finder_data/smart_query.py`, `sizes.py` | Reading gender, size and fillers from the words, dropping words that match nothing; size labels, order and fit. |
 | `src/fashion_finder_data/deals.py`, `live_check.py` | Which offers are on sale and by how much; the live re-check of a stale offer. |
-| `src/fashion_finder_data/departments.py` | The type of each offer (fashion, electronics, home…) for All deals, and which offers the clothing search shows. |
+| `src/fashion_finder_data/departments.py` | The type of each offer (fashion, electronics, home…) for Deals, and which offers the clothing search shows. |
 | `src/fashion_finder_data/snapshot.py` | The public catalogue snapshot the free API restores on start. |
 | `src/fashion_finder_data/catalogue/` | Django models, migrations and read-only staff admin. |
 | `config/source-policies.*.json` | The example (all pending) and the hosted demo's policy. |
@@ -515,7 +520,7 @@ on Render's free plan, in Frankfurt.
 ## Data coverage and release state
 
 **Hosted catalogue, December 2026.** With policies and politeness off, `collect all`
-reads 81 shops; shops that block the runner or publish no readable prices are skipped
+reads 113 shops; shops that block the runner or publish no readable prices are skipped
 and reported. The hosted catalogue held 13,562 offers on 19 December 2026. Many shops
 list no sizes, which is why a size filter keeps their offers after the ones that list
 the size. Each refresh run's GitHub Actions job summary has one row per shop.
@@ -553,7 +558,7 @@ Private task inputs stay outside Git; the report excludes queries and photos.
 - **Scrapy:** discovery (`collect`) and refresh (`refresh`) with RFC 9309 robots
   handling, Crawl-delay, per-host pacing and stops on 401/403 or a CAPTCHA (robots
   and opt-outs are skipped while politeness is off). Five LPP shops (Reserved,
-  Sinsay, Mohito, House, Cropp) are `reviewed`; 73 more are `auto`, read by the
+  Sinsay, Mohito, House, Cropp) are `reviewed`; 108 more are `auto`, read by the
   generic sitemap, shape-learning and structured-data collector. A shop that
   publishes schema.org product data can be added as configuration.
   `benchmark-extraction` classifies a shop's extraction method and timing.
@@ -670,7 +675,7 @@ fashion-finder report <run-id>
 fashion-finder export data/exports/catalogue.csv
 ```
 
-`collect all` runs the sources marked `reviewed` or `auto` in `source_definitions.toml` (81 shops today); `blocked`, `candidate` and `feed-only` sources need an explicit name. It reports each retailer independently and exits nonzero when any source fails. Use `--url https://...` with a single source to test a specific Hungarian category or product URL. Only HTTPS pages on that retailer's Hungarian storefront are accepted. The CLI never logs in, solves CAPTCHAs, or works around HTTP 403. Requests identify themselves as `FashionFinderBot` with a contact URL (`--contact-url` or `FASHION_FINDER_CONTACT_URL`). Discovery (`collect`) and refresh of known offers (`refresh`) are separate commands; see [the scraper guide](docs/scraper.md).
+`collect all` runs the sources marked `reviewed` or `auto` in `source_definitions.toml` (113 shops today; `--pipeline clothes` or `deals` takes one pipeline's share); `blocked`, `candidate` and `feed-only` sources need an explicit name. It reports each retailer independently and exits nonzero when any source fails. Use `--url https://...` with a single source to test a specific Hungarian category or product URL. Only HTTPS pages on that retailer's Hungarian storefront are accepted. The CLI never logs in, solves CAPTCHAs, or works around HTTP 403. Requests identify themselves as `FashionFinderBot` with a contact URL (`--contact-url` or `FASHION_FINDER_CONTACT_URL`). Discovery (`collect`) and refresh of known offers (`refresh`) are separate commands; see [the scraper guide](docs/scraper.md).
 
 `--browser` renders both category and product pages in Chromium before the existing
 parsers run. Scrapy checks `robots.txt` before each top-level navigation. Its
@@ -796,4 +801,4 @@ LPP sources page through a category until `--limit` is met. Other sources sample
 
 ## General shopping deals expansion
 
-The All deals catalogue is being extended beyond fashion to cover Hungarian offers across electronics, furniture, home, DIY, beauty, books, toys, pets, food and other categories, plus coupon and conditional promotions. The implementation plan, current coverage audit, scheduling recommendation and TODO checklist are in [General shopping deals expansion](docs/general-deals-expansion-plan.md).
+The Deals catalogue is being extended beyond fashion to cover Hungarian offers across electronics, furniture, home, DIY, beauty, books, toys, pets, food and other categories, plus coupon and conditional promotions. The implementation plan, current coverage audit, scheduling recommendation and TODO checklist are in [General shopping deals expansion](docs/general-deals-expansion-plan.md).

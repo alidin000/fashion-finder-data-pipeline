@@ -29,9 +29,9 @@ Retailer / feed / search-results source
 ## How it runs today (December 2026)
 
 ```text
-GitHub Actions, 08:17 and 20:17 Budapest time
-  collect / refresh, 81 shops ──► POST /api/v1/ingest/offers ──► SQLite
-  index-photos (vectors only)  ──► POST /api/v1/ingest/image-index
+GitHub Actions: clothes pipeline 08:17 and 20:17, deals pipeline 10:47 and 22:47
+  collect / refresh, 44 + 69 shops ──► POST /api/v1/ingest/offers ──► SQLite
+  index-photos, clothes only    ──► POST /api/v1/ingest/image-index
   snapshot job ◄── GET /api/v1/ingest/snapshot ──► release file
                                                         │
 Render free API (wiped on sleep) ◄── restore on start ──┘
@@ -39,19 +39,22 @@ Render free API (wiped on sleep) ◄── restore on start ──┘
   /api/v1/all-deals: deals from every kind of shop, by type
   /api/v1/offers/{id}/recheck ──► one stale offer's shop page
                 │
-Next.js page: search bar, live filter toolbar, Deals and All deals tabs, photo panel
+Next.js page: Search and Deals tabs, search bar, live filter toolbar, photo panel
 ```
 
-- **Shops:** `source_definitions.toml` lists 81 shops for `collect all`: 5 `reviewed`
-  LPP shops with their own listing parser, and 76 `auto` shops read by the generic
+- **Shops:** `source_definitions.toml` lists 113 shops for `collect all`: 5 `reviewed`
+  LPP shops with their own listing parser, and 108 `auto` shops read by the generic
   collector (sitemaps, learned URL shapes or a site walk; schema.org, embedded JSON or
   analytics events; Chromium for the two marked `rendering = "browser"`).
 - **Prices over time:** every price change is a `price_observation` row. `deals.py`
   reads the shop's crossed-out price, or a drop in that history, as a deal.
-- **Types:** each shop has a `department` (default `fashion`; IKEA and Praktiker
-  `home`; eMAG, Pepita and Tchibo `mixed`). `departments.py` types a marketplace offer
-  from its category and title. The search, Deals, the shop list and photo search show
-  fashion only; `/api/v1/all-deals` shows every type.
+- **Types:** each shop has a `department` (default `fashion`; IKEA `home`,
+  MediaMarkt `electronics`; eMAG, Pepita and Tchibo `mixed`). `departments.py` types a
+  marketplace offer from its category and title. The clothing search, its shop list
+  and photo search show fashion only; the Deals tab (`/api/v1/all-deals`) shows every
+  type.
+- **Pipelines:** `--pipeline clothes` runs the shops whose department is `fashion`,
+  `--pipeline deals` every other shop, marketplaces included; each shop is in one.
 - **Search:** the first page of a search reads every eligible row once and returns
   the results plus filter counts; later pages narrow in SQL and continue from a keyset
   cursor bound to the filters.
