@@ -201,6 +201,10 @@ def test_all_deals_pages_without_repeats_and_rejects_bad_filters(shops):
         ({"title": "Női termoleggings, sötétkék"}, "fashion"),
         ({"title": "Női puha melltartó, csipkés"}, "fashion"),
         ({"title": "4 kerek tányéralátét, zöld"}, "home"),
+        # A laptop line named "...book" is not a book (Notebook.hu, 2026-12-22).
+        ({"source_category": "HP EliteBook sorozat", "title": "HP 200 G2i 16"}, "electronics"),
+        ({"title": "Apple MacBook Air 13, M5"}, "electronics"),
+        ({"title": "Az aromaterápia bibliája - könyv"}, "books"),
     ],
 )
 def test_a_marketplace_offer_is_typed_from_its_category_and_title(row, expected):

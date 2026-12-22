@@ -65,6 +65,9 @@ _STEMS: dict[str, tuple[str, ...]] = {
         "mouse", "camera", "printer", "charger", "projektor", "drone", "dron",
         "powerbank", "akkumulator", "haztartasi gep", "elektromos", "ventilator",
         "radiator", "hosugarzo", "holegfuvo", "paramentesito", "legtisztito",
+        # Laptop lines whose names end in "book" (a books stem): electronics wins the tie.
+        "macbook", "chromebook", "elitebook", "probook", "zenbook", "vivobook",
+        "thinkbook", "expertbook", "ideapad", "thinkpad",
     ),
     "toys": (
         "jatek", "jatekszer", "lego=", "pluss", "kirako", "puzzle", "tarsasjatek",

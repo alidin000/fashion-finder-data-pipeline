@@ -145,6 +145,9 @@ def _walk(
     for key in ("@graph", "mainEntity", "mainEntityOfPage", "itemListElement", "item", "about"):
         if key in obj:
             _walk(obj[key], aliases, products, crumbs, depth + 1)
+    # MediaMarkt's page states its product as the object of a BuyAction (2026-12-22).
+    if "object" in obj and any(kind.endswith("Action") for kind in types):
+        _walk(obj["object"], aliases, products, crumbs, depth + 1)
 
 
 def _breadcrumbs(node: Mapping[str, Any]) -> list[str]:

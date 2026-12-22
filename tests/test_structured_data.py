@@ -194,6 +194,37 @@ def test_opengraph_fallback_reads_sale_and_regular_price() -> None:
     assert product["url"] == "https://sportano.hu/kotott-pulover-sp77"
 
 
+def test_a_product_stated_as_the_object_of_a_buy_action_is_read() -> None:
+    # MediaMarkt's shape (2026-12-22): the Product sits under BuyAction.object.
+    node = {
+        "@context": "https://schema.org/",
+        "@type": "BuyAction",
+        "object": {
+            "@type": "Product",
+            "name": "MSI MAG Z790 TOMAHAWK WIFI Alaplap",
+            "sku": "100030624",
+            "brand": {"@type": "Brand", "name": "MSI"},
+            "offers": [
+                {
+                    "@type": "Offer",
+                    "price": 96805,
+                    "priceCurrency": "HUF",
+                    "availability": "https://schema.org/InStock",
+                }
+            ],
+        },
+    }
+    url = "https://www.mediamarkt.hu/hu/product/_msi-mag-z790-tomahawk-wifi-alaplap-100030624.html"
+    html = f'<script type="application/ld+json">{json.dumps(node)}</script>'
+    [product] = extract(html, url, SOURCES["mediamarkt"]).products
+    assert (product["name"], product["price"], product["currency"]) == (
+        "MSI MAG Z790 TOMAHAWK WIFI Alaplap",
+        "96805",
+        "HUF",
+    )
+    assert product["brand"] == "MSI"
+
+
 def test_variants_with_different_prices_on_one_url_are_rejected() -> None:
     result = extract(
         page("variants-differ.html"), "https://sportano.hu/farmer-j1", SOURCES["sportano"]
