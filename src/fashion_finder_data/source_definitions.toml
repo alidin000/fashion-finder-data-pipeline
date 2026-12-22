@@ -1095,6 +1095,165 @@ sitemaps = ["https://www.brendon.hu/sitemaps/hu/sitemap.xml"]
 rendering = "browser"
 notes = "Baby and children's shop: clothing, shoes, toys and gear. Its product pages are a script shell with no product data in the HTML and no bot challenge (2026-12-22), so they are rendered in a browser. Not collected: on 2026-12-22 /.well-known/tdmrep.json answered 200 with an SVG logo (a redirect), which the crawler reads as an unreadable TDMRep file, so it stops before any product."
 
+# Music, phone, photo, heating, garden, baby and office shops for All deals (2026-12-22).
+# Each answered robots.txt (no rule against FashionFinderBot or *) and product pages with
+# Product JSON-LD in HUF to the plain crawler, then a small `collect` run.
+[sources.muziker]
+name = "Muziker"
+host = "muziker.hu"
+hosts = ["www.muziker.hu"]
+status = "auto"
+# Instruments, studio and DJ gear, records, band merch (clothing) and craft yarn.
+department = "mixed"
+# Products are root slugs (/blackstar-ht-112); robots.txt keeps /products/, /p/ and the
+# language prefixes such as /hu/ out, and the crawler obeys it.
+market_paths = ["/"]
+# "Akciós", linked from https://www.muziker.hu/ ; about 35 product links in its HTML on
+# 2026-12-22.
+sale_urls = ["https://www.muziker.hu/akcios"]
+# robots.txt lists this index of six 50000-URL sitemaps (categories and products mixed).
+sitemaps = ["https://www.muziker.hu/sitemap.xml"]
+# `collect --limit 5 --max-requests 20` on 2026-12-22: 5 of 5 saved (sale-page products first); none with an old price.
+notes = "Music shop. Product JSON-LD with HUF price and brand (Blackstar HT-112, 67890 Ft, 2026-12-22)."
+
+[sources.hangszerplaza]
+name = "HangszerPláza"
+host = "hangszerplaza.hu"
+hosts = ["hangszerplaza.hu"]
+status = "auto"
+# Instruments, sound and light equipment, studio computers.
+department = "mixed"
+market_paths = ["/"]
+# "Téli álomárak", linked from https://hangszerplaza.hu/ ; 24 product links in its HTML
+# on 2026-12-22.
+sale_urls = ["https://hangszerplaza.hu/teli-alomarak/"]
+# robots.txt lists this urlset: 14463 pages, 14109 of them root slugs (products, plus the
+# top-level categories) on 2026-12-22.
+sitemaps = ["https://hangszerplaza.hu/sitemap.xml"]
+# `collect --limit 5 --max-requests 20` on 2026-12-22: 5 of 5 saved (sale-page products first); none with an old price.
+notes = "Music shop. robots.txt (2026-12-22) allows * with Content-Signal search=yes, ai-train=no. Product JSON-LD with HUF price and brand (Yamaha TRBX605FM bass guitar, 307900 Ft, 2026-12-22). Most instruments read as other; a 'DJ kontroller' read as sport (the stem 'roller')."
+
+[sources.volt220]
+name = "220volt"
+host = "220volt.hu"
+hosts = ["www.220volt.hu"]
+status = "auto"
+department = "electronics"
+market_paths = ["/"]
+# "Black ajánlatok" (the offers collection), linked from https://www.220volt.hu/ ; 15
+# sitemap-listed product links in its HTML beyond the home page's on 2026-12-22.
+sale_urls = ["https://www.220volt.hu/black-ajanlatok"]
+# robots.txt lists this index: one gzipped urlset of 21187 pages (2026-12-22).
+sitemaps = ["https://www.220volt.hu/sitemap.xml"]
+# `collect --limit 5 --max-requests 20` on 2026-12-22: 5 of 5 saved; none with an old price.
+notes = "Cameras, lenses, photo and video gear. Product JSON-LD with HUF price and brand (Newell SDC-USB charger, 5990 Ft, 2026-12-22)."
+
+[sources.speedshop]
+name = "Speedshop"
+host = "speedshop.hu"
+hosts = ["www.speedshop.hu"]
+status = "auto"
+department = "electronics"
+market_paths = ["/"]
+# "Akciók", linked from https://speedshop.hu/ (redirects to www); 47 sitemap-listed
+# product links in its HTML on 2026-12-22.
+sale_urls = ["https://www.speedshop.hu/akciok"]
+# robots.txt lists this index: one gzipped urlset of 31057 pages (2026-12-22); products
+# are root slugs and /spd/<id>/<slug>.
+sitemaps = ["https://www.speedshop.hu/sitemap.xml"]
+# `collect --limit 5 --max-requests 20` on 2026-12-22: 5 of 5 saved; none with an old price.
+notes = "Phone cases, screen guards, chargers and gadgets. Product JSON-LD with HUF price and brand (Tactical MagForce iPhone 17 case, 3990 Ft, 2026-12-22)."
+
+[sources.firstphone]
+name = "FirstPhone"
+host = "firstphone.hu"
+hosts = ["firstphone.hu"]
+status = "auto"
+department = "electronics"
+market_paths = ["/"]
+product_pattern = '/shop/[^/?#]+-[0-9]+$'
+# "Dealzone", linked from https://firstphone.hu/ ; 21 product links in its HTML on
+# 2026-12-22.
+sale_urls = ["https://firstphone.hu/dealzone"]
+# robots.txt lists this urlset: 13475 pages, 12903 of them /shop/<slug>-<id> (2026-12-22).
+sitemaps = ["https://firstphone.hu/sitemap.xml"]
+# `collect --limit 5 --max-requests 20` on 2026-12-22: 5 of 5 saved (all from the Dealzone page); none with an old price.
+notes = "Phones and phone accessories (Odoo shop). Product JSON-LD with HUF price and brand (Hoco Z21 car charger, 4499 Ft, 2026-12-22)."
+
+[sources.netkazan]
+name = "netkazán"
+host = "netkazan.hu"
+hosts = ["netkazan.hu"]
+status = "auto"
+department = "home"
+market_paths = ["/termek/"]
+product_pattern = '/termek/[0-9]+/[^/]+$'
+# robots.txt lists this index; sitemap_product.xml held 7330 /termek/<id>/<slug> pages
+# on 2026-12-22. Its /akcios page showed 2 product links in plain HTML, so it is not used.
+sitemaps = ["https://netkazan.hu/sitemap.xml"]
+sitemap_follow = 'sitemap_product'
+# `collect --limit 5 --max-requests 20` on 2026-12-22: 5 of 5 saved; none with an old price.
+notes = "Boilers, heating, ventilation and plumbing. Product JSON-LD with HUF price and brand (Holtop AV-ETTW5-DF ventilator, 159990 Ft, 2026-12-22)."
+
+[sources.oazis]
+name = "Oázis Kertészet"
+host = "oazis.hu"
+hosts = ["oazis.hu"]
+status = "auto"
+department = "home"
+market_paths = ["/"]
+# robots.txt lists this index of two urlsets (11059 pages in the first, 10684 of them
+# root .html slugs, on 2026-12-22). Its home page's outlet links redirect to ordinary
+# categories, so no sale page is used.
+sitemaps = ["https://oazis.hu/pub/media/sitemap/sitemap.xml"]
+# `collect --limit 5 --max-requests 20` on 2026-12-22: 5 of 5 saved; none with an old price.
+notes = "Garden centre: plants, pots, garden tools, pools and Christmas decor (Magento). A product page gave Product data in HUF (Elho Greenville 25 cm pot, 6590 Ft, 2026-12-22)."
+
+[sources.babaszafari]
+name = "Babaszafari"
+host = "babaszafari.hu"
+hosts = ["babaszafari.hu"]
+status = "auto"
+# Kept as toys like Pelenka.hu: its baby clothes are not for the fashion search.
+department = "toys"
+market_paths = ["/"]
+# "Akciók", linked from https://babaszafari.hu/ ; 52 sitemap-listed product links in its
+# HTML on 2026-12-22.
+sale_urls = ["https://babaszafari.hu/akciok"]
+# robots.txt lists this index: one gzipped urlset of 23883 pages (2026-12-22).
+sitemaps = ["https://babaszafari.hu/sitemap.xml"]
+# `collect --limit 5 --max-requests 20` on 2026-12-22: 5 of 5 saved; none with an old price.
+notes = "Baby shop: prams, car seats, feeding, nursery, toys and baby clothes. Product JSON-LD with HUF price (Djeco watercolour pencils, 2900 Ft, 2026-12-22). A sale product (Chipolino Softy, 1990 Ft) states its struck-through 4990 Ft only in page HTML, so deals come from our own price history."
+
+[sources.minimano]
+name = "Mini-Manó"
+host = "minimano.hu"
+hosts = ["www.minimano.hu"]
+status = "auto"
+department = "toys"
+market_paths = ["/"]
+# robots.txt lists this index: one gzipped urlset of 11237 pages (2026-12-22). The home
+# page's /Outlet link answered 404 on 2026-12-22, so no sale page is used.
+sitemaps = ["https://www.minimano.hu/sitemap.xml"]
+# `collect --limit 5 --max-requests 20` on 2026-12-22: 5 of 5 saved; none with an old price.
+notes = "Baby shop: prams, cots, bedding and feeding. Product JSON-LD with HUF price and brand (Vaganza fitted sheet, 1990 Ft, 2026-12-22)."
+
+[sources.officemarket]
+name = "OfficeMarket"
+host = "officemarket.hu"
+hosts = ["www.officemarket.hu"]
+status = "auto"
+# Office supplies: paper, pens, toner, office furniture and kitchen supplies.
+department = "mixed"
+market_paths = ["/"]
+# "Akció", linked from https://www.officemarket.hu/ ; 14 sitemap-listed product links in
+# its HTML on 2026-12-22.
+sale_urls = ["https://www.officemarket.hu/akcio"]
+# robots.txt lists this index: one gzipped urlset of 27100 pages (2026-12-22).
+sitemaps = ["https://www.officemarket.hu/sitemap.xml"]
+# `collect --limit 5 --max-requests 20` on 2026-12-22: 5 of 5 saved; none with an old price.
+notes = "Office supplies. Product JSON-LD with HUF price and brand (Faber-Castell Grip 1345 pencil, 2059 Ft, 2026-12-22). Of 5 collected offers, 4 read as other and a school bag (iskolatáska) as fashion."
+
 [sources.vinted]
 name = "Vinted"
 host = "vinted.hu"
