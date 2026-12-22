@@ -1564,6 +1564,20 @@ market_paths = ["/hu/"]
 sitemaps = ["https://www.bortarsasag.hu/sitemap/sitemap-products-hu.xml"]
 notes = "Wine shop chain. A 2026-12-22 sample: 'PANNONHALMI FŐAPÁTSÁG Infusio 2024 Magnum' at 38500 Ft in Product JSON-LD."
 
+[sources.zue]
+name = "ZUE Online Patika"
+host = "zue.hu"
+hosts = ["zue.hu"]
+status = "auto"
+department = "beauty"
+market_paths = ["/"]
+# Products sit at /<name>; /en/spd/<id>/... repeats them in English.
+product_pattern = '^https://zue\.hu/[^/?#.]+$'
+# robots.txt lists sitemap.xml, an index of one gzipped sitemap (7,927 URLs on
+# 2026-12-22) mixing products with category and information pages.
+sitemaps = ["https://zue.hu/sitemap.xml"]
+notes = "Online pharmacy (Szeged): over-the-counter medicines, vitamins, cosmetics. A 2026-12-22 sample: 'Kneipp Aroma tusfürdő' at 959 Ft in Product JSON-LD."
+
 [sources.multivitamin]
 name = "Multi-Vitamin"
 host = "multi-vitamin.hu"
@@ -1578,6 +1592,37 @@ product_pattern = 'multi-vitamin\.hu/[^/]+/[^/?#]+-p[0-9]+$'
 sitemaps = ["https://export.multi-vitamin.hu/sitemap/sitemap.xml"]
 sitemap_follow = 'product_p'
 notes = "Vitamins, supplements and natural cosmetics. A 2026-12-22 sample: 'Parusan sampon Nőknek' at 3495 Ft in Product JSON-LD."
+
+[sources.zoobolt]
+name = "Zoobolt"
+host = "zoobolt.hu"
+hosts = ["www.zoobolt.hu"]
+status = "auto"
+department = "pets"
+market_paths = ["/"]
+product_pattern = 'zoobolt\.hu/[^/?#]+-[0-9]+$'
+# robots.txt lists one sitemap mixing products and categories (14,984 URLs on 2026-12-22).
+sitemaps = ["https://zoobolt.hu/sitemap.xml"]
+# Its Offer microdata spells the currency property "pricecurrency" (content "HUF"),
+# and the page shows the price in Ft (2026-12-22).
+extraction = { currency = "HUF" }
+notes = "Pet food and supplies. A 2026-12-22 sample: a Trixie cat scratcher at 8499 Ft in Product microdata."
+
+[sources.bikepro]
+name = "Bikepro"
+host = "bikepro.hu"
+hosts = ["bikepro.hu"]
+status = "auto"
+department = "sport"
+market_paths = ["/"]
+# Products end in _<id> (4+ digits); information pages end in a short _<n>.
+product_pattern = 'bikepro\.hu/[^/?#]+_[0-9]{4,}$'
+# robots.txt lists one sitemap mixing products and categories (35,237 URLs on 2026-12-22).
+sitemaps = ["https://bikepro.hu/sitemap.xml"]
+# Its Offer microdata spells the currency property "pricecurrency" (content "HUF"),
+# and the page shows the price in Ft (2026-12-22).
+extraction = { currency = "HUF" }
+notes = "Bicycle parts and accessories. Its offers page (/ajanlataink) had no product links in its HTML on 2026-12-22, so discovery uses the sitemap."
 
 [sources.haldorado]
 name = "Haldorádó"

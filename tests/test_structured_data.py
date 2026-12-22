@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
 
@@ -285,6 +286,25 @@ def test_offers_inside_an_aggregate_offer_inherit_its_currency() -> None:
         html, "https://mountex.hu/termek/10340701/zokni", SOURCES["mountex"]
     ).products
     assert (product["price"], product["currency"]) == ("11990", "HUF")
+
+
+def test_a_shop_definition_supplies_the_currency_its_markup_misspells() -> None:
+    # bikepro.hu (2026-12-22): Offer microdata names the currency in a lower-case
+    # itemprop="pricecurrency", which schema.org does not define; the page shows Ft.
+    html = """
+    <div itemscope itemtype="//schema.org/Product">
+      <h1 itemprop="name">Hauser sárvédő szett</h1>
+      <div itemprop="offers" itemscope itemtype="//schema.org/Offer">
+        <meta itemprop="price" content="1490"/>
+        <meta itemprop="pricecurrency" content="HUF"/>
+      </div>
+    </div>"""
+    url = "https://bikepro.hu/hauser_muanyag_sarvedo_szett_37896"
+    [product] = extract(html, url, SOURCES["bikepro"]).products
+    assert (product["price"], product["currency"]) == ("1490", "HUF")
+    # Without the setting the currency stays unknown instead of being guessed.
+    plain = replace(SOURCES["bikepro"], extraction={})
+    assert [p["currency"] for p in extract(html, url, plain).products] == [None]
 
 
 def test_an_offer_url_on_a_backend_host_falls_back_to_the_page() -> None:

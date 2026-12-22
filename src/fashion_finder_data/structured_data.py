@@ -894,6 +894,10 @@ def build_products(
                     "range": False,
                 }
             ]:
+                if offer.get("currency") is None and source.extraction.get("currency"):
+                    # The shop's definition names the currency its markup misspells
+                    # (bikepro.hu's itemprop="pricecurrency", 2026-12-22).
+                    offer = offer | {"currency": source.extraction["currency"]}
                 offer_url = offer.get("url")
                 if offer_url and _internal_address(source, urljoin(page_url, str(offer_url))):
                     offer_url = None  # the page is the offer
