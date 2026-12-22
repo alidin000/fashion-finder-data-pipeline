@@ -400,3 +400,21 @@ def test_a_repeated_question_is_answered_from_memory_until_something_changes(
         assert client.get("/api/v1/search", {"q": "black"})[answers.HEADER] == "miss"
         path.write_text(path.read_text(encoding="utf-8") + "\n", encoding="utf-8")
         assert client.get("/api/v1/search", jacket)[answers.HEADER] == "miss"
+
+
+def test_kept_answers_stay_within_their_memory_budget(tmp_path, monkeypatch) -> None:
+    db_path = tmp_path / "catalog.sqlite"
+    add_offer(open_database(db_path), "approved", "10000", datetime.now(UTC))
+    answers.forget()
+    with ApiRequester(db_path, policy_file(tmp_path)) as client:
+        # Three questions with answers of the same size, and room for two of them.
+        questions = [{"q": "jacket", "limit": str(limit)} for limit in (10, 11, 12)]
+        size = len(client.get("/api/v1/search", questions[0]).content)
+        monkeypatch.setattr(answers, "MAX_KEPT_BYTES", 2 * size + size // 2)
+        answers.forget()
+        for question in questions:
+            assert client.get("/api/v1/search", question)[answers.HEADER] == "miss"
+        assert answers.kept_bytes() == 2 * size
+        # The oldest answer made room; the newer ones are still kept.
+        assert client.get("/api/v1/search", questions[2])[answers.HEADER] == "hit"
+        assert client.get("/api/v1/search", questions[0])[answers.HEADER] == "miss"

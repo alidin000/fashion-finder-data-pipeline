@@ -28,9 +28,12 @@ KEEP_SECONDS = 300
 MAX_ANSWERS = 256
 # A larger answer is sent but not kept; a search page with its counts is about 60 KB.
 MAX_ANSWER_BYTES = 1024 * 1024
+# All kept answers together: the free instance has 512 MB, most of it for the catalogue.
+MAX_KEPT_BYTES = 16 * 1024 * 1024
 HEADER = "X-Answer-Cache"
 
 _answers: OrderedDict[tuple, tuple[float, bytes]] = OrderedDict()
+_kept_bytes = 0
 _lock = threading.Lock()
 
 
@@ -86,15 +89,33 @@ def answer(
     response = JsonResponse(compute())
     response[HEADER] = "miss"
     if len(response.content) <= MAX_ANSWER_BYTES:
-        with _lock:
-            _answers[key] = (now, response.content)
-            _answers.move_to_end(key)
-            while len(_answers) > MAX_ANSWERS:
-                _answers.popitem(last=False)
+        _keep(key, now, response.content)
     return response
+
+
+def _keep(key: tuple, now: float, content: bytes) -> None:
+    """Keep ``content``, dropping the least recently used answers over either limit."""
+    global _kept_bytes
+    with _lock:
+        old = _answers.pop(key, None)
+        if old is not None:
+            _kept_bytes -= len(old[1])
+        _answers[key] = (now, content)
+        _kept_bytes += len(content)
+        while len(_answers) > MAX_ANSWERS or _kept_bytes > MAX_KEPT_BYTES:
+            _, (_, dropped) = _answers.popitem(last=False)
+            _kept_bytes -= len(dropped)
+
+
+def kept_bytes() -> int:
+    """The size of all kept answers together."""
+    with _lock:
+        return _kept_bytes
 
 
 def forget() -> None:
     """Drop every kept answer (tests)."""
+    global _kept_bytes
     with _lock:
         _answers.clear()
+        _kept_bytes = 0

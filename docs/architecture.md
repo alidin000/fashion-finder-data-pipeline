@@ -92,7 +92,7 @@ match in memory (each word checked once against the vocabulary)
   rows after each batch (up to 1,000) and all of them before the snapshot, which keeps
   the table. A row with an old `rules` hash is worked out again in memory.
 - **Answers from memory (`api/answers.py`):** `/search`, `/all-deals` and `/shops` keep
-  up to 256 answers (at most 1 MB each) for 5 minutes. The key is the whole question,
+  up to 256 answers (at most 1 MB each, 16 MB in all) for 5 minutes. The key is the whole question,
   the catalogue version, the policy file and the policy and demo modes. The response
   header `X-Answer-Cache` says `hit` or `miss`.
 - **Website:** a search in the address starts at once, without waiting for `/health`;
