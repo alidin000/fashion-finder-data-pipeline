@@ -12,7 +12,8 @@ GitHub Actions:
   deleted at exit.
 
 Both modes apply results through ``scheduler.apply_batch`` (directly or behind the
-API), so the refresh rules are identical everywhere.
+API), so the refresh rules are identical everywhere. Both also record one shop check per
+selected shop at the end of a run (``shop_checks``), shops that saved nothing included.
 """
 
 from __future__ import annotations
@@ -30,10 +31,13 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
+from django.db import DatabaseError
+
 from .collectors import MAX_LIMIT, MAX_REQUESTS, CrawlState, PlanEntry, crawl
 from .crawl_state import CrawlStore, product_key
 from .discovery import without_page
 from .schema import RawProductRecord, normalize, utc_now
+from .shop_checks import MAX_CHECKS, build_checks, results_by_source, run_identity
 from .sources import Source, user_agent
 
 API_URL_ENV = "FASHION_FINDER_API_URL"
@@ -94,6 +98,11 @@ class DatabaseBackend:
         if cycle_report:
             save_cycle_rows(self.engine, cycle_report)
         return results
+
+    def save_shop_checks(self, checks: list[dict]) -> dict[str, int]:
+        from .shop_checks import save_checks
+
+        return dict(Counter(result["status"] for result in save_checks(self.engine, checks)))
 
 
 class ApiBackend:
@@ -200,6 +209,18 @@ class ApiBackend:
         )
         return answer["results"]
 
+    def save_shop_checks(self, checks: list[dict]) -> dict[str, int]:
+        """One check per selected shop for the admin's Shop health page."""
+        counts: Counter = Counter()
+        for start in range(0, len(checks), MAX_CHECKS):
+            answer = self._call(
+                "POST",
+                "/api/v1/ingest/shop-checks",
+                body={"checks": checks[start : start + MAX_CHECKS]},
+            )
+            counts.update(answer.get("counts") or {})
+        return dict(counts)
+
     def touch(self) -> None:
         """Any request keeps a free Render instance awake (it sleeps after 15 idle minutes)."""
         self._call("GET", "/api/v1/health")
@@ -217,6 +238,21 @@ def _batches(items: list[dict]):
         size += length
     if batch:
         yield batch
+
+
+def send_shop_checks(backend: DatabaseBackend | ApiBackend, checks: list[dict]) -> dict[str, Any]:
+    """Store the run's shop checks; a failure here never fails the run that saved offers."""
+    summary: dict[str, Any] = {
+        "shops": len(checks),
+        "outcomes": dict(Counter(check["outcome"] for check in checks)),
+    }
+    if not checks:
+        return summary
+    try:
+        summary["stored"] = backend.save_shop_checks(checks)
+    except (ApiError, DatabaseError) as exc:
+        summary["error"] = str(exc)[:300]
+    return summary
 
 
 def backend_from(args: Any, engine_factory: Any) -> DatabaseBackend | ApiBackend:
@@ -417,6 +453,28 @@ def run_refresh(args: Any, backend: DatabaseBackend | ApiBackend, sources: list[
         backend=backend.name,
     )
     backend.push([], intervals=intervals, run_id=run_id, cycle_report=report)
+    saved, problems = results_by_source(results)
+    for item in items:
+        if item["type"] in {"failure", "missing"}:
+            reason = str(item.get("reason") or "missing from complete listing")[:80]
+            problems.setdefault(item["source_key"], Counter())[reason] += 1
+    report["shop_checks"] = send_shop_checks(
+        backend,
+        build_checks(
+            command="refresh",
+            sources=sources,
+            state=state,
+            started=started,
+            finished=utc_now(),
+            run_id=run_identity(),
+            saved=saved,
+            discovered={key: len(records) for key, records in state.records.items()},
+            problems=problems,
+            planned={
+                key: sum(len(group) for group in groups.values()) for key, groups in chosen.items()
+            },
+        ),
+    )
     return report
 
 
@@ -558,12 +616,29 @@ def run_discovery_api(
                 "sale_pages_found": list(getattr(state, "sale_pages", {}).get(source.key, [])),
             },
         }
+    finished = utc_now()
+    saved, rejected = results_by_source(results)
+    shop_checks = send_shop_checks(
+        backend,
+        build_checks(
+            command="discover",
+            sources=sources,
+            state=state,
+            started=started,
+            finished=finished,
+            run_id=run_identity(),
+            saved=saved,
+            discovered={key: len(records) for key, records in state.records.items()},
+            problems=rejected,
+        ),
+    )
     return {
         "run_id": run_id,
         "backend": "api",
         "started_at": started.isoformat(),
-        "finished_at": utc_now().isoformat(),
+        "finished_at": finished.isoformat(),
         "sources": report_sources,
+        "shop_checks": shop_checks,
     }
 
 
@@ -646,6 +721,13 @@ def markdown(report: dict[str, Any], title: str) -> str:
                 f"| {key} | {row['records']} | {results or '-'} |"
                 f" {row['crawl'].get('requests', 0)} | {row['crawl'].get('stopped') or ''} |"
             )
+    checks = report.get("shop_checks")
+    if checks:
+        outcomes = ", ".join(
+            f"{name} {count}" for name, count in sorted(checks["outcomes"].items())
+        )
+        stored = "not stored: " + checks["error"] if checks.get("error") else "stored"
+        lines.append(f"\nShop checks: {checks['shops']} shops ({outcomes}); {stored}.")
     return "\n".join(lines) + "\n"
 
 

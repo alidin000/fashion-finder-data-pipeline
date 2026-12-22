@@ -10,6 +10,8 @@ Routes (all need ``Authorization: Bearer <FASHION_FINDER_INGEST_TOKEN>``):
   policy allows photo processing, with the photos still missing from the photo index;
 - ``POST /api/v1/ingest/image-index``: at most 500 photo embeddings encoded by a
   runner, merged into the photo index with per-entry results;
+- ``POST /api/v1/ingest/shop-checks``: one check per shop a run selected, saved shops
+  and empty ones alike, for the admin's Shop health page (``shop_checks``);
 - ``GET  /api/v1/ingest/snapshot``: the catalogue and photo index as a gzip tar, with
   every non-catalogue table emptied, for the runner to publish so the next start of a
   wiped instance can restore it (``fashion_finder_data.snapshot``).
@@ -58,6 +60,7 @@ from fashion_finder_data.scheduler import (
     save_run_row,
     summarise,
 )
+from fashion_finder_data.shop_checks import MAX_CHECKS, ShopCheckBatch, save_checks
 from fashion_finder_data.snapshot import build_snapshot
 from fashion_finder_data.source_policy import load_policies
 from fashion_finder_data.sources import NON_RETAIL_SOURCES, SOURCES
@@ -65,6 +68,8 @@ from fashion_finder_data.visual_encoder import get_encoder
 
 TOKEN_ENV = "FASHION_FINDER_INGEST_TOKEN"
 MAX_BODY_BYTES = 4 * 1024 * 1024
+# 157 shops send about 80 KB; this leaves room without accepting the 4 MB of a batch.
+MAX_SHOP_CHECK_BYTES = 512 * 1024
 MIN_TOKEN_LENGTH = 32
 # Per-process sliding-window limits; a runner needs far fewer calls than this.
 RATE_LIMITS = {"GET": (120, 60.0), "POST": (60, 60.0)}
@@ -142,17 +147,17 @@ def _limit(request, default: int, maximum: int) -> int | None:
     return value if 1 <= value <= maximum else None
 
 
-def _json_body(request) -> tuple[bytes | None, JsonResponse | None]:
+def _json_body(request, limit: int = MAX_BODY_BYTES) -> tuple[bytes | None, JsonResponse | None]:
     """The raw JSON body, refused before parsing if it is too large or not JSON."""
     try:
         declared = int(request.META.get("CONTENT_LENGTH") or 0)
     except ValueError:
         declared = 0
-    if declared > MAX_BODY_BYTES:
-        return None, _error(f"request body exceeds {MAX_BODY_BYTES} bytes", 413)
-    body = request.read(MAX_BODY_BYTES + 1)
-    if len(body) > MAX_BODY_BYTES:
-        return None, _error(f"request body exceeds {MAX_BODY_BYTES} bytes", 413)
+    if declared > limit:
+        return None, _error(f"request body exceeds {limit} bytes", 413)
+    body = request.read(limit + 1)
+    if len(body) > limit:
+        return None, _error(f"request body exceeds {limit} bytes", 413)
     if request.content_type != "application/json":
         return None, _error("content type must be application/json", 415)
     return body, None
@@ -359,6 +364,44 @@ def image_index(request):
             "counts": dict(counts),
             "results": results,
             "index_entries": outcome["index_entries"],
+        }
+    )
+
+
+@csrf_exempt
+def shop_checks(request):
+    """Store one check per shop of a finished run, including shops that saved nothing."""
+    actor, problem = _guard(request, "POST")
+    if problem is not None:
+        return problem
+    body, problem = _json_body(request, MAX_SHOP_CHECK_BYTES)
+    if problem is not None:
+        return problem
+    try:
+        envelope = ShopCheckBatch.model_validate(json.loads(body))
+    except (ValueError, ValidationError) as exc:
+        too_many = isinstance(exc, ValidationError) and any(
+            error.get("type") == "too_long" for error in exc.errors()
+        )
+        if too_many:
+            return _error(f"a request holds at most {MAX_CHECKS} checks", 413)
+        return _error("body must be JSON with a non-empty checks list", 400)
+    database, _ = _config()
+    try:
+        results = save_checks(database, envelope.checks)
+    except DatabaseError:
+        return _error("the catalogue is busy; try again shortly", 503)
+    counts = Counter(result["status"] for result in results)
+    audit_log.info(
+        "shop checks actor=%s checks=%d results=%s",
+        actor,
+        len(results),
+        json.dumps(dict(counts), sort_keys=True),
+    )
+    return JsonResponse(
+        {
+            "counts": dict(counts),
+            "rejected": [result for result in results if result["status"] == "rejected"],
         }
     )
 

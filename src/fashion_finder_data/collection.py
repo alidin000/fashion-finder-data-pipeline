@@ -30,6 +30,7 @@ from .runner import (
     refresh_request_budget,
     run_discovery_api,
     run_refresh,
+    send_shop_checks,
 )
 from .schema import RawProductRecord, RetailerOffer, utc_now
 from .sources import (
@@ -349,7 +350,8 @@ def run_collect(args: argparse.Namespace, engine: Database, parser: argparse.Arg
         else [CRAWL_SOURCES[args.source]]
     )
     store = open_store(args.data_dir)
-    started_at = utc_now().isoformat()
+    started = utc_now()
+    started_at = started.isoformat()
     if not args.resume:
         for source in selected:
             unfinished = store.unfinished_run(source.key)
@@ -411,6 +413,7 @@ def run_collect(args: argparse.Namespace, engine: Database, parser: argparse.Arg
         for source in selected
     ]
     store.close()
+    record_discovery_checks(engine, selected, state, reports, started=started)
     from .storage import export_catalogue
 
     export_catalogue(engine, args.data_dir / "exports" / "catalogue.jsonl")
@@ -418,6 +421,40 @@ def run_collect(args: argparse.Namespace, engine: Database, parser: argparse.Arg
     for report in reports:
         print(json.dumps(report, ensure_ascii=False, default=str))
     return 0 if all(report["status"] == "success" for report in reports) else 1
+
+
+def record_discovery_checks(
+    engine: Database,
+    selected: list[Source],
+    state: Any,
+    reports: list[dict[str, Any]],
+    *,
+    started: Any,
+) -> dict[str, Any]:
+    """One shop check per selected shop of a local discovery run (``shop_checks``)."""
+    from .shop_checks import build_checks, run_identity
+
+    by_source = {report["source_key"]: report for report in reports}
+    checks = build_checks(
+        command="discover",
+        sources=selected,
+        state=state,
+        started=started,
+        finished=utc_now(),
+        run_id=run_identity(),
+        saved={key: report["records_valid"] for key, report in by_source.items()},
+        discovered={key: report["records_parsed"] for key, report in by_source.items()},
+        problems={
+            key: Counter(
+                {
+                    f"rejected: {reason}"[:80]: count
+                    for reason, count in (report.get("rejection_reasons") or {}).items()
+                }
+            )
+            for key, report in by_source.items()
+        },
+    )
+    return send_shop_checks(DatabaseBackend(engine), checks)
 
 
 def _schedule_hook(engine: Database):

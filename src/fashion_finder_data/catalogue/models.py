@@ -134,3 +134,51 @@ class DailyMetric(models.Model):
                 name="daily_metric_dimensions",
             ),
         )
+
+
+class ShopCheck(models.Model):
+    """One shop in one crawl run: how it answered and what it saved (``shop_checks``).
+
+    The CLI sends a row for every selected shop, also for shops that saved nothing, so
+    the admin's Shop health page can show which shops changed or can no longer be read.
+    The table is part of the public snapshot: it holds counts and reasons, never secrets.
+    """
+
+    PIPELINES = (("clothes", "Clothes"), ("deals", "Deals"))
+    COMMANDS = (("discover", "Discover"), ("refresh", "Refresh"))
+    OUTCOMES = (
+        ("ok", "OK"),
+        ("partial", "Partial"),
+        ("blocked", "Blocked"),
+        ("failed", "Failed"),
+        ("empty", "Empty"),
+    )
+
+    pipeline = models.CharField(max_length=16, choices=PIPELINES)
+    command = models.CharField(max_length=16, choices=COMMANDS)
+    run_id = models.CharField(max_length=64)
+    source_key = models.CharField(max_length=32)
+    started_at = models.DateTimeField()
+    finished_at = models.DateTimeField()
+    outcome = models.CharField(max_length=16, choices=OUTCOMES)
+    records_discovered = models.PositiveIntegerField(default=0)
+    records_saved = models.PositiveIntegerField(default=0)
+    # HTTP status code (as text) -> responses, e.g. {"200": 41, "403": 3}.
+    status_counts = models.JSONField(default=dict, blank=True)
+    stop_reason = models.CharField(max_length=200, blank=True, default="")
+    error_summary = models.CharField(max_length=300, blank=True, default="")
+
+    class Meta:
+        db_table = "shop_check"
+        ordering = ("-finished_at", "-id")
+        constraints = (
+            models.UniqueConstraint(
+                fields=["run_id", "command", "source_key"], name="shop_check_run_shop"
+            ),
+        )
+        indexes = (
+            models.Index(fields=["source_key", "finished_at"], name="shop_check_shop_time_idx"),
+        )
+
+    def __str__(self):
+        return f"{self.source_key} {self.command} {self.outcome} ({self.run_id})"

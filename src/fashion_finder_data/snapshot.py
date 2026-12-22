@@ -5,9 +5,9 @@ are gone after every deploy and every wake-up. After each scheduled refresh the
 GitHub Actions runner downloads a snapshot (``GET /api/v1/ingest/snapshot``) and
 publishes it as a release file; on start the API restores it before migrating.
 
-A snapshot is public, so it holds the catalogue and nothing else: every table outside
-:data:`KEPT_TABLES` (Django users, sessions, admin log, site metrics, and any table
-added later) is emptied, then the copy is vacuumed so deleted rows leave no trace in
+A snapshot is public, so it holds the catalogue (and the per-shop crawl checks) and
+nothing else: every table outside :data:`KEPT_TABLES` (Django users, sessions, admin
+log, site metrics, and any table added later) is emptied, then the copy is vacuumed so deleted rows leave no trace in
 free pages. Restoring checks the archive strictly before anything is written.
 """
 
@@ -35,6 +35,8 @@ KEPT_TABLES = frozenset(
         "retailer_offer",
         "price_observation",
         "collection_run",
+        # Per-shop crawl checks for the admin's Shop health page: counts and reasons only.
+        "shop_check",
         "django_migrations",
         "django_content_type",
         "auth_permission",

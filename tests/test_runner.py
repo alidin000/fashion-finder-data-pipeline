@@ -173,4 +173,14 @@ def test_replayed_discovery_then_refresh_round_trip(tmp_path) -> None:
         )
     assert prices["202BB-80X"] == "19995"
     assert errors["303CC-01X"] == "missing from complete listing"
+    # Each run left one shop check for the admin's Shop health page.
+    with sqlite3.connect(data / "fashion_finder.sqlite") as connection:
+        checks = connection.execute(
+            "SELECT command, source_key, outcome, records_discovered, records_saved"
+            " FROM shop_check ORDER BY finished_at"
+        ).fetchall()
+    assert checks == [
+        ("discover", "reserved", "ok", 3, 3),
+        ("refresh", "reserved", "partial", 2, 2),  # one offer missing from its listing
+    ]
     assert "| reserved | 3 | 3 | 1/1/0 | 1 | 0 |" in summary.read_text(encoding="utf-8")
