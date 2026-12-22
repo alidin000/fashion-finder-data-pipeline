@@ -150,14 +150,27 @@ def department_of_text(text: str) -> str | None:
     return best[1] if best else None
 
 
+# "Kiegészítő" (accessory) alone names car, baby and gym add-ons as often as fashion
+# ones (Kifli files cotton buds under "Cumisüvegek, kiegészítő termékek", GymBeam a
+# wrist wrap under "Kiegészítők", 2026-12-22). It counts only beside a fashion word.
+_ACCESSORY_WORD = re.compile(r"\bkiegeszito\w*")
+_FASHION_CONTEXT = re.compile(r"\b(?:noi|ferfi|divat\w*)\b")
+
+
+def _garments(text: str) -> frozenset[str]:
+    """The garment types a mixed shop's text names, without the generic accessory word."""
+    folded = fold(text)
+    if not _FASHION_CONTEXT.search(folded):
+        folded = _ACCESSORY_WORD.sub(" ", folded)
+    return item_types(folded) - {"gear"}
+
+
 def department_for(row: dict[str, Any], source_department: str) -> str:
     """The department of one offer row from a shop of ``source_department``."""
     if source_department != "mixed":
         return source_department
     texts = (row.get("source_category"), row.get("title"))
-    if row.get("category") in CATEGORIES or any(
-        item_types(text) - {"gear"} for text in texts if text
-    ):
+    if row.get("category") in CATEGORIES or any(_garments(text) for text in texts if text):
         return "fashion"
     for text in texts:
         if text and (found := department_of_text(text)):

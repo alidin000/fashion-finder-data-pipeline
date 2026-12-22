@@ -205,6 +205,18 @@ def test_all_deals_pages_without_repeats_and_rejects_bad_filters(shops):
         ({"source_category": "HP EliteBook sorozat", "title": "HP 200 G2i 16"}, "electronics"),
         ({"title": "Apple MacBook Air 13, M5"}, "electronics"),
         ({"title": "Az aromaterápia bibliája - könyv"}, "books"),
+        # "Kiegészítő" (accessory) alone is not fashion; a named garment or a fashion
+        # word beside it is (Kifli and GymBeam samples, 2026-12-22).
+        ({"source_category": "Kiegészítők", "title": "Csuklóbandázs - GymBeam"}, "other"),
+        (
+            {
+                "source_category": "Cumisüvegek, kiegészítő termékek",
+                "title": "LIVSANE Fültisztító pálcika 200x",
+            },
+            "toys",  # filed with baby bottles (cumisüveg)
+        ),
+        ({"source_category": "Kiegészítők", "title": "Kötött sál, szürke"}, "fashion"),
+        ({"source_category": "Női kiegészítők", "title": "Hajcsat, arany"}, "fashion"),
     ],
 )
 def test_a_marketplace_offer_is_typed_from_its_category_and_title(row, expected):
