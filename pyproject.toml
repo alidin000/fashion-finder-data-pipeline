@@ -45,6 +45,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 fashion_finder_data = ["demo_assets/*.jpg", "source_definitions.toml"]
+"fashion_finder_data.catalogue" = ["templates/catalogue/admin/*.html"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

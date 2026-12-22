@@ -1,0 +1,94 @@
+{% extends "admin/base_site.html" %}
+{% block extrastyle %}{{ block.super }}{% include "catalogue/admin/styles.html" %}{% endblock %}
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+  <a href="{% url 'admin:index' %}">Home</a> &rsaquo; Pipelines
+  &middot; <a href="{% url 'admin:shop-health' %}">Shop health</a>
+</div>
+{% endblock %}
+{% block content %}
+<div id="content-main">
+  {% if config_error %}
+  <p class="errornote">GitHub settings are invalid: {{ config_error }}</p>
+  {% elif not config.configured %}
+  <div class="module ff-setup">
+    <h2>GitHub is not configured</h2>
+    <p>The run lists below are read anonymously. To start runs from here:</p>
+    <ol>
+      <li>On GitHub open Settings &rsaquo; Developer settings &rsaquo; Personal access tokens
+        &rsaquo; <strong>Fine-grained tokens</strong> &rsaquo; Generate new token
+        (<a href="{{ token_docs }}" target="_blank" rel="noopener noreferrer">GitHub's guide</a>).</li>
+      <li>Resource owner: the owner of <code>{{ config.repo }}</code>. Repository access:
+        <strong>Only select repositories</strong>, then pick <code>{{ config.repo }}</code> only.</li>
+      <li>Repository permissions: <strong>Actions: Read and write</strong>. Leave everything else
+        at "No access" (GitHub adds Metadata: Read-only itself). Pick an expiry date.</li>
+      <li>In the Render dashboard open the API service &rsaquo; Environment and add
+        <code>{{ token_env }}</code> with the token. Saving restarts the service.</li>
+      <li>Optional: <code>{{ repo_env }}</code> (default <code>{{ default_repo }}</code>) and
+        <code>{{ ref_env }}</code> (default <code>main</code>), the branch the runs use.</li>
+    </ol>
+  </div>
+  {% endif %}
+  {% if config %}
+  <p class="ff-muted">Repository <code>{{ config.repo }}</code>, branch <code>{{ config.ref }}</code>.
+    Clothes runs the fashion shops; Deals runs every other shop (marketplaces included).
+    A start is refused while a run of the same pipeline is unfinished, or while a run of
+    the other one is waiting: both share one queue.</p>
+  {% endif %}
+  <div class="ff-cards">
+    {% for card in cards %}
+    <section class="module ff-card">
+      <h2>{{ card.label }} <span class="ff-file">{{ card.workflow_file }}</span></h2>
+      <form method="post" action="{% url 'admin:pipelines-start' %}">
+        {% csrf_token %}
+        <input type="hidden" name="pipeline" value="{{ card.key }}">
+        <div class="ff-fields">
+          <label>Shop key <span class="ff-muted">optional, {{ card.shops|length }} shops</span>
+            <input type="text" name="source" list="ff-shops-{{ card.key }}" maxlength="32"
+              pattern="[a-z][a-z0-9_]{1,31}" placeholder="every shop" autocomplete="off">
+          </label>
+          <datalist id="ff-shops-{{ card.key }}">{% for shop in card.shops %}<option value="{{ shop }}">{% endfor %}</datalist>
+          <label>Limit
+            <input type="number" name="limit" value="500" min="1" max="{{ max_limit }}" required>
+          </label>
+        </div>
+        <div class="ff-buttons">
+          <button type="submit" name="command" value="discover" class="button default"
+            {% if not config.configured or card.active %}disabled{% endif %}>Discover</button>
+          <button type="submit" name="command" value="refresh" class="button"
+            {% if not config.configured or card.active %}disabled{% endif %}>Refresh</button>
+        </div>
+        {% if card.active %}
+        <p class="ff-note">Run #{{ card.active.number }} is {{ card.active.status_label }}; new
+          {{ card.label }} runs can start when it has finished.</p>
+        {% endif %}
+      </form>
+      <h3>Last runs</h3>
+      <div class="ff-table-wrap">
+      {% if card.error %}
+        <p class="errornote">{{ card.error }}</p>
+      {% elif card.runs %}
+        <table class="ff-table">
+          <thead><tr><th>Run</th><th>Status</th><th>Result</th><th>Started (UTC)</th><th>Trigger</th></tr></thead>
+          <tbody>
+          {% for run in card.runs %}
+            <tr>
+              <td>{% if run.url %}<a href="{{ run.url }}" target="_blank" rel="noopener noreferrer">#{{ run.number }}</a>{% else %}#{{ run.number }}{% endif %}</td>
+              <td>{{ run.status_label }}</td>
+              <td>{% if run.conclusion %}<span class="ff-badge ff-{{ run.conclusion|slugify }}">{{ run.conclusion }}</span>{% else %}-{% endif %}</td>
+              <td>{{ run.started_at|date:"Y-m-d H:i"|default:"-" }}</td>
+              <td>{{ run.event }}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      {% else %}
+        <p class="ff-muted">No runs yet.</p>
+      {% endif %}
+      </div>
+      {% if card.workflow_url %}<p><a href="{{ card.workflow_url }}" target="_blank" rel="noopener noreferrer">All {{ card.label }} runs on GitHub</a></p>{% endif %}
+    </section>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

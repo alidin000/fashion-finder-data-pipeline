@@ -65,6 +65,23 @@ services:
       # GitHub secret FASHION_FINDER_API_TOKEN (docs/scraper.md, "Hosted demo").
       - key: FASHION_FINDER_INGEST_TOKEN
         generateValue: true
+      # Admin at /admin/ (docs/admin.md). The login is recreated on every start from the
+      # two variables below (password: 16+ characters). Render ignores `sync: false`
+      # entries when an existing Blueprint syncs: add these three in the dashboard.
+      - key: FASHION_FINDER_ADMIN_USERNAME
+        sync: false
+      - key: FASHION_FINDER_ADMIN_PASSWORD
+        sync: false
+      # Fine-grained GitHub token, this repository only, Actions: read and write. The
+      # Pipelines page starts the Clothes and Deals workflows with it.
+      - key: FASHION_FINDER_GITHUB_TOKEN
+        sync: false
+      # Render ends HTTPS at its proxy: admin forms post from this origin, and the
+      # session and CSRF cookies are sent over HTTPS only.
+      - key: FASHION_FINDER_CSRF_TRUSTED_ORIGINS
+        value: https://fashion-finder-api.onrender.com
+      - key: FASHION_FINDER_SECURE_COOKIES
+        value: "1"
       # Photo search. Render passes env vars to Docker builds as build args, so this one
       # makes Dockerfile.api install ONNX Runtime and the pinned INT8 vision model
       # (checked against its SHA-256 at build time) at the path below.

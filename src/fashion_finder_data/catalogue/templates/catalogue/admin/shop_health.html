@@ -1,0 +1,82 @@
+{% extends "admin/base_site.html" %}
+{% block extrastyle %}{{ block.super }}{% include "catalogue/admin/styles.html" %}{% endblock %}
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+  <a href="{% url 'admin:index' %}">Home</a> &rsaquo; Shop health
+  &middot; <a href="{% url 'admin:pipelines' %}">Pipelines</a>
+</div>
+{% endblock %}
+{% block content %}
+<div id="content-main">
+  <div class="ff-tiles">
+    <div class="ff-tile"><strong>{{ totals.shops }}</strong>shops</div>
+    <div class="ff-tile"><strong>{{ totals.changed }}</strong>changed</div>
+    <div class="ff-tile"><strong>{{ totals.ok }}</strong>ok</div>
+    <div class="ff-tile"><strong>{{ totals.partial }}</strong>partial</div>
+    <div class="ff-tile"><strong>{{ totals.blocked }}</strong>blocked</div>
+    <div class="ff-tile"><strong>{{ totals.failed }}</strong>failed</div>
+    <div class="ff-tile"><strong>{{ totals.empty }}</strong>empty</div>
+    <div class="ff-tile"><strong>{{ totals.never }}</strong>never checked</div>
+  </div>
+  <div class="ff-filters">
+    <span>Show:</span>
+    <a href="?" {% if not filtered %}class="ff-on"{% endif %}>All shops</a>
+    {% for name, label, on in filters %}
+    <a href="?{{ name }}=1" {% if on %}class="ff-on"{% endif %}>{{ label }} only</a>
+    {% endfor %}
+    <span class="ff-muted">{{ rows|length }} shown. Outcomes and markers are explained in docs/admin.md.</span>
+  </div>
+  <div class="module">
+    <table class="ff-table">
+      <thead>
+        <tr>
+          <th>Shop</th>
+          <th>Pipeline</th>
+          <th>Config</th>
+          <th>Last check (UTC)</th>
+          <th>Outcome</th>
+          <th class="ff-num" title="Offers saved by the last check, and by the previous check of the same command">Saved last / prev.</th>
+          <th class="ff-num" title="Active, priced offers that are not sold out">Offers now</th>
+          <th class="ff-num" title="Of those, offers whose shop shows a crossed-out regular price">Deals now</th>
+          <th>Stop reason / error</th>
+          <th>Changed</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for row in rows %}
+        <tr>
+          <td><strong>{{ row.name }}</strong><br><code>{{ row.key }}</code></td>
+          <td>{{ row.pipeline|capfirst }}<br><span class="ff-muted">{{ row.department }}</span></td>
+          <td>{{ row.config_status }}</td>
+          {% if row.latest %}
+          <td>
+            {{ row.latest.finished_at|date:"Y-m-d H:i" }}<br>
+            <span class="ff-muted">{{ row.latest.command }},
+            {% if row.run_url %}<a href="{{ row.run_url }}" target="_blank" rel="noopener noreferrer">run {{ row.latest.run_id }}</a>{% else %}run {{ row.latest.run_id|truncatechars:12 }}{% endif %}</span><br>
+            <a href="{% url 'admin:catalogue_shopcheck_changelist' %}?source_key={{ row.key|urlencode }}">{{ row.checks }} check{{ row.checks|pluralize }}</a>
+            {% if row.idle_after %}<br><span class="ff-muted" title="Refreshes that had no offers of this shop due, so never contacted it">+{{ row.idle_after }} later with nothing due</span>{% endif %}
+          </td>
+          <td><span class="ff-badge ff-{{ row.latest.outcome }}">{{ row.latest.outcome }}</span></td>
+          <td class="ff-num">{{ row.latest.records_saved }} / {% if row.previous %}{{ row.previous.records_saved }}{% else %}-{% endif %}</td>
+          {% else %}
+          <td class="ff-muted">never checked</td>
+          <td>-</td>
+          <td class="ff-num">-</td>
+          {% endif %}
+          <td class="ff-num">{{ row.offers }}</td>
+          <td class="ff-num">{{ row.deals }}</td>
+          <td class="ff-reason">
+            {% if row.latest.stop_reason %}<strong>{{ row.latest.stop_reason }}</strong>{% endif %}
+            {% if row.latest.stop_reason and row.latest.error_summary %}<br>{% endif %}
+            {% if row.latest.error_summary %}<span class="ff-muted">{{ row.latest.error_summary }}</span>{% endif %}
+          </td>
+          <td>{% for change in row.changes %}<span class="ff-badge ff-change">{{ change }}</span> {% endfor %}</td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="10">No shop matches this filter.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

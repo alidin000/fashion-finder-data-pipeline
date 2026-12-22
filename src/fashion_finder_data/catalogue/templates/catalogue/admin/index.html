@@ -1,0 +1,19 @@
+{% extends "admin/index.html" %}
+{% block content %}
+<div id="content-main">
+  <div class="app-crawl module">
+    <table>
+      <caption>Crawl pipelines</caption>
+      <tr>
+        <th scope="row"><a href="{% url 'admin:pipelines' %}">Pipelines</a></th>
+        <td>Start a Clothes or Deals run; see the latest runs</td>
+      </tr>
+      <tr>
+        <th scope="row"><a href="{% url 'admin:shop-health' %}">Shop health</a></th>
+        <td>Which shops changed, failed or are blocked</td>
+      </tr>
+    </table>
+  </div>
+  {% include "admin/app_list.html" with app_list=app_list show_changelinks=True %}
+</div>
+{% endblock %}

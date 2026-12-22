@@ -15,7 +15,8 @@ ALLOWED_HOSTS = [
     if host.strip()
 ]
 INSTALLED_APPS = [
-    "django.contrib.admin",
+    # Django's admin with the Pipelines and Shop health pages (catalogue/admin_site.py).
+    "fashion_finder_data.django_project.admin_config.FashionFinderAdminConfig",
     "django.contrib.auth",
     "django.contrib.contenttypes",
     "django.contrib.sessions",
@@ -91,6 +92,9 @@ CSRF_TRUSTED_ORIGINS = [
     for origin in os.environ.get("FASHION_FINDER_CSRF_TRUSTED_ORIGINS", "").split(",")
     if origin.strip()
 ]
+# Behind an HTTPS proxy (Render) the admin's session and CSRF cookies must only travel
+# over HTTPS. Off by default so a local http:// admin still works.
+SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = os.environ.get("FASHION_FINDER_SECURE_COOKIES") == "1"
 if "*" in os.environ.get("FASHION_FINDER_CORS_ORIGINS", "").split(","):
     raise ValueError("CORS origins must be explicit")
 # The ingest audit lines (one per batch: token fingerprint, run id, counts) go to stderr,
@@ -102,6 +106,12 @@ LOGGING = {
     "handlers": {"audit": {"class": "logging.StreamHandler", "formatter": "audit"}},
     "loggers": {
         "fashion_finder_data.ingest.audit": {
+            "handlers": ["audit"],
+            "level": "INFO",
+            "propagate": False,
+        },
+        # Pipeline starts from the admin: user, workflow, inputs (never the GitHub token).
+        "fashion_finder_data.admin.audit": {
             "handlers": ["audit"],
             "level": "INFO",
             "propagate": False,
