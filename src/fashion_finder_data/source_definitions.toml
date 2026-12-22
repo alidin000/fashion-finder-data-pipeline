@@ -1254,6 +1254,152 @@ sitemaps = ["https://www.officemarket.hu/sitemap.xml"]
 # `collect --limit 5 --max-requests 20` on 2026-12-22: 5 of 5 saved; none with an old price.
 notes = "Office supplies. Product JSON-LD with HUF price and brand (Faber-Castell Grip 1345 pencil, 2059 Ft, 2026-12-22). Of 5 collected offers, 4 read as other and a school bag (iskolatáska) as fashion."
 
+# Specialist shops: optics, board games, 3D printing and crafts (2026-12-22). Found by
+# web search; each storefront answered robots.txt (no rule against FashionFinderBot or *)
+# and product pages with price data in HUF to the plain crawler, then a small `collect`.
+[sources.eoptika]
+name = "eOptika"
+host = "eoptika.hu"
+hosts = ["eoptika.hu"]
+status = "auto"
+# Contact lenses, glasses and sunglasses: sunglasses read as fashion accessories.
+department = "mixed"
+# robots.txt keeps the other countries' prefixes (/en/, /de/ ...) out.
+market_paths = ["/"]
+# robots.txt lists this index: one gzipped urlset of 31476 pages (2026-12-22). Its
+# sunglasses-sale page loads products by script (no product links in its HTML).
+sitemaps = ["https://eoptika.hu/sitemap.xml"]
+# `collect --limit 5 --max-requests 20` on 2026-12-22: 5 of 5 saved; none with an old price.
+notes = "Optician. Product JSON-LD with HUF price (Marciano by Guess GM 00006 sunglasses, 81400 Ft, 2026-12-22). All 5 collected offers read as fashion: 2 sunglasses and 3 optical frames (frames are borderline)."
+
+[sources.optikshop]
+name = "OptikShop"
+host = "optikshop.hu"
+hosts = ["optikshop.hu"]
+# Our probes on 2026-12-22 read robots.txt and a product page (HTTP 200), then the small
+# collect at 12:41 UTC got HTTP 403 for robots.txt, which stops the source.
+status = "blocked"
+department = "mixed"
+market_paths = ["/hu/"]
+# /hu/<category>/<id>--<slug>.html (PrestaShop).
+product_pattern = '/hu/[^/]+/[0-9]+-[^/]*\.html$'
+# "Akciós termékek", linked from https://optikshop.hu/hu/ ; 12 product links in its HTML
+# on 2026-12-22. robots.txt lists no sitemap.
+sale_urls = ["https://optikshop.hu/hu/akcios-termekek"]
+notes = "Glasses, frames, sunglasses and contact lenses. Product JSON-LD with HUF price (Airlite frame, 6900 Ft, 2026-12-22). Kept out of collect all after the 403."
+
+[sources.reflexshop]
+name = "Reflexshop"
+host = "reflexshop.hu"
+hosts = ["reflexshop.hu"]
+status = "auto"
+department = "toys"
+market_paths = ["/"]
+# "Akciós termékek", linked from https://reflexshop.hu/ ; 40 sitemap-listed product links
+# in its HTML on 2026-12-22.
+sale_urls = ["https://reflexshop.hu/akcios-termekek"]
+# robots.txt lists this index: one gzipped urlset of 21509 pages (2026-12-22).
+sitemaps = ["https://reflexshop.hu/sitemap.xml"]
+# `collect --limit 5 --max-requests 20` on 2026-12-22: 5 of 5 saved; none with an old price.
+notes = "Board games, puzzles, Rubik's cubes and collectibles. Product JSON-LD with HUF price and brand (Arkham Horror LCG expansion, 4790 Ft, 2026-12-22)."
+
+[sources.gemklub]
+name = "Gémklub"
+host = "gemklub.hu"
+hosts = ["www.gemklub.hu"]
+status = "auto"
+department = "toys"
+market_paths = ["/"]
+# "Akciós játékok", linked from https://www.gemklub.hu/ (it redirects to the shop's
+# special-price list); 22 sitemap-listed product links in its HTML on 2026-12-22.
+sale_urls = ["https://www.gemklub.hu/akcios-jatekok-01"]
+# robots.txt lists this urlset: 10584 pages, 10517 of them root slugs (2026-12-22).
+sitemaps = ["https://www.gemklub.hu/sitemap.xml"]
+# `collect --limit 5 --max-requests 20` on 2026-12-22: 5 of 5 saved (after the lower-case
+# pricecurrency fix; the first run rejected all 5 for a missing currency); none with an
+# old price.
+notes = "Board game publisher's own shop. Product microdata with the price (Flip Voyage, 12990 Ft, 2026-12-22); its currency is marked itemprop=\"pricecurrency\" (lower case) with HUF."
+
+[sources.tarsasjatekmania]
+name = "Társasjáték Mánia"
+host = "tarsasjatekmania.hu"
+hosts = ["www.tarsasjatekmania.hu"]
+status = "auto"
+department = "toys"
+market_paths = ["/"]
+# robots.txt lists this urlset of 6308 pages (2026-12-22). Its /akcio page showed no
+# product links in plain HTML, so it is not used.
+sitemaps = ["https://www.tarsasjatekmania.hu/sitemap.xml"]
+# `collect --limit 5 --max-requests 20` on 2026-12-22: 5 of 5 saved (after the same fix as
+# Gémklub); none with an old price.
+notes = "Board game shop (same shop platform as Gémklub). Product microdata with the price (Creatures & Cupcakes, 6190 Ft, 2026-12-22); its currency is marked itemprop=\"pricecurrency\" (lower case) with HUF."
+
+[sources.tarsasjatekdiszkont]
+name = "Társasjátékdiszkont"
+host = "tarsasjatekdiszkont.hu"
+hosts = ["www.tarsasjatekdiszkont.hu"]
+status = "auto"
+department = "toys"
+market_paths = ["/"]
+# robots.txt lists this index: one gzipped urlset of 6476 pages (2026-12-22); products
+# are root slugs and /spd/<code>/<slug>. Its sale pages show no product links in plain
+# HTML, so none is used.
+sitemaps = ["https://www.tarsasjatekdiszkont.hu/sitemap.xml"]
+# `collect --limit 5 --max-requests 20` on 2026-12-22: 5 of 5 saved; none with an old price.
+notes = "Board game shop. Product JSON-LD with HUF price and brand (Honfoglaló, 12210 Ft, 2026-12-22)."
+
+[sources.jake3d]
+name = "3DJake"
+host = "3djake.hu"
+hosts = ["www.3djake.hu"]
+status = "auto"
+# 3D printers, filament, resin and spare parts.
+department = "electronics"
+market_paths = ["/"]
+# "Akciók", linked from https://www.3djake.hu/ ; 39 product links in its HTML that the
+# product sitemap lists, on 2026-12-22.
+sale_urls = ["https://www.3djake.hu/akciok"]
+# robots.txt lists seven sitemaps; sitemap-p.xml is the product urlset (8465 pages).
+sitemaps = ["https://www.3djake.hu/sitemap-p.xml"]
+# `collect --limit 5 --max-requests 20` on 2026-12-22: 5 of 5 saved; none with an old price.
+notes = "3D printing shop (Hungarian storefront of an Austrian retailer). Product JSON-LD with HUF price and brand (Elegoo PLA Galaxy Purple, 6168 Ft, 2026-12-22)."
+
+[sources.butika]
+name = "Butika"
+host = "butika.hu"
+hosts = ["www.butika.hu"]
+# `collect --limit 5 --max-requests 20` on 2026-12-22, run twice: 1 of 5 saved each time.
+# The sitemap mixes categories, brand pages and products under the same root-slug shape,
+# so the shape probes hit category pages (no Product data) and skipped the products.
+status = "candidate"
+# Yarn, sewing, patchwork and craft supplies.
+department = "mixed"
+market_paths = ["/"]
+# "Kiárusítás", linked from https://www.butika.hu/ ; 42 product links in its HTML on
+# 2026-12-22.
+sale_urls = ["https://www.butika.hu/kiarusitas"]
+# robots.txt lists this index; 1_hu_0_sitemap.xml held 9469 pages (2026-12-22), beside
+# blog and FAQ sitemaps.
+sitemaps = ["https://www.butika.hu/sitemap.xml"]
+sitemap_follow = '1_hu_0_sitemap'
+notes = "Craft webshop (PrestaShop). Product JSON-LD with HUF price (candle spikes for wreaths, 1450 Ft, 2026-12-22). Not in collect all: product URLs have no shape that sets them apart from categories, so a small collect saves 1 of 5."
+
+[sources.orak]
+name = "Órák.hu"
+host = "orak.hu"
+# Its Casio range lives on casio.orak.hu, which the sale page links to.
+hosts = ["www.orak.hu", "casio.orak.hu"]
+# `collect` on 2026-12-22 stopped before any product: /.well-known/tdmrep.json answered 200
+# with a body that is not TDMRep JSON, which the crawler reads as an unreadable file.
+status = "candidate"
+# Watches, straps, clasps, watch boxes and batteries; watches read as fashion accessories.
+department = "mixed"
+market_paths = ["/"]
+# "Akciós órák", linked from https://www.orak.hu/ ; 21 Casio product links in its HTML on
+# 2026-12-22. robots.txt lists no sitemap and asks for Crawl-delay: 20.
+sale_urls = ["https://www.orak.hu/akciosorak.html"]
+notes = "Watch shop. A Casio product page gave Product JSON-LD with HUF price and brand (Casio Baby-G BA-110SC-2AER, 31490 Ft, 2026-12-22). Not collected: its TDMRep file is unreadable to the crawler (2026-12-22)."
+
 [sources.vinted]
 name = "Vinted"
 host = "vinted.hu"
