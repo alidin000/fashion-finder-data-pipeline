@@ -1564,11 +1564,14 @@ market_paths = ["/hu/"]
 sitemaps = ["https://www.bortarsasag.hu/sitemap/sitemap-products-hu.xml"]
 notes = "Wine shop chain. A 2026-12-22 sample: 'PANNONHALMI FŐAPÁTSÁG Infusio 2024 Magnum' at 38500 Ft in Product JSON-LD."
 
+# Held out of `collect all` (2026-12-22): docs/general-deals-expansion-plan.md asks for a
+# pharmacy boundary first (no prescription-only medicines as deals; start with
+# cosmetics, baby and general wellness). This sitemap mixes medicines with those.
 [sources.zue]
 name = "ZUE Online Patika"
 host = "zue.hu"
 hosts = ["zue.hu"]
-status = "auto"
+status = "candidate"
 department = "beauty"
 market_paths = ["/"]
 # Products sit at /<name>; /en/spd/<id>/... repeats them in English.
@@ -1679,6 +1682,121 @@ product_pattern = '_z[0-9]+/$'
 sitemaps = ["https://www.parfimo.hu/sitemap.xml"]
 sitemap_follow = '/sitemap_products\.xml'
 notes = "Perfume and cosmetics; the Hungarian storefront of a Czech company (Árukereső store page). A 2026-12-22 sample: 'La Roche-Posay Cicaplast Levres' at 2920 Ft in Product JSON-LD."
+
+# Held out of `collect all` (2026-12-22): docs/general-deals-expansion-plan.md asks for a
+# pharmacy boundary first (no prescription-only medicines as deals; start with
+# cosmetics, baby and general wellness). This sitemap mixes medicines with those.
+[sources.pingvinpatika]
+name = "Pingvin Patika"
+host = "pingvinpatika.hu"
+hosts = ["pingvinpatika.hu"]
+status = "candidate"
+department = "beauty"
+market_paths = ["/"]
+# Products sit at /<name>; categories under /termekeink/ and offers under /ajanlataink/.
+product_pattern = '^https://pingvinpatika\.hu/[^/?#.]+$'
+# robots.txt lists this index of two sitemaps (5,993 URLs in the first on 2026-12-22).
+sitemaps = ["https://pingvinpatika.hu/media/sitemap/sitemap.xml"]
+notes = "Pharmacy chain webshop (Szeged): over-the-counter medicines, cosmetics, health foods. Its offers page (/ajanlataink) showed brand offers but no product links in its HTML on 2026-12-22. A sample: 'Tena ProSkin hajmosó sapka' at 3221 Ft in Product JSON-LD."
+
+[sources.petpassion]
+name = "PetPassion"
+host = "petpassion.hu"
+hosts = ["www.petpassion.hu"]
+status = "auto"
+department = "pets"
+market_paths = ["/"]
+# Products and categories share the /<name> shape and categories come first, so a
+# product_pattern made a 5-offer collect read only categories (2026-12-22); with none,
+# discovery learns the product shape, and product entries carry an <image:image>.
+# robots.txt lists sitemap.xml, an index of one gzipped sitemap (7,437 URLs on 2026-12-22).
+sitemaps = ["https://www.petpassion.hu/sitemap.xml"]
+notes = "Pet food and supplies. A 2026-12-22 sample: 'Trixie Mini Tüskés Apport, 10 cm' at 1190 Ft in Product JSON-LD."
+
+[sources.whiskynet]
+name = "WhiskyNet"
+host = "whiskynet.hu"
+hosts = ["www.whiskynet.hu"]
+status = "auto"
+department = "food"
+market_paths = ["/"]
+# Product URLs end in the bottle size ("-07l-40", "-075l"); categories (vodka_1993),
+# brands (-m-<id>) and articles share the /<name> shape. A looser pattern made the
+# 2026-12-22 collect read only category pages.
+product_pattern = '^https://www\.whiskynet\.hu/[^/?#._]*[0-9]-?l(-[^/?#._]*)?$'
+# Linked from https://www.whiskynet.hu/ ; 22 links of the product shape in its HTML on
+# 2026-12-22.
+sale_urls = ["https://www.whiskynet.hu/akcio_1976"]
+# robots.txt lists one sitemap mixing products and categories (6,995 URLs on 2026-12-22).
+sitemaps = ["https://whiskynet.hu/sitemap.xml"]
+notes = "Spirits and wine shop (GoodSpirit shops, Budapest). A 2026-12-22 sample: 'Planteray 3 Stars Eco Pouch rum' at 26990 Ft in Product JSON-LD."
+
+[sources.alkoholnet]
+name = "Alkoholnet"
+host = "alkoholnet.hu"
+hosts = ["alkoholnet.hu"]
+status = "auto"
+department = "food"
+market_paths = ["/"]
+# Products sit at /<NAME>; half the sitemap repeats them under /en/.
+product_pattern = '^https://alkoholnet\.hu/[^/?#.]+$'
+# robots.txt lists sitemap.xml, an index of one gzipped sitemap (11,244 URLs on 2026-12-22).
+sitemaps = ["https://alkoholnet.hu/sitemap.xml"]
+notes = "Wine and spirits webshop. A 2026-12-22 sample: 'SERESIN ESTATE ICON SUN&MOON PINOT NOIR 2016' at 39890 Ft in Product JSON-LD."
+
+[sources.drinkcentrum]
+name = "DrinkCentrum"
+host = "drinkcentrum.hu"
+hosts = ["drinkcentrum.hu"]
+status = "auto"
+department = "food"
+market_paths = ["/termek-adatai/"]
+product_pattern = '/termek-adatai/[^/?#]+$'
+# robots.txt lists one sitemap; 2,626 of its 3,399 URLs are /termek-adatai/ product pages
+# (2026-12-22).
+sitemaps = ["https://drinkcentrum.hu/sitemap.xml"]
+notes = "Spirits and drinks webshop. A 2026-12-22 sample: 'El Jimador Tequila Reposado 0,7L' at 8430 Ft in Product JSON-LD."
+
+# Held out of `collect all` (2026-12-22): docs/general-deals-expansion-plan.md asks for a
+# pharmacy boundary first (no prescription-only medicines as deals; start with
+# cosmetics, baby and general wellness). This sitemap mixes medicines with those.
+[sources.patika24]
+name = "Patika24"
+host = "patika24.hu"
+hosts = ["www.patika24.hu"]
+status = "candidate"
+department = "beauty"
+market_paths = ["/"]
+# robots.txt lists sitemap.xml, an index of one gzipped sitemap (7,207 URLs on
+# 2026-12-22) mixing products with categories.
+sitemaps = ["https://www.patika24.hu/sitemap.xml"]
+notes = "Pharmacy webshop; storefront from the owner's plan. A 2026-12-22 sample: 'HERBIOVIT vadgesztenye lábkrém 250 ml' at 2990 Ft in Product JSON-LD."
+
+[sources.petissimo]
+name = "Petissimo"
+host = "petissimo.hu"
+hosts = ["www.petissimo.hu"]
+status = "auto"
+department = "pets"
+market_paths = ["/"]
+product_pattern = '\.html$'
+# robots.txt lists one sitemap; 4,975 of its 5,679 URLs are .html product pages
+# (2026-12-22).
+sitemaps = ["https://www.petissimo.hu/sitemap.xml"]
+notes = "Pet food, accessories and animal care; storefront from the owner's plan. A 2026-12-22 sample: 'Flamingo Dungo latex kutyajáték' at 3359 Ft in Product JSON-LD. The same day's 5-page collect saved 2: three pages list sizes at different prices on one URL, which the reader refuses."
+
+[sources.rossmann]
+name = "Rossmann"
+host = "rossmann.hu"
+hosts = ["shop.rossmann.hu"]
+status = "auto"
+department = "beauty"
+market_paths = ["/termek/"]
+product_pattern = '/termek/[^/?#]+$'
+# robots.txt lists sitemap.xml; sitemap-products.xml holds 15,505 URLs (2026-12-22).
+sitemaps = ["https://shop.rossmann.hu/sitemap.xml"]
+sitemap_follow = 'sitemap-products'
+notes = "Drugstore webshop (shop.rossmann.hu; a product URL from www.rossmann.hu's sitemap gave 404 the same day): beauty and personal care, with some household, baby and food. A 2026-12-22 sample: 'Paw Patrol kéztisztító gél - 35 ml' at 1199 Ft in Product JSON-LD."
 
 [sources.demo]
 name = "Demo"
