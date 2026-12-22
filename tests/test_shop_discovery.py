@@ -512,10 +512,12 @@ def test_requests_scrapy_drops_without_an_answer_do_not_stall_the_shop() -> None
     source = SOURCES["astratex"]
     state = CrawlState()
     spider = ProductSpider([source], state, 3)
-    assert [request.meta["kind"] for request in spider.start_requests()] == ["sitemap"]
+    kinds = [request.meta["kind"] for request in spider.start_requests()]
+    assert kinds == ["home", "sitemap"]  # the home page is read for sale pages first
     resumed = spider._unblocked()
     assert [request.url for request in resumed] == ["https://astratex.hu/"]  # walk instead
     assert state.skipped["astratex"]["sitemap request lost without an answer"] == 1
+    assert state.skipped["astratex"]["sale page lost without an answer"] == 1  # the home page
     assert spider.awaiting["astratex"] == {"https://astratex.hu/"}  # just asked: not lost
     assert state.errors.get("astratex") is None
     assert spider._unblocked() == []  # the home page is lost too: nothing left to try

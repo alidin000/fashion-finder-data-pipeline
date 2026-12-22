@@ -553,7 +553,10 @@ def run_discovery_api(
             "results": dict(counts.get(source.key, Counter())),
             "field_coverage": field_coverage(offers),
             "errors": dict(Counter(state.errors.get(source.key, [])).most_common(10)),
-            "crawl": telemetry.as_dict() if telemetry else {},
+            "crawl": {
+                **(telemetry.as_dict() if telemetry else {}),
+                "sale_pages_found": list(getattr(state, "sale_pages", {}).get(source.key, [])),
+            },
         }
     return {
         "run_id": run_id,

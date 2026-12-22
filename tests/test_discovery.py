@@ -148,7 +148,8 @@ def test_best_effort_shop_without_a_start_url_reads_its_sitemaps_from_robots(tmp
     source = load_definitions(path)["newshop"]
     assert source.crawl_enabled and source.collect_by_default
 
-    [request] = list(ProductSpider([source], CrawlState(), 5).start_requests())
+    home, request = ProductSpider([source], CrawlState(), 5).start_requests()
+    assert (home.url, home.meta["kind"]) == ("https://www.newshop.hu/", "home")  # sale pages
     assert request.url == "https://www.newshop.hu/robots.txt"
     assert request.meta["kind"] == "robots-sitemaps"
     # Only best-effort shops get the fallback; a candidate still needs a start URL.

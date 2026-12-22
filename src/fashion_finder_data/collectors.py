@@ -13,6 +13,7 @@ import json
 import re
 import time
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from decimal import Decimal
@@ -23,7 +24,7 @@ import scrapy
 from scrapy import signals
 from scrapy.crawler import Crawler, CrawlerProcess
 from scrapy.exceptions import DontCloseSpider, IgnoreRequest
-from scrapy.http import Response
+from scrapy.http import Response, TextResponse
 from scrapy.utils.reactor import is_reactor_installed
 from scrapy_playwright.page import PageMethod
 
@@ -59,6 +60,7 @@ from .shape_learning import ShapeLearner
 from .sources import (
     CRAWL_SOURCES,
     JSON_LISTINGS,
+    ROBOTS_TOKEN,
     SOURCES,  # noqa: F401 - compatibility for existing callers
     USER_AGENT,  # noqa: F401 - compatibility for existing callers
     Source,
@@ -66,6 +68,7 @@ from .sources import (
     user_agent,
 )
 from .structured_data import MISSING, extract, same_page
+from .taxonomy import fold
 
 MAX_LIMIT = 60_000
 MAX_REQUESTS = 5_000
@@ -236,6 +239,80 @@ def not_shop_page(url: str) -> bool:
         {segment.lower().rsplit(".", 1)[0] for segment in path.split("/") if segment}
         & NOT_SHOP_PAGES
     )
+
+
+# Words (accents folded) that name a sale or offers page, matched as whole words of a
+# link's text or URL: akció/akciós/akciók, leárazás, leértékelt, kiárusítás,
+# árzuhanás, árcsökkentés, outlet, ajánlatok, kedvezmények and English sale words.
+# Single words that also name other pages are left out: "ajánlat" (a quote request),
+# "kedvezmény" (loyalty and bulk-buying pages).
+SALE_WORD = re.compile(
+    r"(?:akcio|learaz|leertekel|kiarusit|arzuhan|arcsokkent|outlet)[a-z]*"
+    r"|ajanlatok|ajanlataink|kedvezmenyek|kedvezmenyes|sale|offers?|deals?"
+)
+# Discovery reads this many sale pages found on a home page, at most.
+MAX_FOUND_SALE_PAGES = 3
+# A link whose text names a price ("Akciós póló 4 990 Ft") is a product card.
+PRICE_TEXT = re.compile(r"\d\s*(?:ft|huf)\b")
+
+
+def says_sale(text: str) -> bool:
+    """Whether the text holds a sale word (accents and case folded)."""
+    return any(SALE_WORD.fullmatch(word) for word in re.findall(r"[a-z0-9]+", fold(text)))
+
+
+def sale_page_links(
+    response: Response,
+    source: Source,
+    allowed: Callable[[str], bool] | None = None,
+    limit: int = MAX_FOUND_SALE_PAGES,
+) -> list[str]:
+    """The shop's own sale pages a home page links, best first.
+
+    A link counts when its URL or its text says sale (``says_sale``). One whose URL
+    says so ranks above one whose text alone does, then the shallower path, then
+    the first on the page. Links must be the shop's own storefront pages
+    (``allowed_url``), allowed by ``allowed(url)`` (robots.txt), and not a product
+    (``product_pattern``, or a card that names a price), asset, other-market,
+    account, cart, help or blog page. The query is kept only when it says sale
+    (``?filter=sale``) or the path is a script (``list.php?id=5``).
+    """
+    if not isinstance(response, TextResponse):
+        return []
+    found: dict[str, tuple[int, int, int]] = {}
+    for position, anchor in enumerate(response.css("a[href]")):
+        try:
+            parts = urlsplit(response.urljoin(anchor.attrib["href"].strip()))
+        except ValueError:
+            continue
+        query = parts.query if says_sale(parts.query) or DYNAMIC_PATH.search(parts.path) else ""
+        url = urlunsplit((parts.scheme, parts.netloc, parts.path, query, ""))
+        if (
+            not allowed_url(source, url)
+            or ASSET_PATH.search(parts.path)
+            or not_shop_page(url)
+            or is_other_market(url)
+            or (source.product_pattern and re.search(source.product_pattern, url, re.IGNORECASE))
+        ):
+            continue
+        text = " ".join(
+            [
+                *anchor.xpath(".//text()").getall(),
+                anchor.attrib.get("title", ""),
+                anchor.attrib.get("aria-label", ""),
+                *anchor.css("img::attr(alt)").getall(),
+            ]
+        )
+        if PRICE_TEXT.search(fold(text)):
+            continue
+        in_url, in_text = says_sale(f"{parts.path} {query}"), says_sale(text)
+        if not in_url and not in_text:
+            continue
+        rank = (-(2 * in_url + in_text), parts.path.count("/"), position)
+        if url not in found or rank < found[url]:
+            found[url] = rank
+    ranked = sorted(found, key=found.__getitem__)
+    return [url for url in ranked if allowed is None or allowed(url)][:limit]
 
 
 def extract_hm_cards(
@@ -657,6 +734,8 @@ class CrawlState:
     listing_totals: dict[str, int] = field(default_factory=dict)
     # URL shape -> [pages with a product, pages without], for shops learned this run.
     product_shapes: dict[str, dict[str, list[int]]] = field(default_factory=dict)
+    # Sale pages found on each shop's home page this run (none configured).
+    sale_pages: dict[str, list[str]] = field(default_factory=dict)
 
     def error(self, source: str, message: str) -> None:
         self.errors.setdefault(source, []).append(message)
@@ -678,6 +757,9 @@ class PlanEntry:
 
 # Request kinds a browser-rendered shop loads in Chromium; the rest stay plain HTTP.
 BROWSER_KINDS = frozenset({"product", "listing"})
+# Requests discovery waits for before ordering products: a sale page, or the home
+# page read to find sale pages.
+SALE_KINDS = frozenset({"sale", "home"})
 
 JS_MARKERS = re.compile(
     rb'id="__next"|id="root"\s*>\s*</div>|ng-version=|data-reactroot|"serverRenderingMode"\s*:\s*"csr"'
@@ -759,13 +841,28 @@ class ProductSpider(scrapy.Spider):
         self.pending_sales: Counter = Counter()
         self.waiting_for_sales: set[str] = set()  # sitemaps read, sale pages not yet
         self.own_pages: dict[str, set[str]] = {}  # products stored from their own page
+        self.robots: dict[str, Any] = {}  # host:port -> robots.txt rules read this run
         self._restore()
 
     @classmethod
     def from_crawler(cls, crawler: Crawler, *args: Any, **kwargs: Any) -> ProductSpider:
         spider = super().from_crawler(crawler, *args, **kwargs)
         crawler.signals.connect(spider._idle, signal=signals.spider_idle)
+        crawler.signals.connect(spider._robots_parsed, signal=signals.robots_parsed)
         return spider
+
+    def _robots_parsed(self, robotparser: Any, request: scrapy.Request, **kwargs: Any) -> None:
+        """Keep each host's robots.txt rules, to pick only links the shop allows."""
+        self.robots[urlsplit(request.url).netloc] = robotparser
+
+    def _robots_allow(self, url: str) -> bool:
+        """robots.txt allows the URL, as far as this run has read it.
+
+        A host whose rules were not read here (or a robots.txt that allows all) is
+        not refused; the robots middleware still checks the request when it is sent.
+        """
+        rules = self.robots.get(urlsplit(url).netloc)
+        return rules is None or bool(rules.allowed(url, ROBOTS_TOKEN))
 
     def _idle(self) -> None:
         """Move on from answers that will never come, before the crawl closes.
@@ -932,6 +1029,7 @@ class ProductSpider(scrapy.Spider):
             "sitemap": self.parse_sitemap,
             "robots-sitemaps": self.parse_robots_sitemaps,
             "sale": self.parse_sale,
+            "home": self.parse_home,
         }.get(kind, self.parse_page if kind == "listing" else self.parse_product)
         run_id = self.run_ids.get(source.key)
         if self.store is not None and run_id:
@@ -939,7 +1037,7 @@ class ProductSpider(scrapy.Spider):
         if kind == "sitemap":
             self.pending_sitemaps[source.key] += 1
             self.requested_sitemaps.setdefault(source.key, set()).add(url)
-        if kind == "sale":
+        if kind in SALE_KINDS:
             self.pending_sales[source.key] += 1
         return scrapy.Request(
             url,
@@ -995,6 +1093,8 @@ class ProductSpider(scrapy.Spider):
             if self._reads_sale_pages(source, entries):
                 for url in source.sale_urls:
                     yield self._request(source, url, "sale", reason="sale page")
+                if not source.sale_urls:  # look for them on the home page
+                    yield self._request(source, self._home(source), "home", reason="sale pages")
             for entry in entries:
                 if entry.kind in {"listing", "product"} and not allowed_url(source, entry.url):
                     self.state.error(source.key, "input URL is outside the Hungarian storefront")
@@ -1060,7 +1160,7 @@ class ProductSpider(scrapy.Spider):
         source = next((item for item in self.sources if item.key == source_key), None)
         if request.meta.get("kind") == "sitemap" and source is not None:
             return list(self._sitemap_finished(source))
-        if request.meta.get("kind") == "sale" and source is not None:
+        if request.meta.get("kind") in SALE_KINDS and source is not None:
             return list(self._sale_answered(source))
         if request.meta.get("kind") == "product" and source is not None:
             # A skipped request (budget spent, shop stopped) says nothing about its shape.
@@ -1183,15 +1283,36 @@ class ProductSpider(scrapy.Spider):
 
     # ---------------------------------------------------------------- sale pages
     def _reads_sale_pages(self, source: Source, entries: list[PlanEntry]) -> bool:
-        """Discovery that learns from sitemaps reads the shop's sale pages first."""
+        """Discovery that learns from sitemaps reads the shop's sale pages first.
+
+        They are the configured ``sale_urls``, else those its home page links
+        (unless the source sets ``sale_discovery = false``).
+        """
         return (
-            bool(source.sale_urls)
+            (bool(source.sale_urls) or source.sale_discovery)
             and self.mode == "auto"
             and not self.refreshing
             and not self.benchmark_pages
             and source.key not in self.plans
             and all(entry.kind in {"sitemap", "robots-sitemaps"} for entry in entries)
         )
+
+    def parse_home(self, response: Response, source: Source):
+        """Follow the sale pages the home page links (at most three), like sale_urls."""
+        self._done(source.key, response)
+        found: list[str] = []
+        if response.status == 200:
+            found = sale_page_links(response, source, self._robots_allow)
+            if not found:
+                self.state.skip(source.key, "home page links no sale page")
+        else:
+            self.state.skip(source.key, f"home page HTTP {response.status}")
+        self.state.sale_pages[source.key] = found
+        if found:
+            self.logger.info("%s: sale pages from the home page: %s", source.key, found)
+        for url in found:  # counted as pending before the home page is let go
+            yield self._request(source, url, "sale", reason="sale page on the home page")
+        yield from self._sale_answered(source)
 
     def parse_sale(self, response: Response, source: Source):
         self._done(source.key, response)
@@ -1537,11 +1658,16 @@ class ProductSpider(scrapy.Spider):
         if not self._can_walk(source):
             return
         self.walks.add(source.key)
+        self.state.skip(source.key, "no product sitemap: walking the shop from its home page")
+        self.learners[source.key] = ShapeLearner.for_walk([self._home(source)])
+        yield from self._learner_requests(source)
+
+    @staticmethod
+    def _home(source: Source) -> str:
+        """The shop's home page for our market: its first market path on its first host."""
         host = source.hosts[0] if source.hosts else source.host
         path = source.market_paths[0] if source.market_paths else "/"
-        self.state.skip(source.key, "no product sitemap: walking the shop from its home page")
-        self.learners[source.key] = ShapeLearner.for_walk([f"https://{host}{path}"])
-        yield from self._learner_requests(source)
+        return f"https://{host}{path}"
 
     def _learned(
         self, source: Source, url: str, stored: bool, answered: bool = True, *, gone: bool = False

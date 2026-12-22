@@ -87,6 +87,7 @@ FIELDS = {
     "listing",
     "category_urls",
     "sale_urls",
+    "sale_discovery",
     "sitemaps",
     "sitemap_follow",
     "sitemap_hosts",
@@ -161,6 +162,9 @@ class Source:
     # The shop's own sale listing pages: discovery reads them first, so products
     # linked there are fetched before the rest of the sitemap.
     sale_urls: tuple[str, ...] = ()
+    # With no sale_urls, discovery looks for sale pages linked from the home page;
+    # false turns that off (configured sale_urls are always read).
+    sale_discovery: bool = True
     # Sitemap or sitemap-index URLs for product discovery.
     sitemaps: tuple[str, ...] = ()
     # Regular expression a child sitemap URL must match to be followed.
@@ -329,6 +333,9 @@ def _source(key: str, raw: dict[str, Any]) -> Source:
     if rendering not in RENDERINGS:
         raise ValueError(f"{key}: rendering must be one of {RENDERINGS}")
     concurrency = values.get("max_concurrency", 1)
+    sale_discovery = values.get("sale_discovery", True)
+    if not isinstance(sale_discovery, bool):
+        raise TypeError(f"{key}: sale_discovery must be true or false")
     department = values.get("department", "fashion")
     if department not in SOURCE_DEPARTMENTS:
         raise ValueError(f"{key}: department must be one of {sorted(SOURCE_DEPARTMENTS)}")
@@ -348,6 +355,7 @@ def _source(key: str, raw: dict[str, Any]) -> Source:
         hosts=_strings(values.get("hosts", []), "hosts"),
         category_urls=_strings(values.get("category_urls", []), "category_urls"),
         sale_urls=_strings(values.get("sale_urls", []), "sale_urls"),
+        sale_discovery=sale_discovery,
         sitemaps=_strings(values.get("sitemaps", []), "sitemaps"),
         sitemap_follow=values.get("sitemap_follow"),
         sitemap_hosts=_strings(values.get("sitemap_hosts", []), "sitemap_hosts"),

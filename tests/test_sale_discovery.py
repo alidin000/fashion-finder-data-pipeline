@@ -260,3 +260,161 @@ def test_a_local_run_keeps_the_product_pages_record_when_a_list_entry_came_first
     report = ingest_records(database, tmp_path, "ccc", [listed, own], archive=False)
     assert [row["original_price_amount"] for row in offer_rows(database)] == ["32995"]
     assert report["duplicates_in_run"] == 1
+
+
+# ------------------------------------------------- sale pages found on the home page
+# A made-up shop and synthetic pages: discovery finds the sale pages itself.
+SHOP = "https://www.shop.hu"
+HOME_LINKS = [
+    ("/kosar", "Kosár"),
+    ("/c/123", "Akciók"),  # only the text says sale
+    ("/akcios-termekek", '<img src="/banner.jpg" alt="Téli akció">'),  # URL and alt text
+    ("/noi/outlet", "Női"),  # only the URL says sale
+    ("/learazas/", "LEÁRAZÁS -50%"),
+    ("/termek/akcios-polo", "Akciós póló"),  # a product page (product_pattern)
+    ("/akcios-noi-sapka-77", "Akciós női sapka 4 990 Ft"),  # a product card: a price
+    ("/fiokom/akcioim", "Akcióim"),  # the customer's account
+    ("https://www.other.hu/akcio", "Akció"),  # another site
+    ("/blog/akcios-tippek", "Akciós tippek"),
+    ("/akcios-katalogus.pdf", "Akciós katalógus"),
+    ("/ajanlatkeres", "Ajánlatkérés"),  # a quote request, not offers
+    ("/ujdonsagok", "Újdonságok"),
+    ("/c/123#top", "Akciók"),  # the same page again
+]
+FOUND = [f"{SHOP}/akcios-termekek", f"{SHOP}/learazas/", f"{SHOP}/noi/outlet"]
+LISTED = [f"{SHOP}/termek/modell-{n}" for n in range(1, 7)]  # the sitemap's products
+ON_SALE_HERE = [f"{SHOP}/termek/sapka-1", f"{SHOP}/termek/sal-2"]  # not in the sitemap
+
+
+def shop(**changes):
+    from fashion_finder_data.sources import Source
+
+    source = Source(
+        "shop",
+        "shop.hu",
+        None,
+        None,
+        r"/termek/[a-z0-9-]+$",
+        hosts=("www.shop.hu",),
+        market_paths=("/",),
+        status="auto",
+        sitemaps=(f"{SHOP}/sitemap.xml",),
+    )
+    return replace(source, **changes)
+
+
+def page(request: Request, links: list[tuple[str, str]], status: int = 200) -> HtmlResponse:
+    body = "".join(f'<a href="{href}">{text}</a>' for href, text in links)
+    return HtmlResponse(
+        request.url,
+        status=status,
+        body=f"<html><body>{body}</body></html>".encode(),
+        encoding="utf-8",
+        request=request,
+    )
+
+
+def answer_all(spider: ProductSpider, queue: list[Request], pages: dict) -> list[str]:
+    """Answer each request like the shop would; return the product pages fetched."""
+    fetched = []
+    while queue:
+        request = queue.pop(0)
+        if "/termek/" in request.url:
+            fetched.append(request.url)
+            response = product(request)
+        else:
+            response = page(request, pages.get(request.url, []))
+        queue += list(request.callback(response, **request.cb_kwargs))
+    return fetched
+
+
+def test_sale_pages_on_the_home_page_are_ranked_and_other_links_ignored() -> None:
+    from fashion_finder_data.collectors import sale_page_links
+
+    home = page(Request(f"{SHOP}/"), HOME_LINKS)
+    # URL and text say sale, then the URL alone, then the text alone; shallower first.
+    assert sale_page_links(home, shop(), limit=10) == [*FOUND, f"{SHOP}/c/123"]
+
+
+def test_sale_pages_found_on_the_home_page_are_read_before_the_sitemap() -> None:
+    source = shop()
+    state = CrawlState()
+    spider = ProductSpider([source], state, 3)
+    home, index = spider.start_requests()
+    assert (home.url, home.meta["kind"], index.meta["kind"]) == (f"{SHOP}/", "home", "sitemap")
+    assert list(spider.parse_sitemap(sitemap(index, LISTED), source)) == []  # waits
+    sales = list(spider.parse_home(page(home, HOME_LINKS), source))
+    assert [(request.url, request.meta["kind"]) for request in sales] == [
+        (url, "sale") for url in FOUND
+    ]
+    assert state.sale_pages["shop"] == FOUND  # for the run report
+    pages = {FOUND[0]: [(url, "x") for url in ON_SALE_HERE] + [("/kosar", "Kosár")]}
+    fetched = answer_all(spider, sales, pages)
+    assert fetched == [*ON_SALE_HERE, LISTED[0]]
+
+
+def test_links_robots_txt_disallows_are_not_picked() -> None:
+    from scrapy.robotstxt import ProtegoRobotParser
+
+    source = shop()
+    spider = ProductSpider([source], CrawlState(), 3)
+    home, _ = spider.start_requests()
+    rules = b"User-agent: FashionFinderBot\nDisallow: /akcios\n"
+    spider._robots_parsed(robotparser=ProtegoRobotParser(rules, None), request=home)
+    sales = list(spider.parse_home(page(home, HOME_LINKS), source))
+    assert [request.url for request in sales] == [*FOUND[1:], f"{SHOP}/c/123"]
+
+
+def test_configured_sale_pages_win_and_a_shop_can_opt_out(tmp_path) -> None:
+    import pytest
+
+    from fashion_finder_data.sources import load_definitions
+
+    configured = shop(sale_urls=(f"{SHOP}/sale",))
+    requests = ProductSpider([configured], CrawlState(), 3).start_requests()
+    assert [(request.url, request.meta["kind"]) for request in requests] == [
+        (f"{SHOP}/sale", "sale"),
+        (f"{SHOP}/sitemap.xml", "sitemap"),
+    ]
+    path = tmp_path / "sources.toml"
+    shop_toml = '[sources.shop]\nhost = "shop.hu"\nstatus = "auto"\nmarket_paths = ["/"]\n'
+    path.write_text(shop_toml + "sale_discovery = false\n", encoding="utf-8")
+    opted_out = load_definitions(path)["shop"]
+    kinds = [
+        request.meta["kind"]
+        for request in ProductSpider([opted_out], CrawlState(), 3).start_requests()
+    ]
+    assert kinds == ["robots-sitemaps"]
+    path.write_text(shop_toml + 'sale_discovery = "no"\n', encoding="utf-8")
+    with pytest.raises(TypeError, match="sale_discovery"):
+        load_definitions(path)
+    refresh = ProductSpider([shop()], CrawlState(), 3, mode="refresh")
+    assert all(request.meta["kind"] != "home" for request in refresh.start_requests())
+
+
+def test_a_home_page_that_fails_or_links_no_sale_page_does_not_hold_up_discovery() -> None:
+    from scrapy.http import Response
+
+    def failed(spider, home):
+        failure = Failure(ConnectionRefusedError("refused"))
+        failure.request = home
+        return spider.failed(failure)
+
+    answers = {
+        "unreachable": failed,
+        "HTTP 404": lambda spider, home: spider.parse_home(page(home, [], 404), shop()),
+        "no sale link": lambda spider, home: spider.parse_home(
+            page(home, HOME_LINKS[-2:-1]), shop()
+        ),
+        "not a web page": lambda spider, home: spider.parse_home(
+            Response(home.url, body=b"\x89PNG", request=home), shop()
+        ),
+    }
+    for case, answer in answers.items():
+        state = CrawlState()
+        spider = ProductSpider([shop()], state, 3)
+        home, index = spider.start_requests()
+        assert list(spider.parse_sitemap(sitemap(index, LISTED), shop())) == []
+        probes = list(answer(spider, home))
+        assert [request.url for request in probes] == LISTED[:3], case  # the sitemap's order
+        assert state.sale_pages.get("shop", []) == [], case

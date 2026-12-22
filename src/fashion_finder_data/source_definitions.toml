@@ -1450,6 +1450,8 @@ host = "aboutyou.hu"
 hosts = ["aboutyou.hu", "www.aboutyou.hu"]
 status = "auto"
 market_paths = ["/p/"]
+# Only /p/ product pages are in scope, so no sale page could be found there.
+sale_discovery = false
 sitemaps = ["https://www.aboutyou.hu/sitemap/hu/sitemap-index.xml"]
 # The index and its plain-text product lists redirect to this storage bucket
 # (Location header of the index, 2026-12-19).
@@ -1463,6 +1465,8 @@ host = "answear.hu"
 hosts = ["answear.hu", "www.answear.hu"]
 status = "auto"
 market_paths = ["/p/"]
+# Only /p/ product pages are in scope, so no sale page could be found there.
+sale_discovery = false
 
 [sources.demo]
 name = "Demo"

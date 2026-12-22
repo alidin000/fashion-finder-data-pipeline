@@ -473,6 +473,8 @@ def finish_source_run(
                 "complete_listings": sorted(state.complete_listings.get(source.key, ())),
                 # Learned product URL shapes: {shape: [pages with a product, without]}.
                 "product_shapes": dict(getattr(state, "product_shapes", {}).get(source.key, {})),
+                # Sale pages found on the home page and read first (none configured).
+                "sale_pages_found": list(getattr(state, "sale_pages", {}).get(source.key, [])),
             },
         }
     )
