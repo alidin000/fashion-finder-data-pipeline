@@ -867,8 +867,13 @@ market_paths = ["/"]
 # robots.txt lists this index (three pages, sitemap.xml?page=N). Products sit under
 # category paths beside category and inspiration pages, so the shape learner sorts them.
 sitemaps = ["https://jysk.hu/sitemap.xml"]
-# `collect --limit 5 --max-requests 20` on 2026-12-22: 5 product pages read, 12 offers saved (size variants); none with an old price.
-notes = "Furniture, bedding and garden. Two product pages gave Product JSON-LD in HUF on 2026-12-22. Its /outlet page (linked from the home page) loads products by script, so discovery uses the sitemap; the old price sits in a React props attribute not mapped yet."
+# The page's React props state the normal price ("beforePrice", text indicator
+# "normalPrice") beside the current one; 12900 -> 3850 Ft on a 2026-12-22 sale page.
+extraction = { regular_price = [
+  { attribute = "data-jysk-react-properties", items = "content", sku = "wssId", price = "price.minSinglePrice", regular = "price.beforePrice" },
+] }
+# `collect --limit 5 --max-requests 20` on 2026-12-22: 5 product pages read, 12 offers saved (size variants), none on sale.
+notes = "Furniture, bedding and garden. Two product pages gave Product JSON-LD in HUF on 2026-12-22. Its /outlet page (linked from the home page) loads products by script, so discovery uses the sitemap. `collect --url` of a sale product on 2026-12-22 saved 3850 Ft with the normal price 12900 Ft."
 
 [sources.regiojatek]
 name = "Regio Játék"

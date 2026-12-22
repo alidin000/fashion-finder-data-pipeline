@@ -40,6 +40,7 @@ TCHIBO_P2 = (
     "https://www.tchibo.hu/products/198930319238/si-es-snowboardnadrag?article_id=193593613690"
 )
 TAKKO = "https://www.takko.com/hu-hu/nadrag/24374300001-103.html"
+JYSK = "https://jysk.hu/haloszoba/matracok/matracvedok/matracvedo-80x200-bergsfjorden"
 
 
 def page(name: str) -> str:
@@ -72,6 +73,8 @@ def prices(text: str, url: str, source: str) -> list[tuple[str | None, str | Non
         ("deal-tchibo-p1.html", TCHIBO, "tchibo", "17995.00", "31995.00"),
         # Configured single-value attribute, tied to the variant by sku_attribute.
         ("deal-takko.html", TAKKO, "takko", "5995", "8995.0"),
+        # Configured attribute; the normal price is per piece ("12900 Ft /db"), 2026-12-22.
+        ("deal-jysk.html", JYSK, "jysk", "3850", "12900"),
     ],
 )
 def test_shops_state_the_regular_price_beside_their_structured_data(

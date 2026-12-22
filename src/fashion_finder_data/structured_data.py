@@ -551,7 +551,13 @@ def same_page(url: str, page_url: str) -> bool:
     return (own.hostname, own.path.rstrip("/")) == (page.hostname, page.path.rstrip("/"))
 
 
+# A stated price per unit: JYSK writes its normal price as "12900 Ft /db" (per piece).
+_PER_UNIT = re.compile(r"\s*/\s*[^\W\d_]+\.?\s*\Z")
+
+
 def _stated_amount(value: Any, currency: str | None, scale: int) -> Decimal | None:
+    if isinstance(value, str):
+        value = _PER_UNIT.sub("", value)
     parsed = _decimal(value, currency)
     return parsed[0].scaleb(-scale) if parsed else None
 
