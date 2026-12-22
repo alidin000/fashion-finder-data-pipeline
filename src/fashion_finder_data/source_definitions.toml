@@ -638,6 +638,222 @@ extraction = { regular_price = [
   { attribute = "data-structured-data", items = "structuredOfferVoCollection[]", price = "price", regular = "lowestPrice", when = "canShowLowestPrice" },
 ] }
 
+# Electronics, books and media (2026-12-22). Each answered robots.txt (no rule against
+# FashionFinderBot or *) and product pages with price data in HUF to the plain crawler.
+[sources.ipon]
+name = "iPon"
+host = "ipon.hu"
+hosts = ["ipon.hu"]
+status = "auto"
+department = "electronics"
+market_paths = ["/shop/"]
+product_pattern = '/shop/termek/[^/]+/[0-9]+$'
+# "Akciók", linked from https://ipon.hu/ ; 36 product links in its HTML on 2026-12-22.
+sale_urls = ["https://ipon.hu/shop/akciok"]
+# robots.txt lists this index; product_1..7-hu_HU.xml hold /shop/termek/<slug>/<id>.
+sitemaps = ["https://ipon.hu/sitemap.xml"]
+sitemap_follow = 'product_[0-9]+-hu_HU'
+notes = "Computers and parts. Product JSON-LD with HUF price and brand (EPSON DFX-9000, 2560690 Ft, 2026-12-22). Small collects: 2 of 5 sitemap pages saved (the rest were not-available (nem elérhető) pages with no product data); with the offers page, 6 more, 5 with a crossed-out price."
+
+[sources.notebook]
+name = "Notebook.hu"
+host = "notebook.hu"
+hosts = ["www.notebook.hu"]
+status = "auto"
+# Laptops, phones and appliances, with some kitchenware. Its own categories are product
+# lines ("HP EliteBook sorozat", "Lenovo V sorozat") that name no type, so the
+# marketplace reading would file most laptops under "other".
+department = "electronics"
+market_paths = ["/"]
+product_pattern = '^https://www\.notebook\.hu/[a-z0-9-]+-[0-9]{5,}$'
+# Linked from https://www.notebook.hu/ ; 36 and 3 product links in their HTML on
+# 2026-12-22. robots.txt lists no sitemap.
+sale_urls = [
+  "https://www.notebook.hu/akcios-notebook",
+  "https://www.notebook.hu/akcios-telefonok",
+]
+notes = "Product JSON-LD with HUF price and brand (Lenovo Legion 25-10 monitor, 34990 Ft, 2026-12-22). Small collect: 5 of 5 saved; the crossed-out price is only page text (an old-price element), so it is not read yet."
+
+[sources.konzolvilag]
+name = "Konzolvilág"
+host = "konzolvilag.hu"
+hosts = ["www.konzolvilag.hu"]
+status = "auto"
+department = "electronics"
+market_paths = ["/"]
+# Products are /<platform>/<slug>: /switch/metroid-prime-4, /pc/asus-rog-raikiri-ii-...
+# /multi/ holds top-up codes (Paysafe, Netflix), which are not deals.
+product_pattern = 'konzolvilag\.hu/(?!hirek/|info/|hetiakcio/|termeklista/|multi/)[a-z0-9]+/[a-z0-9]+(-[a-z0-9]+)+$'
+# "Heti akció", linked from https://www.konzolvilag.hu/ ; about 40 product links in its
+# HTML on 2026-12-22. robots.txt lists no sitemap.
+sale_urls = ["https://www.konzolvilag.hu/hetiakcio"]
+notes = "Games, consoles and PC gear. Product pages state the crossed-out price (Metroid Prime 4: 11990 Ft, was 19990 Ft, 2026-12-22). Small collect: 5 of 5 saved, 1 with a crossed-out price."
+
+[sources.bookline]
+name = "Bookline"
+host = "bookline.hu"
+hosts = ["bookline.hu"]
+status = "auto"
+department = "books"
+market_paths = ["/product/"]
+product_pattern = '/product/home\.action\?.*\bid=[0-9]+'
+# robots.txt lists this index (Crawl-delay: 2); book_N.xml.gz hold the books.
+sitemaps = ["https://bookline.hu/sitemap/sitemap_index.xml"]
+sitemap_follow = '/book_[0-9]+\.xml'
+notes = "Books, new and second-hand. Product microdata with HUF price (Az aromaterápia bibliája, 3699 Ft, 2026-12-22). Small collect: 5 of 5 saved."
+
+[sources.lira]
+name = "Líra"
+host = "lira.hu"
+hosts = ["www.lira.hu"]
+# Product pages answered 200 to our first probes, then the 5 sitemap products of a
+# small collect and the home page (/hu/) all answered 404 (2026-12-22, 11:42-11:47 UTC).
+status = "blocked"
+department = "books"
+market_paths = ["/hu/"]
+product_pattern = '/hu/konyv/.+/[^/]+$'
+# robots.txt lists this index of six gzip sitemaps; 40284 of the first 50000 URLs
+# were /hu/konyv/ product pages on 2026-12-22.
+sitemaps = ["https://www.lira.hu/sitemap_index.xml"]
+notes = "Books. Product data with the HUF online price; the printed cover price ('ár a könyvön') is only in page text. Kept out of collect all until a later check shows the 404s were not a block."
+
+[sources.book24]
+name = "Book24"
+host = "book24.hu"
+hosts = ["book24.hu"]
+status = "auto"
+department = "books"
+market_paths = ["/konyv/"]
+product_pattern = '/konyv/[^/]+/[^/]+-[0-9]+$'
+# robots.txt lists /sitemapxml; sitemap-products(-N).xml hold /konyv/<topic>/<slug>-<id>.
+sitemaps = ["https://book24.hu/sitemapxml"]
+sitemap_follow = 'sitemap-products'
+notes = "Books. Product data with HUF price (A majmok bolygója, 2117 Ft, 2026-12-22). Small collect: 5 of 5 saved."
+
+[sources.konyvmolykepzo]
+name = "Könyvmolyképző"
+host = "konyvmolykepzo.hu"
+hosts = ["konyvmolykepzo.hu"]
+status = "auto"
+department = "books"
+market_paths = ["/products-page/"]
+product_pattern = '/products-page/konyv/[^/]+-[0-9]+$'
+# robots.txt lists /sitemapxml; sitemap-products.xml held 5451 book pages on 2026-12-22.
+sitemaps = ["https://konyvmolykepzo.hu/sitemapxml"]
+sitemap_follow = 'sitemap-products'
+notes = "Publisher's own book shop (same shop platform as Book24). Product data with HUF price (A király árulója, 2499 Ft, 2026-12-22). Small collect: 5 of 5 saved."
+
+[sources.mora]
+name = "Móra"
+host = "mora.hu"
+hosts = ["mora.hu"]
+status = "auto"
+department = "books"
+market_paths = ["/konyv/"]
+product_pattern = '/konyv/[^/]+$'
+# robots.txt lists /sitemapxml; sitemap-products.xml held 2089 book pages on 2026-12-22.
+sitemaps = ["https://mora.hu/sitemapxml"]
+sitemap_follow = 'sitemap-products'
+notes = "Children's book publisher's own shop (same shop platform as Book24). Product data with HUF price (Tündér Lala, 3689 Ft, 2026-12-22). Small collect: 5 of 5 saved."
+
+[sources.europakiado]
+name = "Európa Könyvkiadó"
+host = "europakiado.hu"
+hosts = ["europakiado.hu"]
+status = "auto"
+department = "books"
+market_paths = ["/"]
+product_pattern = 'europakiado\.hu/konyv/(?:[^/]+/){3}[^/]+$'
+# "Európa akciós termékek", linked from https://europakiado.hu/ ; 24 product links in
+# its HTML on 2026-12-22. robots.txt names only a sitemap on another shop's domain.
+sale_urls = ["https://europakiado.hu/konyvlista/eu-akcios-termekek"]
+notes = "Publisher's own book shop (same shop platform as Book24). Product data with HUF price (Az eső, 4499 Ft, 2026-12-22). Small collect: 5 of 5 saved."
+
+[sources.gabo]
+name = "GABO"
+host = "gabo.hu"
+hosts = ["gabo.hu"]
+status = "auto"
+department = "books"
+market_paths = ["/"]
+product_pattern = 'gabo\.hu/[a-z0-9-]+/[0-9]+-[a-z0-9-]+\.html$'
+# "Horror könyvek akció", linked from https://gabo.hu/ ; 8 product links in its HTML on
+# 2026-12-22. robots.txt lists no sitemap.
+sale_urls = ["https://gabo.hu/1000277-horror-koenyvek-akcio"]
+notes = "Publisher's own book shop. Product data with HUF price (Ne színlelj, 6990 Ft, 2026-12-22). Small collect: 5 of 5 saved, each with a crossed-out price (some stated with half forints, such as 7990.5)."
+
+[sources.irokboltja]
+name = "Írók Boltja"
+host = "irokboltja.hu"
+hosts = ["irokboltja.hu"]
+status = "auto"
+department = "books"
+market_paths = ["/konyv/"]
+product_pattern = '/konyv/[^/]+/?$'
+# robots.txt lists the WordPress index; wp-sitemap-posts-product-N.xml hold /konyv/<slug>/.
+sitemaps = ["https://irokboltja.hu/wp-sitemap.xml"]
+sitemap_follow = 'wp-sitemap-posts-product-'
+notes = "Bookshop (WooCommerce). Product JSON-LD with HUF price and publisher (Az európai birodalmak, 3510 Ft, 2026-12-22). Small collect: 5 of 5 saved."
+
+[sources.jokonyvek]
+name = "Jókönyvek"
+host = "jokonyvek.hu"
+hosts = ["jokonyvek.hu"]
+status = "auto"
+department = "books"
+market_paths = ["/spd/"]
+product_pattern = '/spd/[0-9A-Za-z]+/[^/]+$'
+# robots.txt lists this index; its three gzip sitemaps held about 20,000 /spd/<ISBN>/<slug>
+# book pages in the first file on 2026-12-22.
+sitemaps = ["https://jokonyvek.hu/sitemap.xml"]
+notes = "Bookshop. Product data with HUF price (SAKK-LOGIKA munkafüzet, 2142 Ft, 2026-12-22). Small collect: 5 of 5 saved (e-books included)."
+
+[sources.mediamarkt]
+name = "MediaMarkt"
+host = "mediamarkt.hu"
+hosts = ["www.mediamarkt.hu"]
+status = "auto"
+department = "electronics"
+market_paths = ["/hu/"]
+product_pattern = '/hu/product/_[^/]+-[0-9]+\.html$'
+# robots.txt lists this index and allows * on product pages; its
+# sitemap-productdetailspages-NNN.xml hold /hu/product/_<slug>-<id>.html.
+sitemaps = ["https://www.mediamarkt.hu/sitemaps/sitemap-index.xml"]
+sitemap_follow = 'productdetailspages'
+notes = "Electronics and appliances. The plain HTML states the Product as the object of a BuyAction JSON-LD node, with an HUF offer (MSI MAG Z790 TOMAHAWK WIFI, 96805 Ft, 2026-12-22). Small collect: 5 pages gave 10 offers (colour variants have their own pages); no browser needed."
+
+[sources.istyle]
+name = "iSTYLE"
+host = "istyle.hu"
+hosts = ["istyle.hu"]
+# Sitemaps and the offers page answered 200, then product pages answered HTTP 429 three
+# times in a 5-page collect, which stopped the source (2026-12-22, 11:50 UTC).
+status = "blocked"
+department = "electronics"
+market_paths = ["/"]
+product_pattern = '/products/[^/]+$'
+# "Karácsonyi ajánlatok", linked from https://istyle.hu/ ; 90 product links in its HTML
+# on 2026-12-22.
+sale_urls = ["https://istyle.hu/pages/karacsonyi-ajanlatok"]
+# robots.txt lists /sitemap.xml (a Shopify index); sitemap_products_N.xml hold /products/.
+sitemaps = ["https://istyle.hu/sitemap.xml"]
+sitemap_follow = 'sitemap_products_'
+notes = "Apple Premium Partner (Shopify). Product JSON-LD with HUF price (Magic Mouse USB-C, 32990 Ft, 2026-12-22); the compare-at price is only in an analytics script. Kept out of collect all after the 429s."
+
+[sources.vatera]
+name = "Vatera"
+host = "vatera.hu"
+hosts = ["www.vatera.hu"]
+status = "auto"
+department = "mixed"
+market_paths = ["/"]
+product_pattern = 'vatera\.hu/[a-z0-9-]+-[0-9]{9,}\.html$'
+# robots.txt lists this index; sitemap-new-products.xml held 35612 new listings on
+# 2026-12-22 (robots.txt keeps /listings/ search pages out).
+sitemaps = ["https://www.vatera.hu/sitemap/sitemap.xml"]
+sitemap_follow = 'sitemap-new-products'
+notes = "Marketplace of new and used goods, fixed price or auction: coins, clothing, tech, home. Product data with HUF price (DVF midi skirt, 13000 Ft, 2026-12-22). Small collect: 4 of 5 saved."
+
 [sources.vinted]
 name = "Vinted"
 host = "vinted.hu"
