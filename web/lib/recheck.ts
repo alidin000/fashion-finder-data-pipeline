@@ -11,8 +11,10 @@ export type RecheckNote = { kind: "checking" | "changed" | "gone"; text: string 
 type Checkable = { id: number; last_checked_at?: string };
 
 const HOUR = 3_600_000;
-// How many cards one batch of results may re-check; the API also limits itself.
-export const RECHECK_PER_BATCH = 6;
+// How many cards one batch of results may re-check; the API also limits itself. Each
+// re-check holds one of the API's two threads while the shop answers, so a search sets off
+// a few, not a screenful.
+export const RECHECK_PER_BATCH = 3;
 
 const RESULTS: ReadonlySet<string> = new Set(["fresh", "updated", "unchanged", "unavailable", "gone", "failed", "busy", "skipped"]);
 

@@ -19,6 +19,10 @@ from fashion_finder_data.sources import SOURCES
 from fashion_finder_data.storage import open_database
 
 NOW = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
+# Older than the 13-hour re-check limit, so a shopper's view reads the page again.
+CHECKED = NOW - timedelta(hours=15)
+# Past the re-check limit after a check at NOW.
+LATER = NOW + timedelta(hours=14)
 URL = "https://www.reserved.com/hu/hu/jacket-1"
 
 
@@ -78,7 +82,7 @@ class FakeClock:
 def catalogue(tmp_path):
     database = open_database(tmp_path / "catalogue.sqlite3")
     policies = load_policies(policy_file(tmp_path))
-    add_offer(database, "1", "14990", NOW - timedelta(hours=9))
+    add_offer(database, "1", "14990", CHECKED)
     return database, policies
 
 
@@ -111,7 +115,7 @@ def test_a_stale_offer_is_read_again_and_its_new_price_is_stored_with_history(ca
 
 def test_the_same_page_again_only_moves_the_check_time(catalogue):
     database, _ = catalogue
-    later = NOW + timedelta(hours=7)
+    later = LATER
 
     first = run(catalogue, Shop(page("14990")))  # stock goes from unknown to in stock
     second = run(catalogue, Shop(page("14990")), now=later)
@@ -125,14 +129,17 @@ def test_the_same_page_again_only_moves_the_check_time(catalogue):
 def test_a_recently_checked_offer_is_not_fetched(catalogue):
     shop = Shop()
 
-    answer = run(catalogue, shop, now=NOW - timedelta(hours=9) + timedelta(hours=5))
+    answer = run(catalogue, shop, now=CHECKED + timedelta(hours=12))
 
     assert answer["result"] == "fresh"
     assert shop.requests == []
 
 
-def test_a_404_needs_a_second_answer_six_hours_later_before_the_offer_goes(catalogue):
+def test_a_404_needs_a_second_answer_six_hours_later_before_the_offer_goes(catalogue, monkeypatch):
     database, policies = catalogue
+    # Two shopper re-checks 13 hours apart do not fit in the test policy's 24-hour
+    # freshness, so this test lowers the re-check limit to the gone rule's 6 hours.
+    monkeypatch.setenv(live_check.AFTER_ENV, "6")
     gone = urllib.error.HTTPError(URL, 404, "Not Found", {}, None)
 
     first = run(catalogue, Shop(gone))
@@ -266,7 +273,7 @@ def test_page_opt_outs_count_only_while_politeness_is_on(catalogue, monkeypatch)
 
 def test_the_api_rechecks_shown_offers_only_and_health_says_so(tmp_path, monkeypatch):
     path = tmp_path / "catalogue.sqlite3"
-    add_offer(open_database(path), "1", "14990", datetime.now(UTC) - timedelta(hours=9))
+    add_offer(open_database(path), "1", "14990", datetime.now(UTC) - timedelta(hours=15))
     shop = Shop(page("12990"))
     monkeypatch.setattr(live_check, "fetch_page", shop)
     monkeypatch.setattr(live_check, "GATE", Gate())

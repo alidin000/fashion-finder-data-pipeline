@@ -9,8 +9,10 @@ const format = (amount: string) => Number(amount).toLocaleString("hu-HU");
 
 test("asks only for stale offers on screen, in order, once each, up to the limit", () => {
   const items = [offer(1, 9), offer(2, 2), offer(3, 7), { id: 4 }, offer(5, 30), offer(6, 6.5)];
-  assert.deepEqual(staleOfferIds(items, now, 6, new Set()), [1, 3, 5, 6]);
+  // Three at a time by default (RECHECK_PER_BATCH), so a page of results makes few slow calls.
+  assert.deepEqual(staleOfferIds(items, now, 6, new Set()), [1, 3, 5]);
   assert.deepEqual(staleOfferIds(items, now, 6, new Set([1, 5])), [3, 6]);
+  assert.deepEqual(staleOfferIds(items, now, 6, new Set(), 10), [1, 3, 5, 6]);
   assert.deepEqual(staleOfferIds(items, now, 6, new Set(), 2), [1, 3]);
   assert.deepEqual(staleOfferIds([{ id: 7, last_checked_at: "not a time" }], now, 6, new Set()), []);
 });
