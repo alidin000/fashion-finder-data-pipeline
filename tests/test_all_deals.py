@@ -205,6 +205,9 @@ def test_all_deals_pages_without_repeats_and_rejects_bad_filters(shops):
         ({"source_category": "HP EliteBook sorozat", "title": "HP 200 G2i 16"}, "electronics"),
         ({"title": "Apple MacBook Air 13, M5"}, "electronics"),
         ({"title": "Az aromaterápia bibliája - könyv"}, "books"),
+        # "kontroller" ends in "roller" (scooter); HangszerPláza, 2026-12-22.
+        ({"title": "Pioneer DDJ-400 DJ kontroller"}, "electronics"),
+        ({"title": "Gyerek roller, összecsukható"}, "sport"),
         # "Kiegészítő" (accessory) alone is not fashion; a named garment or a fashion
         # word beside it is (Kifli and GymBeam samples, 2026-12-22).
         ({"source_category": "Kiegészítők", "title": "Csuklóbandázs - GymBeam"}, "other"),
