@@ -68,7 +68,7 @@ from fashion_finder_data.visual_encoder import get_encoder
 
 TOKEN_ENV = "FASHION_FINDER_INGEST_TOKEN"
 MAX_BODY_BYTES = 4 * 1024 * 1024
-# 157 shops send about 80 KB; this leaves room without accepting the 4 MB of a batch.
+# 147 shops send about 75 KB; this leaves room without accepting the 4 MB of a batch.
 MAX_SHOP_CHECK_BYTES = 512 * 1024
 MIN_TOKEN_LENGTH = 32
 # Per-process sliding-window limits; a runner needs far fewer calls than this.

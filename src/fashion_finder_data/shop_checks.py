@@ -40,15 +40,14 @@ from pydantic import (
     model_validator,
 )
 
-from .sources import NON_RETAIL_SOURCES, SOURCES, Source
+from .sources import NON_RETAIL_SOURCES, PIPELINES, SOURCES, Source, pipeline_of
 
 PIPELINE_ENV = "FASHION_FINDER_PIPELINE"
-PIPELINES = ("clothes", "deals")
 COMMANDS = ("discover", "refresh")
 OUTCOMES = ("ok", "partial", "blocked", "failed", "empty")
 GOOD_OUTCOMES = frozenset({"ok", "partial"})
 KEEP_PER_SHOP = 30
-MAX_CHECKS = 500  # one request; 157 shops are configured today
+MAX_CHECKS = 500  # one request; 147 shops are configured today
 MAX_STOP_REASON = 200
 MAX_ERROR_SUMMARY = 300
 MAX_STATUS_CODES = 60
@@ -67,9 +66,9 @@ _RUN_ID = r"^[A-Za-z0-9_.:-]+$"
 
 
 def department_pipeline(source_key: str) -> str:
-    """The pipeline a shop belongs to: fashion shops are Clothes, every other (mixed too) Deals."""
+    """The pipeline that crawls a shop (``sources.pipeline_of``); unknown keys go to Deals."""
     source = SOURCES.get(source_key)
-    return "clothes" if source is not None and source.department == "fashion" else "deals"
+    return pipeline_of(source) if source is not None else "deals"
 
 
 def pipeline_for(source_key: str) -> str:

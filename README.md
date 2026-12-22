@@ -363,7 +363,8 @@ person wearing the product is not measured: no licence-safe test set exists.
 | `src/fashion_finder_data/deals.py`, `live_check.py` | Which offers are on sale and by how much; the live re-check of a stale offer. |
 | `src/fashion_finder_data/departments.py` | The type of each offer (fashion, electronics, home…) for Deals, and which offers the clothing search shows. |
 | `src/fashion_finder_data/snapshot.py` | The public catalogue snapshot the free API restores on start. |
-| `src/fashion_finder_data/catalogue/` | Django models, migrations and read-only staff admin. |
+| `src/fashion_finder_data/catalogue/` | Django models, migrations, the read-only staff admin and its Pipelines and Shop health pages. |
+| `src/fashion_finder_data/github_actions.py`, `shop_checks.py`, `shop_health.py` | Starting the workflows from the admin; one check per shop per run; the Shop health rows. |
 | `config/source-policies.*.json` | The example (all pending) and the hosted demo's policy. |
 | `tests/`, `web/lib/*.test.ts`, `.github/workflows/` | Tests, CI, and the scheduled refresh. |
 
@@ -574,6 +575,10 @@ Private task inputs stay outside Git; the report excludes queries and photos.
   They skip until the `FASHION_FINDER_API_URL` and `FASHION_FINDER_API_TOKEN` secrets
   exist. See "Hosted demo" in the [scraper guide](docs/scraper.md).
   The same commands run as a Render cron job or on a self-hosted runner.
+- **Admin:** the API's `/admin/` has a **Pipelines** page that starts the clothes
+  or deals workflow on GitHub and lists recent runs, and a **Shop health** page that
+  shows each shop's last check (ok, partial, blocked, failed, empty) and what
+  changed. Setup on Render: [admin guide](docs/admin.md).
 - **Playwright:** Chromium rendering for shops marked `rendering = "browser"`
   (Footshop and ABOUT YOU). It does not guarantee access to a blocked storefront.
 - **Crawlee:** compared with Scrapy on a local fixture; it is not required at
