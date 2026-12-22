@@ -1,7 +1,8 @@
 """Server-rendered admin pages: start the crawl pipelines and see each shop's health.
 
 The site (``admin_site``) wraps every view for active staff users only. Nothing here
-logs, shows or stores the GitHub token (``github_actions``).
+logs, shows or stores the GitHub token (``github_actions``). ``start_run`` is shared with
+the web app's admin (``admin_api``), so both refuse and start runs by the same rules.
 """
 
 from __future__ import annotations
@@ -27,9 +28,75 @@ TOKEN_DOCS = (
 )
 
 
-def _shops() -> dict[str, str]:
+def crawlable_shops() -> dict[str, str]:
     """Every shop the crawler can run, with its pipeline."""
     return {key: department_pipeline(key) for key in CRAWL_SOURCES if key not in NON_RETAIL_SOURCES}
+
+
+def check_run_url(repo: str, run_id: str) -> str:
+    """The GitHub run behind a shop check; a local run's id is a random hex string."""
+    return f"https://github.com/{repo}/actions/runs/{run_id}" if run_id.isdigit() else ""
+
+
+class StartRefused(Exception):
+    """A start that did not happen; ``message`` is safe to show, ``status`` is for JSON."""
+
+    def __init__(self, message: str, status: int):
+        super().__init__(message)
+        self.message = message
+        self.status = status
+
+
+def start_run(username: str, pipeline: str, command: str, limit: str, source: str) -> dict:
+    """Check the inputs and the queue, then start one workflow and write the audit line.
+
+    Returns ``{"label", "inputs", "run_id", "url", "message"}``; raises StartRefused when
+    the inputs are bad (400), GitHub is not configured (503), a run is unfinished (409) or
+    GitHub fails (502).
+    """
+    try:
+        config = gh.github_config()
+        inputs = gh.check_inputs(pipeline, command, limit, source, shops=crawlable_shops())
+    except ValueError as exc:
+        raise StartRefused(f"Not started: {exc}.", 400) from None
+    label = gh.WORKFLOWS[pipeline][0]
+    if not config.configured:
+        raise StartRefused(f"Not started: GitHub is not configured (set {gh.TOKEN_ENV}).", 503)
+    try:
+        blocking = gh.blocking_run(config, pipeline)
+    except gh.GitHubError as exc:
+        raise StartRefused(
+            f"Not started: could not check the running workflows. {exc}", 502
+        ) from None
+    if blocking is not None:
+        raise StartRefused(f"Not started: {gh.refusal(blocking)}", 409)
+    try:
+        result = gh.dispatch(config, pipeline, inputs)
+    except gh.GitHubError as exc:
+        audit_log.info(
+            "pipeline start refused user=%s pipeline=%s inputs=%s status=%s",
+            username,
+            pipeline,
+            inputs,
+            exc.status,
+        )
+        raise StartRefused(f"GitHub refused to start {label}: {exc}", 502) from None
+    audit_log.info(
+        "pipeline started user=%s pipeline=%s inputs=%s run=%s",
+        username,
+        pipeline,
+        inputs,
+        result["run_id"],
+    )
+    shop = inputs["source"] or "every shop"
+    where = f" Run: {result['url']}" if result["url"] else " It appears below within a minute."
+    return {
+        "label": label,
+        "inputs": inputs,
+        "run_id": result["run_id"],
+        "url": result["url"],
+        "message": f"Started {label}: {inputs['command']}, limit {inputs['limit']}, {shop}.{where}",
+    }
 
 
 def pipelines(site, request):
@@ -39,7 +106,7 @@ def pipelines(site, request):
         config, config_error = gh.github_config(), None
     except ValueError as exc:
         config, config_error = None, str(exc)
-    shops = _shops()
+    shops = crawlable_shops()
     cards = []
     for key, (label, workflow_file) in gh.WORKFLOWS.items():
         runs, error = [], None
@@ -81,64 +148,19 @@ def start_pipeline(site, request):
     """POST only: start one workflow, unless a run is unfinished or GitHub refuses."""
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
-    back = redirect("admin:pipelines")
     try:
-        config = gh.github_config()
-        inputs = gh.check_inputs(
+        started = start_run(
+            request.user.get_username(),
             request.POST.get("pipeline", ""),
             request.POST.get("command", ""),
             request.POST.get("limit", ""),
             request.POST.get("source", ""),
-            shops=_shops(),
         )
-    except ValueError as exc:
-        messages.error(request, f"Not started: {exc}.")
-        return back
-    pipeline = request.POST["pipeline"]
-    label = gh.WORKFLOWS[pipeline][0]
-    if not config.configured:
-        messages.error(request, f"Not started: GitHub is not configured (set {gh.TOKEN_ENV}).")
-        return back
-    try:
-        blocking = gh.blocking_run(config, pipeline)
-    except gh.GitHubError as exc:
-        messages.error(request, f"Not started: could not check the running workflows. {exc}")
-        return back
-    if blocking is not None:
-        messages.error(
-            request,
-            f"Not started: {blocking['label']} run #{blocking['number']} is"
-            f" {blocking['status'].replace('_', ' ')}. The pipelines share one queue, and a"
-            " new start would wait behind it or cancel a waiting run; try again when it"
-            " has finished.",
-        )
-        return back
-    try:
-        result = gh.dispatch(config, pipeline, inputs)
-    except gh.GitHubError as exc:
-        audit_log.info(
-            "pipeline start refused user=%s pipeline=%s inputs=%s status=%s",
-            request.user.get_username(),
-            pipeline,
-            inputs,
-            exc.status,
-        )
-        messages.error(request, f"GitHub refused to start {label}: {exc}")
-        return back
-    audit_log.info(
-        "pipeline started user=%s pipeline=%s inputs=%s run=%s",
-        request.user.get_username(),
-        pipeline,
-        inputs,
-        result["run_id"],
-    )
-    shop = inputs["source"] or "every shop"
-    where = f" Run: {result['url']}" if result["url"] else " It appears below within a minute."
-    messages.success(
-        request,
-        f"Started {label}: {inputs['command']}, limit {inputs['limit']}, {shop}.{where}",
-    )
-    return back
+    except StartRefused as exc:
+        messages.error(request, exc.message)
+    else:
+        messages.success(request, started["message"])
+    return redirect("admin:pipelines")
 
 
 FILTERS = {
@@ -161,9 +183,7 @@ def shop_health(site, request):
     except ValueError:
         repo = gh.DEFAULT_REPO
     for row in rows:
-        run = row["latest"].run_id if row["latest"] else ""
-        # GitHub run ids are numbers; a local run's id is a random hex string.
-        row["run_url"] = f"https://github.com/{repo}/actions/runs/{run}" if run.isdigit() else ""
+        row["run_url"] = check_run_url(repo, row["latest"].run_id if row["latest"] else "")
     context = {
         **site.each_context(request),
         "title": "Shop health",

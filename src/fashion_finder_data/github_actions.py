@@ -51,6 +51,34 @@ WORKFLOWS = {
 }
 COMMANDS = ("discover", "refresh")
 MAX_LIMIT = 20_000
+# The workflows' default limit (``workflow_dispatch`` input ``limit``).
+DEFAULT_LIMIT = 500
+# What each pipeline does, in plain words, and its schedule (the workflows' cron lines,
+# local time in SCHEDULE_TIMEZONE), for the admin. tests/test_admin_api.py checks the
+# times against the workflow files. The repository variable
+# FASHION_FINDER_SCHEDULED_COMMAND can make both runs of a day use one command.
+SCHEDULE_TIMEZONE = "Europe/Budapest"
+PIPELINE_INFO = {
+    "clothes": {
+        "summary": (
+            "Visits the clothing shops. In the morning it looks for new products; in the"
+            " evening it checks the prices of the products it already knows. Afterwards it"
+            " builds the photo index that photo search uses."
+        ),
+        "schedule": (("08:17", "discover"), ("20:17", "refresh")),
+        "crawl_minutes": 50,
+    },
+    "deals": {
+        "summary": (
+            "Visits every other kind of shop: electronics, home, toys, books, beauty, pets,"
+            " food, sport, and marketplaces such as eMAG. In the morning it looks for new"
+            " products; late in the evening it checks known prices. It builds no photo index,"
+            " so it has more time to crawl."
+        ),
+        "schedule": (("10:47", "discover"), ("22:47", "refresh")),
+        "crawl_minutes": 90,
+    },
+}
 # Run states that are not finished. The two workflows share one concurrency group, so
 # a run that is still waiting there is cancelled when another run joins the queue.
 ACTIVE_STATUSES = frozenset({"queued", "in_progress", "waiting", "requested", "pending"})
@@ -179,6 +207,7 @@ def _run(raw: dict[str, Any]) -> dict[str, Any]:
         "title": str(raw.get("display_title") or "")[:120],
         "branch": raw.get("head_branch") or "",
         "started_at": _time(raw.get("run_started_at") or raw.get("created_at")),
+        "updated_at": _time(raw.get("updated_at")),
         "url": url if url.startswith("https://github.com/") else "",
     }
 
@@ -207,19 +236,37 @@ def list_runs(config: GitHubConfig, pipeline: str, *, per_page: int = 5) -> list
     return [_run(run) for run in runs[:per_page] if isinstance(run, dict)]
 
 
-def blocking_run(config: GitHubConfig, pipeline: str) -> dict[str, Any] | None:
-    """An unfinished run that a new start of ``pipeline`` would queue behind or cancel.
+def blocking_among(runs: dict[str, list[dict[str, Any]]], pipeline: str) -> dict[str, Any] | None:
+    """The first run in ``runs`` (pipeline key -> its runs) that blocks a start of ``pipeline``.
 
     Refused: any unfinished run of the same workflow, and a run of the other workflow
     that still waits in the shared concurrency group (a newer pending run cancels it).
     """
     for key in WORKFLOWS:
-        for run in list_runs(config, key, per_page=20):
+        for run in runs.get(key, ()):
             if (key == pipeline and run["status"] in ACTIVE_STATUSES) or (
                 key != pipeline and run["status"] in WAITING_STATUSES
             ):
                 return {**run, "pipeline": key, "label": WORKFLOWS[key][0]}
     return None
+
+
+def blocking_run(config: GitHubConfig, pipeline: str) -> dict[str, Any] | None:
+    """An unfinished run that a new start of ``pipeline`` would queue behind or cancel."""
+    for key in WORKFLOWS:
+        found = blocking_among({key: list_runs(config, key, per_page=20)}, pipeline)
+        if found is not None:
+            return found
+    return None
+
+
+def refusal(blocking: dict[str, Any]) -> str:
+    """Why a start waits for ``blocking`` (a ``blocking_among`` result), in plain words."""
+    return (
+        f"{blocking['label']} run #{blocking['number']} is"
+        f" {blocking['status'].replace('_', ' ')}. The pipelines share one queue, and a new"
+        " start would wait behind it or cancel a waiting run; try again when it has finished."
+    )
 
 
 def check_inputs(

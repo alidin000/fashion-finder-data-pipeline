@@ -92,6 +92,8 @@ CSRF_TRUSTED_ORIGINS = [
     for origin in os.environ.get("FASHION_FINDER_CSRF_TRUSTED_ORIGINS", "").split(",")
     if origin.strip()
 ]
+# The web app's admin calls /api/v1/admin/* and needs a JSON answer when CSRF fails.
+CSRF_FAILURE_VIEW = "fashion_finder_data.django_project.csrf.csrf_failure"
 # Behind an HTTPS proxy (Render) the admin's session and CSRF cookies must only travel
 # over HTTPS. Off by default so a local http:// admin still works.
 SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = os.environ.get("FASHION_FINDER_SECURE_COOKIES") == "1"
