@@ -304,15 +304,14 @@ def test_offers_inside_an_aggregate_offer_inherit_its_currency() -> None:
     assert (product["price"], product["currency"]) == ("11990", "HUF")
 
 
-def test_a_shop_definition_supplies_the_currency_its_markup_misspells() -> None:
-    # bikepro.hu (2026-12-22): Offer microdata names the currency in a lower-case
-    # itemprop="pricecurrency", which schema.org does not define; the page shows Ft.
+def test_a_shop_definition_supplies_the_currency_its_markup_leaves_out() -> None:
+    # An Offer with a price and no currency at all; the shop's definition names it.
+    # (bikepro.hu's lower-case itemprop="pricecurrency" is now read directly.)
     html = """
     <div itemscope itemtype="//schema.org/Product">
       <h1 itemprop="name">Hauser sárvédő szett</h1>
       <div itemprop="offers" itemscope itemtype="//schema.org/Offer">
         <meta itemprop="price" content="1490"/>
-        <meta itemprop="pricecurrency" content="HUF"/>
       </div>
     </div>"""
     url = "https://bikepro.hu/hauser_muanyag_sarvedo_szett_37896"
