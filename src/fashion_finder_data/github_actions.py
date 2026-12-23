@@ -50,7 +50,7 @@ WORKFLOWS = {
     "deals": ("Deals", "fashion-finder-deals.yml"),
 }
 COMMANDS = ("discover", "refresh")
-MAX_LIMIT = 20_000
+MAX_LIMIT = 60_000  # as the ``collect`` and ``refresh`` commands allow
 # The workflows' default limit (``workflow_dispatch`` input ``limit``).
 DEFAULT_LIMIT = 500
 # What each pipeline does, in plain words, and its schedule (the workflows' cron lines,
@@ -61,21 +61,21 @@ SCHEDULE_TIMEZONE = "Europe/Budapest"
 PIPELINE_INFO = {
     "clothes": {
         "summary": (
-            "Visits the clothing shops. In the morning it looks for new products; in the"
-            " evening it checks the prices of the products it already knows. Afterwards it"
+            "Visits the clothing shops. In the morning it looks for new products; at"
+            " night it checks the price of every product it already knows. Afterwards it"
             " builds the photo index that photo search uses."
         ),
-        "schedule": (("08:17", "discover"), ("20:17", "refresh")),
-        "crawl_minutes": 50,
+        "schedule": (("08:17", "discover"), ("22:17", "refresh")),
+        "crawl_minutes": 90,  # at night; 50 in the morning
     },
     "deals": {
         "summary": (
             "Visits every other kind of shop: electronics, home, toys, books, beauty, pets,"
             " food, sport, and marketplaces such as eMAG. In the morning it looks for new"
-            " products; late in the evening it checks known prices. It builds no photo index,"
-            " so it has more time to crawl."
+            " products; at night it checks the price of every product it already knows. It"
+            " builds no photo index."
         ),
-        "schedule": (("10:47", "discover"), ("22:47", "refresh")),
+        "schedule": (("10:47", "discover"), ("00:47", "refresh")),
         "crawl_minutes": 90,
     },
 }

@@ -51,8 +51,8 @@ test("says how fresh a price is and flags a missed 12-hour refresh", () => {
   const now = new Date("2026-10-24T12:00:00Z");
   assert.deepEqual(priceFreshness("2026-10-24T09:00:00+00:00", now), { text: "Price checked 3 h ago", stale: false });
   assert.deepEqual(priceFreshness("2026-10-24T11:40:00Z", now), { text: "Price checked under an hour ago", stale: false });
-  assert.equal(priceFreshness("2026-10-23T17:00:00Z", now)?.stale, true); // 19 h
-  assert.equal(priceFreshness("2026-10-23T18:30:00Z", now)?.stale, false); // 17.5 h
+  assert.equal(priceFreshness("2026-10-23T05:00:00Z", now)?.stale, true); // 31 h
+  assert.equal(priceFreshness("2026-10-23T06:30:00Z", now)?.stale, false); // 29.5 h
   assert.deepEqual(priceFreshness("2026-10-21T12:00:00Z", now), { text: "Price checked 3 days ago", stale: true });
   assert.equal(priceFreshness(undefined, now), null);
   assert.equal(priceFreshness("yesterday", now), null);

@@ -42,9 +42,10 @@ from .structured_data import extract
 
 ENABLE_ENV = "FASHION_FINDER_LIVE_RECHECK"
 AFTER_ENV = "FASHION_FINDER_RECHECK_AFTER_HOURS"
-# The scheduled refresh reads every offer every 12 hours, so a shopper's view reads a page
-# again only when that refresh missed it. At 6 hours most results were "stale" half of
-# each day, and each search set off re-checks that held one of the API's two threads.
+# The night's refresh reads every due offer once (.github/workflows), so during the day a
+# shopper sees that price; a page is read again only later in the day, or when the refresh
+# missed it. At 6 hours most results were read again half of each day, and each search set
+# off re-checks that held one of the API's threads.
 DEFAULT_AFTER_HOURS = 13.0
 TIMEOUT_SECONDS = 8
 MAX_PAGE_BYTES = 8 * 1024 * 1024

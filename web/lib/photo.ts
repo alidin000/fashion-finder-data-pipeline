@@ -91,10 +91,10 @@ export function variantLabel(count: number, colours: string[] = []): string | nu
 }
 
 const HOUR = 3_600_000;
-// Prices are rechecked every 12 hours; older than this means a refresh was missed.
-export const STALE_AFTER_HOURS = 18;
+// Every price is checked once a night; older than this means a night was missed.
+export const STALE_AFTER_HOURS = 30;
 
-/** "Price checked 3 h ago"; `stale` after 18 hours; null for a missing or unreadable time. */
+/** "Price checked 3 h ago"; `stale` after 30 hours; null for a missing or unreadable time. */
 export function priceFreshness(checkedAt: string | null | undefined, now: Date): { text: string; stale: boolean } | null {
   if (!checkedAt) return null;
   const checked = Date.parse(checkedAt);

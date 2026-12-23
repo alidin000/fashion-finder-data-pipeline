@@ -4,24 +4,24 @@ import { adminRequest, checkLimit, filterShops, formatDuration, hasAdminHint, ha
 
 const CLOTHES = [
   { time: "08:17", command: "discover" as const },
-  { time: "20:17", command: "refresh" as const },
+  { time: "22:17", command: "refresh" as const },
 ];
 const BUDAPEST = "Europe/Budapest";
 const iso = (runs: { at: Date }[]) => runs.map((run) => run.at.toISOString());
 
 test("the next runs are the workflows' Budapest times, in winter and in summer", () => {
   // 07:00 in Budapest (UTC+1): both runs are still ahead today.
-  assert.deepEqual(iso(nextRuns(CLOTHES, BUDAPEST, new Date("2026-12-22T06:00:00Z"))), ["2026-12-22T07:17:00.000Z", "2026-12-22T19:17:00.000Z"]);
-  // 21:00: the morning run comes first, tomorrow.
-  const evening = nextRuns(CLOTHES, BUDAPEST, new Date("2026-12-22T20:00:00Z"));
-  assert.deepEqual(iso(evening), ["2026-12-23T07:17:00.000Z", "2026-12-23T19:17:00.000Z"]);
-  assert.deepEqual(evening.map((run) => run.command), ["discover", "refresh"]);
+  assert.deepEqual(iso(nextRuns(CLOTHES, BUDAPEST, new Date("2026-12-22T06:00:00Z"))), ["2026-12-22T07:17:00.000Z", "2026-12-22T21:17:00.000Z"]);
+  // 23:00: the morning run comes first, tomorrow.
+  const night = nextRuns(CLOTHES, BUDAPEST, new Date("2026-12-22T22:00:00Z"));
+  assert.deepEqual(iso(night), ["2026-12-23T07:17:00.000Z", "2026-12-23T21:17:00.000Z"]);
+  assert.deepEqual(night.map((run) => run.command), ["discover", "refresh"]);
   // Summer time (UTC+2).
-  assert.deepEqual(iso(nextRuns(CLOTHES, BUDAPEST, new Date("2026-07-01T05:00:00Z"))), ["2026-07-01T06:17:00.000Z", "2026-07-01T18:17:00.000Z"]);
+  assert.deepEqual(iso(nextRuns(CLOTHES, BUDAPEST, new Date("2026-07-01T05:00:00Z"))), ["2026-07-01T06:17:00.000Z", "2026-07-01T20:17:00.000Z"]);
   // The night the clocks go forward: the morning run follows the new offset.
   assert.equal(iso(nextRuns(CLOTHES, BUDAPEST, new Date("2026-03-28T22:00:00Z")))[0], "2026-03-29T06:17:00.000Z");
   // At the exact minute the run is due it counts as started, so the next one is shown.
-  assert.equal(iso(nextRuns(CLOTHES, BUDAPEST, new Date("2026-12-22T07:17:00Z")))[0], "2026-12-22T19:17:00.000Z");
+  assert.equal(iso(nextRuns(CLOTHES, BUDAPEST, new Date("2026-12-22T07:17:00Z")))[0], "2026-12-22T21:17:00.000Z");
   assert.equal(wallTimeIn(BUDAPEST, 2026, 10, 25, 22, 47).toISOString(), "2026-10-25T21:47:00.000Z");
 });
 

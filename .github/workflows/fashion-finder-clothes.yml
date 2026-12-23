@@ -1,8 +1,8 @@
 name: Clothes pipeline
 
 # Clothing shops (department "fashion" in source_definitions.toml): the morning run
-# discovers new products, the evening run refreshes known ones, then the photo index is
-# built. Shops of every other kind run in fashion-finder-deals.yml. The repository
+# discovers new products, the night run checks every known one that is due, then the
+# photo index is built. Shops of every other kind run in fashion-finder-deals.yml. The repository
 # variable FASHION_FINDER_SCHEDULED_COMMAND (discover or refresh) overrides both runs.
 # The steps live in fashion-finder-pipeline.yml.
 
@@ -10,7 +10,7 @@ on:
   schedule:
     - cron: "17 8 * * *"
       timezone: "Europe/Budapest"
-    - cron: "17 20 * * *"
+    - cron: "17 22 * * *"
       timezone: "Europe/Budapest"
   workflow_dispatch:
     inputs:
@@ -20,9 +20,9 @@ on:
         options: [discover, refresh]
         default: discover
       limit:
-        description: "Offers to check this run (refresh) or per shop (discover)"
+        description: "Offers to check this run (refresh; empty: every due offer) or per shop (discover; empty: 500)"
         required: false
-        default: "500"
+        default: ""
       source:
         description: "One shop key, e.g. reserved (empty: every clothing shop)"
         required: false
@@ -45,8 +45,8 @@ jobs:
     uses: ./.github/workflows/fashion-finder-pipeline.yml
     with:
       pipeline: clothes
-      command: ${{ inputs.command || vars.FASHION_FINDER_SCHEDULED_COMMAND || (github.event.schedule == '17 20 * * *' && 'refresh') || 'discover' }}
-      limit: ${{ inputs.limit || '500' }}
+      command: ${{ inputs.command || vars.FASHION_FINDER_SCHEDULED_COMMAND || (github.event.schedule == '17 22 * * *' && 'refresh') || 'discover' }}
+      limit: ${{ inputs.limit || '' }}
       source: ${{ inputs.source || '' }}
       contact_url: ${{ vars.FASHION_FINDER_CONTACT_URL }}
     secrets: inherit

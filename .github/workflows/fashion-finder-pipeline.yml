@@ -11,11 +11,12 @@ name: Fashion Finder pipeline (shared steps)
 # After the catalogue run, the clothes pipeline builds the API's photo index
 # ("index-photos"): it downloads photos, encodes them with the pinned INT8 vision model
 # and uploads only the vectors. Vectors (never photos) are kept between runs with
-# actions/cache. The deals pipeline has no photo search, so it skips that part and
-# gives its crawl more time.
-# Time plan (job limit 120 min): setup ~3, wake <=3, catalogue run 50 for clothes or 90
-# for deals (+2 to upload), then for clothes only model and cache ~2, photo index 45
-# (+1), cache save ~1 = at most ~107 min.
+# actions/cache. The deals pipeline has no photo search, so it skips that part.
+# Time plan: setup ~3, wake <=3, catalogue run 90 (50 for clothes discovery), a few more
+# to upload the rest, then for clothes only model and cache ~2, photo index 45 (+1), cache
+# save ~1 = ~150 min. A refresh sends its results while it crawls; if the API restarts and
+# loses them, sending them all again can take ~35 min more, which the limits (130 min for
+# the run, 195 for the job) leave room for.
 # The same command runs unchanged as a Render cron job or on a self-hosted runner;
 # see docs/scraper.md ("Scheduled refresh") before enabling this on a fork.
 
@@ -31,8 +32,9 @@ on:
         type: string
         required: true
       limit:
+        description: "Empty: 500 per shop for discover, every due offer for refresh"
         type: string
-        default: "500"
+        default: ""
       source:
         type: string
         default: ""
@@ -47,7 +49,7 @@ permissions:
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 195
     env:
       FASHION_FINDER_API_URL: ${{ secrets.FASHION_FINDER_API_URL }}
       FASHION_FINDER_API_TOKEN: ${{ secrets.FASHION_FINDER_API_TOKEN }}
@@ -58,10 +60,13 @@ jobs:
       FASHION_FINDER_POLITENESS: "off"
       PIPELINE: ${{ inputs.pipeline }}
       COMMAND: ${{ inputs.command }}
-      LIMIT: ${{ inputs.limit || '500' }}
+      # 60,000 is the command's maximum: a night's refresh takes every due offer, most
+      # overdue first, until the crawl budget ends. The rest stay first in line.
+      LIMIT: ${{ inputs.limit || (inputs.command == 'refresh' && '60000' || '500') }}
       SOURCE: ${{ inputs.source || '' }}
-      # Discovery or refresh stops after this. Clothes leaves room for the photo index.
-      CRAWL_BUDGET_MINUTES: ${{ inputs.pipeline == 'deals' && '90' || '50' }}
+      # Discovery or refresh stops after this. At one page a second, the largest shops
+      # (about 4,000 offers) need 70 minutes to refresh.
+      CRAWL_BUDGET_MINUTES: ${{ (inputs.pipeline == 'deals' || inputs.command == 'refresh') && '90' || '50' }}
       # Photos: offers whose best photo is indexed, shops taken in turn. 1,500 covered 948
       # of 13,562 offers (about 40 per shop) on 2026-12-19. 5,000 measured: the API at
       # ~340 MB with a 500-photo upload merging (+45 MB), within the free 512 MB. A cold
@@ -124,7 +129,7 @@ jobs:
       - name: Run
         if: steps.config.outputs.ready == 'true'
         # A backstop: the crawl itself stops cleanly after CRAWL_BUDGET_MINUTES.
-        timeout-minutes: 98
+        timeout-minutes: 130
         run: |
           if [ "$COMMAND" = "refresh" ]; then
             set -- refresh --pipeline "$PIPELINE" --limit "$LIMIT" \

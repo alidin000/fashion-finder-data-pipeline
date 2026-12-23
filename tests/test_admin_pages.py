@@ -239,7 +239,7 @@ def test_github_errors_are_shown_and_bad_inputs_never_reach_github(
     monkeypatch.setenv(gh.TOKEN_ENV, GITHUB_TOKEN)
     client = staff_client()
     for fields, message in (
-        ({"limit": "0"}, "the limit must be a whole number from 1 to 20000"),
+        ({"limit": "0"}, "the limit must be a whole number from 1 to 60000"),
         ({"limit": "5e2"}, "the limit must be a whole number"),
         ({"command": "delete"}, "the command must be discover or refresh"),
         ({"source": "reserved"}, "reserved belongs to the Clothes pipeline"),

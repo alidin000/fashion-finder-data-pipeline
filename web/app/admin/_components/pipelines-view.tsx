@@ -270,7 +270,7 @@ function PipelineCard({ pipeline, limits, now, onStarted }: { pipeline: Pipeline
             <ul className="next-runs">
               {upcoming.map((run) => <li key={run.time} className="body-6"><span className="next-what body-5">{COMMANDS[run.command].label}</span><time dateTime={run.at.toISOString()}>{clock.format(run.at)}</time>{now && <span className="next-in caption-2">{relativeTime(run.at, now)}</span>}</li>)}
             </ul>
-            <p className="caption-2 fact-note">Daily at {pipeline.schedule.map((entry) => entry.time).join(" and ")}, Budapest time. GitHub often starts scheduled runs a few minutes late.</p>
+            <p className="caption-2 fact-note">Daily at {pipeline.schedule.map((entry) => entry.time).join(" and ")}, Budapest time. GitHub often starts scheduled runs late, sometimes by hours.</p>
           </dd>
         </div>
         <div>
@@ -293,7 +293,7 @@ function PipelineCard({ pipeline, limits, now, onStarted }: { pipeline: Pipeline
         <h4 id={`${id}-actions`} className="visually-hidden">Start {pipeline.label}</h4>
         {confirming ? (
           <div className="start-confirm" role="group" aria-label="Confirm the start" onKeyDown={(event) => { if (event.key === "Escape" && !starting) cancel(); }}>
-            <p className="body-6"><strong>{COMMANDS[confirming].label}</strong> in {scope}, up to {number.format(Number(limitText))} {COMMANDS[confirming].limit}? A run can take up to two hours on GitHub.</p>
+            <p className="body-6"><strong>{COMMANDS[confirming].label}</strong> in {scope}, up to {number.format(Number(limitText))} {COMMANDS[confirming].limit}? A run can take up to three hours on GitHub.</p>
             <div className="start-buttons">
               <button ref={confirmButton} className="btn btn-primary btn-lg button-md" type="button" onClick={() => void start()} aria-busy={starting || undefined}>{starting ? "Starting…" : "Start on GitHub"}</button>
               <button className="btn btn-secondary btn-lg button-md" type="button" onClick={cancel} disabled={starting}>Cancel</button>
@@ -359,11 +359,11 @@ function RunRow({ run, now }: { run: Run; now: Date | null }) {
 
 // The path a run takes, in four steps, and the loop that brings the catalogue back after a sleep.
 function HowItWorks({ pipelines }: { pipelines: Pipeline[] }) {
-  const minutes = pipelines.map((pipeline) => `${pipeline.crawlMinutes} min for ${pipeline.label}`).join(", ");
+  const minutes = Math.max(0, ...pipelines.map((pipeline) => pipeline.crawlMinutes));
   const steps = [
     { title: "Start", text: "On the schedule, twice a day, or now with the buttons above. GitHub Actions runs it and first wakes the free API." },
-    { title: "Crawl the shops", text: `It reads each shop's product pages, shop after shop, for up to ${minutes}.` },
-    { title: "Send to the API", text: "Offers, prices and one check per shop go to the API, which saves them in the catalogue the site searches." },
+    { title: "Crawl the shops", text: `It reads product pages of all its shops at once, about one a second from each, for up to ${minutes} minutes. New products in the morning, every known price at night.` },
+    { title: "Send to the API", text: "Offers, prices and one check per shop go to the API, which saves them in the catalogue the site searches. At night this happens while the crawl runs." },
     { title: "Save a snapshot", text: "The whole catalogue is saved as a release file on GitHub. Clothes also builds the photo index first." },
   ];
   return (

@@ -18,6 +18,7 @@ from django.test import Client, override_settings
 
 from fashion_finder_data import github_actions as gh
 from fashion_finder_data.catalogue import admin_api
+from fashion_finder_data.collectors import MAX_LIMIT
 
 default_db = pages.default_db  # fixtures shared with the Django admin's tests
 github = pages.github
@@ -183,7 +184,7 @@ def test_bad_start_inputs_never_reach_github(default_db, github, monkeypatch) ->
             400,
             "the command must be discover or refresh",
         ),
-        ("deals", {"command": "refresh", "limit": 0}, 400, "from 1 to 20000"),
+        ("deals", {"command": "refresh", "limit": 0}, 400, "from 1 to 60000"),
         ("deals", {"command": "refresh", "limit": "5e2"}, 400, "the limit must be a whole number"),
         ("deals", {"command": "refresh", "limit": True}, 400, "the limit must be a whole number"),
         ("deals", {"command": "refresh", "limit": 9.5}, 400, "the limit must be a whole number"),
@@ -258,7 +259,7 @@ def test_overview_says_why_a_start_is_off(default_db, github, monkeypatch) -> No
     assert clothes["scheduledShops"] < len(clothes["shops"])  # blocked shops can run by hand
     assert {"reserved", "sinsay"} <= {shop["key"] for shop in clothes["shops"]}
     assert "ikea" in {shop["key"] for shop in deals["shops"]}
-    assert data["limits"] == {"default": 500, "max": 20000}
+    assert data["limits"] == {"default": 500, "max": 60000}
 
     monkeypatch.setenv(gh.TOKEN_ENV, pages.GITHUB_TOKEN)
     github.runs["deals"] = [pages.run(8, "in_progress", None), finished]
@@ -318,10 +319,21 @@ def test_the_schedule_shown_is_the_workflows_schedule() -> None:
         assert {(f"{int(h):02d}:{int(m):02d}", zone) for m, h, zone in crons} == {
             (at, gh.SCHEDULE_TIMEZONE) for at, _ in shown
         }, key
-        # The evening cron is the one the workflow turns into a refresh.
+        # The night cron is the one the workflow turns into a refresh.
         [refresh] = re.findall(
             r"github\.event\.schedule == '(\d+) (\d+) \* \* \*' && 'refresh'", text
         )
         minute, hour = refresh
         assert dict(shown)[f"{int(hour):02d}:{int(minute):02d}"] == "refresh", key
         assert sorted(command for _, command in shown) == ["discover", "refresh"], key
+
+
+def test_a_scheduled_refresh_takes_every_due_offer() -> None:
+    """A fixed 500 a night left most prices unchecked for days: 59 % on 23 December 2026."""
+    for _, workflow_file in gh.WORKFLOWS.values():
+        assert "limit: ${{ inputs.limit || '' }}" in (WORKFLOWS / workflow_file).read_text()
+    steps = (WORKFLOWS / "fashion-finder-pipeline.yml").read_text()
+    assert f"inputs.command == 'refresh' && '{MAX_LIMIT}' || '500'" in steps
+    budgets = re.findall(r"'(\d+)' \|\| '(\d+)' }}\n", steps.split("CRAWL_BUDGET_MINUTES:")[1])
+    longest = max(info["crawl_minutes"] for info in gh.PIPELINE_INFO.values())
+    assert int(budgets[0][0]) == longest
