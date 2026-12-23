@@ -197,6 +197,25 @@ def test_a_refresh_saves_while_it_crawls(fast_saves) -> None:
     assert saver.sent_while_crawling == 30 and saver.resends == 0
 
 
+def test_saves_leave_the_api_half_its_time_while_crawling(fast_saves) -> None:
+    busy = []  # when each batch started and ended
+
+    class SlowApi(FakeApi):
+        def push(self, items, **kwargs):
+            busy.append(time.monotonic())
+            time.sleep(0.1)
+            results = super().push(items, **kwargs)
+            busy.append(time.monotonic())
+            return results
+
+    state, saver = saver_for(SlowApi(), 1500)
+    crawl_pages(state, range(1500))
+    with saver:
+        wait_for(lambda: len(busy) == 6)
+    rests = [busy[2] - busy[1], busy[4] - busy[3]]
+    assert min(rests) >= 0.1
+
+
 def test_a_restarted_api_gets_the_results_it_lost_again() -> None:
     api = FakeApi([None, "restart"])
     state, saver = saver_for(api, 1200)

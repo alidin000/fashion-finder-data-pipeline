@@ -528,6 +528,7 @@ class LiveSaver:
         self.sent_while_crawling = 0
         self._store: str | None = None
         self._last_call = time.monotonic()
+        self._crawled = False
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
 
@@ -561,9 +562,14 @@ class LiveSaver:
                     return  # ``finish`` meets the same answer and ends the run with it
 
     def _send(self) -> None:
-        """Send everything that waits; what the API did not take keeps waiting."""
+        """Send everything that waits; what the API did not take keeps waiting.
+
+        During the crawl it rests after each batch for as long as the batch took, so a
+        small API spends at least half its time on visitors.
+        """
         while self.waiting:
             batch = next(_batches(self.waiting))
+            started = time.monotonic()
             results = self.backend.push(batch, intervals=self.intervals(), run_id=self.run_id)
             del self.waiting[: len(batch)]
             self._last_call = time.monotonic()
@@ -576,9 +582,12 @@ class LiveSaver:
                 self.sent = []
             self._store = store
             self.sent.append((batch, results))
+            if not self._crawled and self._stop.wait(self._last_call - started):
+                return
 
     def finish(self) -> tuple[list[dict], list[dict]]:
         """After the crawl: send the rest, then give every item and the API's results."""
+        self._crawled = True
         self.waiting.extend(self.source_items.rest())
         for attempt in range(1, SAVE_ATTEMPTS + 1):
             try:

@@ -508,7 +508,7 @@ def apply_observation(
             Offer.objects.using(engine.alias).filter(pk=existing.pk).update(**fields)
             return {"status": "unchanged", "offer_id": existing.pk}
         upsert_offer(engine, offer)
-        stored_offer = _find(Offer, engine, offer)
+        offer_id = existing.pk if existing else _find(Offer, engine, offer).pk
         fields = _success_fields(
             checked, interval_hours, first_url=None if existing else offer.canonical_url
         )
@@ -516,8 +516,8 @@ def apply_observation(
             fields["refresh_url"] = listing_url
         elif existing is not None and (existing.last_error or "").startswith(MISSING_FROM_LISTING):
             fields["refresh_url"] = None
-        Offer.objects.using(engine.alias).filter(pk=stored_offer.pk).update(**fields)
-        return {"status": "updated" if existing else "created", "offer_id": stored_offer.pk}
+        Offer.objects.using(engine.alias).filter(pk=offer_id).update(**fields)
+        return {"status": "updated" if existing else "created", "offer_id": offer_id}
 
 
 def _known(engine: Database, offer_id: int, source_key: str) -> Any:
