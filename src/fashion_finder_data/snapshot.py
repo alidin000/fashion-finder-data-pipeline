@@ -49,6 +49,9 @@ KEPT_TABLES = frozenset(
 MEMBERS = (DATABASE_FILE, INDEX_FILE)
 MAX_SNAPSHOT_BYTES = 200 * 1024 * 1024  # compressed download and each unpacked file
 DOWNLOAD_TIMEOUT_SECONDS = 60
+# gzip's default (9) takes four times the CPU of 4 for a file 7% smaller, and the free
+# instance builds it on 0.1 CPU.
+COMPRESSION = 4
 
 
 def build_snapshot(database_path: Path, out: BinaryIO) -> dict[str, int | bool]:
@@ -77,7 +80,7 @@ def build_snapshot(database_path: Path, out: BinaryIO) -> dict[str, int | bool]:
         finally:
             target.close()
         index = database_path.parent / INDEX_FILE
-        with tarfile.open(fileobj=out, mode="w:gz") as archive:
+        with tarfile.open(fileobj=out, mode="w:gz", compresslevel=COMPRESSION) as archive:
             archive.add(copy, arcname=DATABASE_FILE)
             if index.is_file():
                 archive.add(index, arcname=INDEX_FILE)
