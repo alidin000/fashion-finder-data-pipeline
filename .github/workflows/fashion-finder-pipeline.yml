@@ -221,7 +221,8 @@ jobs:
             echo "ready=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 15 \
+          # Twelve tries, 15 s apart: a restarting free API needs about two minutes.
+          curl --fail --silent --show-error --retry 12 --retry-all-errors --retry-delay 15 \
             --max-time 300 --header "Authorization: Bearer $FASHION_FINDER_API_TOKEN" \
             --dump-header headers.txt --output "$FILE" \
             "${FASHION_FINDER_API_URL%/}/api/v1/ingest/snapshot"

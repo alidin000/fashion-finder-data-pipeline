@@ -425,7 +425,8 @@ of the synthetic demo:
 - The catalogue lives in `/tmp`, so it is wiped on every deploy and every wake-up (the
   free instance sleeps after 15 minutes without traffic). After each run the workflow's
   `snapshot` job downloads `GET /api/v1/ingest/snapshot` (the catalogue and photo
-  index, with every non-catalogue table emptied) and publishes it as the release file
+  index, with every non-catalogue table emptied; retried for at least three minutes, as
+  a restarting API needs about two) and publishes it as the release file
   `catalogue-snapshot`. `scripts/render-api-start.sh` restores it from
   `FASHION_FINDER_SNAPSHOT_URL` before migrating, so the site shows the last run's
   products right after waking. A persistent database (a Render disk, or PostgreSQL
