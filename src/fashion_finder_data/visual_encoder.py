@@ -78,6 +78,10 @@ def session_options():
     import onnxruntime as ort
 
     options = ort.SessionOptions()
+    # Give working memory back after each photo instead of keeping it for the next one:
+    # about 28 MB on Render's free instance (512 MB in all), with the same vectors.
+    options.enable_cpu_mem_arena = False
+    options.enable_mem_pattern = False
     configured = os.environ.get(THREADS_ENV, "").strip()
     if configured:
         if not configured.isdigit() or not 1 <= int(configured) <= 64:
@@ -281,7 +285,8 @@ class OnnxImageEncoder:
         vectors = []
         for start in range(0, len(tensor), MAX_BATCH):
             batch = tensor[start : start + MAX_BATCH]
-            output = self._session.run([self.artifact.output], {"pixel_values": batch})[0]
+            with _RUN_LOCK:
+                output = self._session.run([self.artifact.output], {"pixel_values": batch})[0]
             expected = 3 if self.artifact.first_token else 2
             if (
                 output.ndim != expected
@@ -331,6 +336,9 @@ COLOUR_LAYOUT = ColourLayoutEncoder()
 # 512 MB hosted instance, two first requests (a health check and a search) must not
 # load it twice.
 _LOAD_LOCK = threading.Lock()
+# One photo batch runs through the model at a time: each run takes tens of MB, and
+# several at once would not fit the same instance.
+_RUN_LOCK = threading.Lock()
 
 
 @lru_cache(maxsize=2)
