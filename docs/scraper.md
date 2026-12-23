@@ -470,8 +470,11 @@ of the synthetic demo:
   catalogue, one gunicorn worker and the INT8 model, after three photo searches: the
   worker used 295 MB with 948 photos, 314 MB with 5,000 and 353 MB with 13,363 (the
   whole catalogue), plus about 24 MB for the gunicorn master. A 500-photo upload
-  merging into the loaded index adds 45 MB at 5,000 photos and 122 MB at 13,363. So
+  merging into the loaded index added 45 MB at 5,000 photos and 122 MB at 13,363. So
   `--limit 5000` leaves room in 512 MB; the whole catalogue would not, while uploads run.
+  On 23 December 2026 the uploads of a real run (5,846 photos) still got the API killed:
+  each one, and each health check beside it, read the whole index file. It is now read
+  one photo at a time, and uploads peak at 332 MB in all.
   With the in-memory catalogue the worker peaks at 393 MB with 4,994 photos
   ([23 December 2026](benchmark-results.md#memory-on-renders-free-plan-512-mb)).
 

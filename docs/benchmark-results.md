@@ -156,6 +156,14 @@ offers, 4,994 indexed photos). "Process memory" is what cannot be freed; the res
 | Now | 0.1 | the same | 343–365 MB | never |
 | Now | 1 | the same, plus a crawl's uploads and a burst of 4 photo and 8 text searches | 393 MB | never |
 
+**Photo uploads (23 December 2026).** The same container at 0.1 CPU, 5,846 indexed photos,
+a health check every 5 seconds, uploads of 500 photos, then the snapshot:
+
+| Version | Uploads | Process memory | Killed |
+|---|---|---|---|
+| Index file read whole | the 2nd of 2 failed | 488 MB | once |
+| Read one photo at a time | 4 of 4 stored, 9–19 s each | 332 MB | never |
+
 Without ONNX Runtime's memory arena and pattern, four photo searches left the model
 process at 165 MB instead of 193 MB, with the same embedding and no slower.
 

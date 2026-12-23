@@ -13,7 +13,7 @@ import sys
 import threading
 from array import array
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -54,6 +54,8 @@ INDEX_FILE = "product-image-index.json"
 # Version 2 stores each embedding as base64 little-endian float32, not a JSON list.
 INDEX_VERSION = 2
 MAX_ENTRIES = 20_000
+ENTRIES_START = '"entries": ['
+READ_CHARACTERS = 256 * 1024  # of the index file at a time
 RESULT_LIMIT = 5  # the release gate measures the top five; more is opt-in via ``limit``
 MAX_RESULT_LIMIT = 50
 LOOK_LIMIT = 20
@@ -265,51 +267,122 @@ def index_write_lock(destination: Path) -> Iterator[None]:
 
 
 def _write_index(destination: Path, feature_version: str, entries: list[dict[str, Any]]) -> None:
-    """Atomically replace the index file (format version 2); hold ``index_write_lock``.
+    """Atomically replace the index file (format version 2); hold ``index_write_lock``."""
+    _write_index_texts(
+        destination, feature_version, (json.dumps(entry, ensure_ascii=False) for entry in entries)
+    )
 
-    Entries are written one at a time, so the whole file never sits in memory as one
-    string: on the hosted 512 MB instance an upload merges into a loaded index. The
-    bytes are exactly those of ``json.dumps`` of the whole document.
-    """
+
+def _write_index_texts(destination: Path, feature_version: str, texts: Iterable[str]) -> None:
+    """Write entries given as JSON one at a time; the bytes are those of ``json.dumps`` of
+    the whole document. The old file stays when ``texts`` raises."""
     temporary = destination.with_name(f".{INDEX_FILE}.tmp")
     head = json.dumps({"version": INDEX_VERSION, "feature_version": feature_version})
-    with temporary.open("w", encoding="utf-8") as handle:
-        handle.write(head[:-1] + ', "entries": [')
-        for number, entry in enumerate(entries):
-            handle.write((", " if number else "") + json.dumps(entry, ensure_ascii=False))
-        handle.write("]}")
-    temporary.replace(destination)
-
-
-def stored_index_entries(database: Database, feature_version: str) -> list[dict[str, Any]]:
-    """The index file's entries as stored (features still base64), for one feature version.
-
-    A missing, unreadable or malformed file, or one built with another model or
-    preprocessing, has no entries for this version: an empty list.
-    """
-    path = database.path.parent / INDEX_FILE
     try:
-        index = json.loads(path.read_text(encoding="utf-8"))
+        with temporary.open("w", encoding="utf-8") as handle:
+            handle.write(head[:-1] + f", {ENTRIES_START}")
+            for number, text in enumerate(texts):
+                handle.write((", " if number else "") + text)
+            handle.write("]}")
+        temporary.replace(destination)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def _read_entries(path: Path) -> Iterator[tuple[Any, str]]:
+    """The index's other fields, then each entry, both with their JSON text.
+
+    The file is about 4.4 KB a photo. Read whole, 5,846 photos took some 100 MB for a
+    moment, and an upload with a few health checks did that several times at once: on 23
+    December 2026 the hosted 512 MB instance was stopped for it. So it is read in pieces
+    and holds one entry at a time. Raises ``ValueError`` for anything but valid JSON.
+    """
+    decoder = json.JSONDecoder()
+    with path.open(encoding="utf-8") as handle:
+        text = handle.read(READ_CHARACTERS)
+        start = text.find(ENTRIES_START)
+        if start < 0:  # not as ``_write_index`` lays it out
+            index = json.loads(text + handle.read())
+            entries = index.pop("entries")
+            yield index, ""
+            if not isinstance(entries, list):
+                raise ValueError("image index has no list of entries")
+            for entry in entries:
+                yield entry, json.dumps(entry, ensure_ascii=False)
+            return
+        yield json.loads(text[:start].rstrip(", ") + "}"), text[:start]
+        at = start + len(ENTRIES_START)
+        while True:
+            while at < len(text) and text[at] in ", \r\n\t":
+                at += 1
+            if at < len(text) and text[at] == "]":
+                break
+            try:
+                entry, end = decoder.raw_decode(text, at)
+            except ValueError:
+                more = handle.read(READ_CHARACTERS)
+                if not more:
+                    raise
+                text, at = text[at:] + more, 0
+                continue
+            yield entry, text[at:end]
+            at = end
+        if (text[at + 1 :] + handle.read()).strip() != "}":
+            raise ValueError("image index does not end after its entries")
+
+
+def _stored_entries(path: Path, feature_version: str) -> Iterator[tuple[dict[str, Any], str]]:
+    """The entries of a well-formed index built with ``feature_version``, with their text.
+
+    A missing file or one built with another model or preprocessing has none. Raises
+    ``ValueError`` when it meets something malformed.
+    """
+    try:
+        stored = _read_entries(path)
+        head, _ = next(stored)
     except FileNotFoundError:
-        return []
-    except (OSError, ValueError):
-        logger.warning("ignoring an unreadable image index at %s", path)
-        return []
+        return
     if (
-        not isinstance(index, dict)
-        or index.get("version") != INDEX_VERSION
-        or index.get("feature_version") != feature_version
-        or not isinstance(index.get("entries"), list)
+        not isinstance(head, dict)
+        or head.get("version") != INDEX_VERSION
+        or head.get("feature_version") != feature_version
     ):
-        return []
-    entries = index["entries"]
-    for entry in entries:
+        return
+    for entry, text in stored:
         if not isinstance(entry, dict) or any(
             not isinstance(entry.get(key), kind) for key, kind in _ENTRY_FIELDS.items()
         ):
-            logger.warning("ignoring a malformed image index at %s", path)
-            return []
-    return entries
+            raise ValueError("image index contains invalid entries")
+        yield entry, text
+
+
+@lru_cache(maxsize=1)
+def _stored_photos(
+    path: str, feature_version: str, _inode: int, _size: int, _modified_ns: int
+) -> frozenset[tuple[int, str, str]]:
+    return frozenset(
+        (entry["offer_id"], entry["image_url"], entry["policy_version"])
+        for entry, _ in _stored_entries(Path(path), feature_version)
+    )
+
+
+def stored_photos(database: Database, feature_version: str) -> frozenset[tuple[int, str, str]]:
+    """(offer id, photo URL, policy version) of each photo indexed with a feature version.
+
+    A missing, unreadable or malformed file has none. Kept until the file changes: a
+    runner asks for every shop in turn.
+    """
+    path = database.path.parent / INDEX_FILE
+    try:
+        stat = path.stat()
+        return _stored_photos(
+            str(path), feature_version, stat.st_ino, stat.st_size, stat.st_mtime_ns
+        )
+    except FileNotFoundError:
+        return frozenset()
+    except (OSError, ValueError, KeyError, AttributeError):
+        logger.warning("ignoring an unreadable image index at %s", path)
+        return frozenset()
 
 
 def merge_index_entries(
@@ -324,23 +397,35 @@ def merge_index_entries(
     ``entries`` refused because the index already holds ``MAX_ENTRIES`` photos.
     """
     destination = database.path.parent / INDEX_FILE
+
+    def key(entry: dict[str, Any]) -> tuple[int, str]:
+        return entry["offer_id"], entry["image_url"]
+
     with index_write_lock(destination):
-        keyed = {
-            (entry["offer_id"], entry["image_url"]): entry
-            for entry in stored_index_entries(database, feature_version)
-        }
+        stored = {(offer_id, url) for offer_id, url, _ in stored_photos(database, feature_version)}
+        # An unreadable index counts as empty, so its entries are not copied either.
+        kept = _stored_entries(destination, feature_version) if stored else ()
+        added: dict[tuple[int, str], dict[str, Any]] = {}
         refused = []
-        changed = False
+        total = len(stored)
         for position, entry in enumerate(entries):
-            key = (entry["offer_id"], entry["image_url"])
-            if key not in keyed and len(keyed) >= MAX_ENTRIES:
-                refused.append(position)
-                continue
-            keyed[key] = {field: entry[field] for field in _ENTRY_FIELDS}
-            changed = True
-        if changed:
-            _write_index(destination, feature_version, list(keyed.values()))
-    return len(keyed), refused
+            if key(entry) not in stored and key(entry) not in added:
+                if total >= MAX_ENTRIES:
+                    refused.append(position)
+                    continue
+                total += 1
+            added[key(entry)] = {field: entry[field] for field in _ENTRY_FIELDS}
+
+        def texts() -> Iterator[str]:
+            for entry, text in kept:
+                new = added.pop(key(entry), None)
+                yield text if new is None else json.dumps(new, ensure_ascii=False)
+            for entry in added.values():
+                yield json.dumps(entry, ensure_ascii=False)
+
+        if added:
+            _write_index_texts(destination, feature_version, texts())
+    return total, refused
 
 
 def _stack(entries: list[dict[str, Any]] | tuple[dict[str, Any], ...], length: int):
@@ -354,11 +439,8 @@ def _stack(entries: list[dict[str, Any]] | tuple[dict[str, Any], ...], length: i
     ).reshape(len(entries), length)
 
 
-@lru_cache(maxsize=2)
-def _read_index(
-    path: str, inode: int, size: int, modified_ns: int
-) -> tuple[str, tuple[dict[str, Any], ...], Any]:
-    """Parse, validate and stack once per index file; a rebuild changes the cache key.
+def _read_index(path: Path) -> tuple[str, tuple[dict[str, Any], ...], Any]:
+    """Parse, validate and stack the index file.
 
     Returns the stored feature version, the entries and their matrix (None without
     NumPy). Callers check the feature version against their encoder.
@@ -366,17 +448,19 @@ def _read_index(
     With NumPy each entry's ``features`` is its row of the matrix (a view), so every
     embedding is held once rather than twice.
     """
-    index = json.loads(Path(path).read_text(encoding="utf-8"))
-    entries = index["entries"]
-    feature_version = index["feature_version"]
-    if (
-        index["version"] != INDEX_VERSION
-        or not isinstance(feature_version, str)
-        or not isinstance(entries, list)
-        or not 1 <= len(entries) <= MAX_ENTRIES
-    ):
+    try:
+        import numpy as np
+    except ImportError:
+        np = None
+    stored = _read_entries(path)
+    head, _ = next(stored)
+    feature_version = head["feature_version"]
+    if head["version"] != INDEX_VERSION or not isinstance(feature_version, str):
         raise ValueError("image index is incompatible")
-    for row, entry in enumerate(entries):
+    entries: list[dict[str, Any]] = []
+    vectors = bytearray()
+    length = None
+    for entry, _ in stored:
         if (
             not isinstance(entry["offer_id"], int)
             or not isinstance(entry["image_url"], str)
@@ -385,19 +469,29 @@ def _read_index(
             or not isinstance(entry["features"], str)
         ):
             raise TypeError("image index contains invalid entries")
-        entry["_row"] = row  # position in the cached matrix
-    try:
-        import numpy as np
-    except ImportError:
+        if len(entries) >= MAX_ENTRIES:
+            raise ValueError("image index is incompatible")
+        # One copy of each field name and shop key for all entries.
+        entry = {sys.intern(name): value for name, value in entry.items()}
+        entry["source_key"] = sys.intern(entry["source_key"])
+        entry["policy_version"] = sys.intern(entry["policy_version"])
+        entry["_row"] = len(entries)  # position in the cached matrix
+        if np is not None:
+            data = base64.b64decode(entry["features"], validate=True)
+            values = np.frombuffer(data, dtype="<f4")
+            length = len(values) if length is None else length
+            if len(values) != length or not np.isfinite(values).all():
+                raise ValueError("image index contains invalid entries")
+            vectors += data
+            entry["features"] = None
+        entries.append(entry)
+    if not entries:
+        raise ValueError("image index is incompatible")
+    if np is None:
         _unpack_each(entries)
         return feature_version, tuple(entries), None
-    length = len(unpack_features(entries[0]["features"]))
-    matrix = np.empty((len(entries), length), dtype=np.float32)
+    matrix = np.frombuffer(vectors, dtype="<f4").reshape(len(entries), length)
     for row, entry in enumerate(entries):
-        values = np.frombuffer(base64.b64decode(entry["features"], validate=True), dtype="<f4")
-        if values.shape != (length,) or not np.isfinite(values).all():
-            raise ValueError("image index contains invalid entries")
-        matrix[row] = values
         entry["features"] = matrix[row]
     return feature_version, tuple(entries), matrix
 
@@ -413,11 +507,35 @@ def _unpack_each(entries: list[dict[str, Any]]) -> None:
         entry["features"] = values
 
 
-def _index_contents(database: Database) -> tuple[str, tuple[dict[str, Any], ...], Any]:
+IndexContents = tuple[str, tuple[dict[str, Any], ...], Any]
+# The last index read, for one data directory, and what its file was then.
+_loaded: tuple[tuple[str, int, int, int], IndexContents] | None = None
+_LOAD_LOCK = threading.Lock()
+
+
+def _index_contents(database: Database, *, wait: bool = True) -> IndexContents:
+    """The index, read once per file by one thread at a time.
+
+    While another thread reads a new file, callers wait for it; with ``wait=False`` they
+    get the index that was in memory before, if there is one.
+    """
+    global _loaded
     path = database.path.parent / INDEX_FILE
     try:
         stat = path.stat()
-        return _read_index(str(path), stat.st_ino, stat.st_size, stat.st_mtime_ns)
+        now = (str(path), stat.st_ino, stat.st_size, stat.st_mtime_ns)
+        found = _loaded
+        if found is not None and found[0] == now:
+            return found[1]
+        older = found is not None and found[0][0] == now[0]
+        if not _LOAD_LOCK.acquire(blocking=wait or not older):
+            return found[1]
+        try:
+            if _loaded is None or _loaded[0] != now:
+                _loaded = (now, _read_index(path))
+            return _loaded[1]
+        finally:
+            _LOAD_LOCK.release()
     except (OSError, json.JSONDecodeError, KeyError, TypeError, binascii.Error) as exc:
         raise ValueError("image index is unavailable or invalid") from exc
 
@@ -430,7 +548,7 @@ def _base_version(version: str) -> str:
 
 
 def _load_index(
-    database: Database, encoder: ImageEncoder
+    database: Database, encoder: ImageEncoder, *, wait: bool = True
 ) -> tuple[tuple[dict[str, Any], ...], Any]:
     """The index, if it was built with the encoder's model.
 
@@ -438,7 +556,7 @@ def _load_index(
     readiness only need the same embedding space. Photo search uses
     :func:`_photo_index`, which also requires the same preprocessing.
     """
-    feature_version, entries, matrix = _index_contents(database)
+    feature_version, entries, matrix = _index_contents(database, wait=wait)
     if _base_version(feature_version) != _base_version(encoder.version) or (
         len(entries[0]["features"]) != encoder.length
     ):
@@ -611,10 +729,12 @@ def image_index_ready(
 ) -> bool:
     """Cheap check for health probes: a compatible index and one permitted source.
 
+    Each photo upload replaces the index file. One probe reads the new one; those that
+    come meanwhile answer from the one in memory.
     Per-offer freshness and policy checks still run on every search.
     """
     try:
-        entries, _ = _load_index(database, get_encoder(model_path))
+        entries, _ = _load_index(database, get_encoder(model_path), wait=False)
     except ValueError:
         return False
     permitted = {

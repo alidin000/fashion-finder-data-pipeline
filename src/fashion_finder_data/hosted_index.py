@@ -31,7 +31,7 @@ from .image_index import (
     MAX_ENTRIES,
     image_skip_reason,
     merge_index_entries,
-    stored_index_entries,
+    stored_photos,
     unpack_features,
 )
 from .image_selection import select_photos
@@ -284,9 +284,9 @@ def photo_listing(
     if policy is None or not policy.allow_image_processing:
         return [], None
     indexed = {
-        (entry["offer_id"], entry["image_url"])
-        for entry in stored_index_entries(database, feature_version)
-        if entry["policy_version"] == policy.policy_version
+        (offer_id, image_url)
+        for offer_id, image_url, policy_version in stored_photos(database, feature_version)
+        if policy_version == policy.policy_version
     }
     rows = (
         _rows(database)

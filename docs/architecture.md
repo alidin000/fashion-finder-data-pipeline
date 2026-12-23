@@ -136,6 +136,8 @@ about 160 MB of that as soon as `/health` first runs. The first in-memory catalo
   per query.
 - **Text caches are emptied** after reading or storing many offers.
 - **The photo model** runs without ONNX Runtime's memory arena, one photo at a time.
+- **The photo index** is read, merged and written one photo at a time, and only one
+  thread loads a new version; health checks answer from the loaded one meanwhile.
 - **`MALLOC_ARENA_MAX=2`** in the start script limits memory held by threads.
 
 The worst case measured 393 MB: a crawl's uploads, live searches, a burst of 4 photo and

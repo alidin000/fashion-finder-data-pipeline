@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import math
 import threading
+import tracemalloc
 from decimal import Decimal
 from io import BytesIO
 
@@ -25,6 +26,7 @@ from fashion_finder_data.image_index import (
     unpack_features,
 )
 from fashion_finder_data.schema import RetailerOffer, utc_now
+from fashion_finder_data.source_policy import load_policies
 from fashion_finder_data.storage import offer_rows, open_database, upsert_offer
 from fashion_finder_data.visual_encoder import get_encoder
 
@@ -308,6 +310,104 @@ def test_concurrent_uploads_never_lose_each_others_entries(tmp_path) -> None:
     for thread in threads:
         thread.join()
     assert len(stored(database)["entries"]) == 40
+
+
+def fields(offer_id: int, features: str, **changed) -> dict:
+    return {
+        "offer_id": offer_id,
+        "source_key": "reserved",
+        "image_url": f"https://static.reserved.com/media/gyapjú-kabát-{offer_id}.jpg",
+        "policy_version": "1",
+        "sha256": "e" * 64,
+        "features": features,
+        **changed,
+    }
+
+
+def peak_megabytes(work) -> float:
+    tracemalloc.start()
+    try:
+        work()
+        return tracemalloc.get_traced_memory()[1] / 1e6
+    finally:
+        tracemalloc.stop()
+
+
+def test_an_upload_or_a_reload_never_holds_the_whole_index_file(tmp_path) -> None:
+    """The hosted 512 MB instance was stopped for its memory while photos were uploaded."""
+    pytest.importorskip("numpy")
+    database = open_database(tmp_path / "fashion_finder.sqlite")
+    version = get_encoder(None).version
+    features = pack_features([0.5] * 768)
+    merge_index_entries(database, version, [fields(number, features) for number in range(3000)])
+    size = (tmp_path / INDEX_FILE).stat().st_size / 1e6
+    assert size > 12
+    upload_peak = peak_megabytes(
+        lambda: merge_index_entries(database, version, [fields(5000, features)])
+    )
+    assert upload_peak < size / 3  # the photo keys and a few entries, not the file
+    matrix = 3000 * 768 * 4 / 1e6
+    reload_peak = peak_megabytes(lambda: image_index._index_contents(database))
+    assert reload_peak < matrix + size / 2
+    assert len(image_index._index_contents(database)[1]) == 3001
+
+
+@pytest.mark.parametrize("piece", [1, 7, 300, 10_000])
+def test_the_index_reads_the_same_in_pieces_of_any_size(tmp_path, monkeypatch, piece) -> None:
+    database = open_database(tmp_path / "fashion_finder.sqlite")
+    monkeypatch.setattr(image_index, "READ_CHARACTERS", piece)
+    features = pack_features([0.25, -1.0])
+    odd = 'https://static.reserved.com/a,"]}{[ű.jpg'
+    first = [fields(1, features), fields(2, features, image_url=odd), fields(3, features)]
+    merge_index_entries(database, "v1", first)
+    merge_index_entries(
+        database, "v1", [fields(2, features, image_url=odd, sha256="f" * 64), fields(4, features)]
+    )
+    text = (tmp_path / INDEX_FILE).read_text(encoding="utf-8")
+    assert text == json.dumps(json.loads(text), ensure_ascii=False)
+    entries = json.loads(text)["entries"]
+    assert [(item["offer_id"], item["sha256"][0]) for item in entries] == [
+        (1, "e"),
+        (2, "f"),
+        (3, "e"),
+        (4, "e"),
+    ]
+
+
+def test_a_cut_off_index_counts_as_empty_and_the_next_upload_replaces_it(tmp_path) -> None:
+    database = open_database(tmp_path / "fashion_finder.sqlite")
+    features = pack_features([0.25, -1.0])
+    merge_index_entries(database, "v1", [fields(1, features), fields(2, features)])
+    target = tmp_path / INDEX_FILE
+    target.write_text(target.read_text(encoding="utf-8")[:-20], encoding="utf-8")
+    assert merge_index_entries(database, "v1", [fields(3, features)]) == (1, [])
+    assert [item["offer_id"] for item in stored(database)["entries"]] == [3]
+
+
+def test_health_checks_do_not_each_read_a_new_index(hosted, monkeypatch) -> None:
+    database, policy_file, offers, client = hosted
+    policies = load_policies(policy_file)
+    upload(client, [entry(offers["coat"], COAT_PHOTO)])
+    assert image_index.image_index_ready(database, policies)
+    upload(client, [entry(offers["dress"], DRESS_PHOTO)])
+    reading, go_on, reads = threading.Event(), threading.Event(), []
+    read = image_index._read_index
+
+    def slow_read(path):
+        reads.append(path)
+        reading.set()
+        assert go_on.wait(10)
+        return read(path)
+
+    monkeypatch.setattr(image_index, "_read_index", slow_read)
+    probe = threading.Thread(target=image_index.image_index_ready, args=(database, policies))
+    probe.start()
+    assert reading.wait(10)
+    assert all(image_index.image_index_ready(database, policies) for _ in range(3))  # at once
+    go_on.set()
+    probe.join()
+    assert len(reads) == 1
+    assert len(image_index._index_contents(database)[1]) == 2
 
 
 def test_photo_listing_shows_processable_offers_and_what_is_indexed(hosted) -> None:
