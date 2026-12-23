@@ -34,8 +34,10 @@ import tempfile
 import threading
 import time
 from collections import Counter, deque
+from contextlib import suppress
 from datetime import UTC, datetime
 from typing import Any
+from uuid import uuid4
 
 from django.db import DatabaseError
 from django.http import FileResponse, JsonResponse
@@ -95,6 +97,20 @@ def _error(detail: str, status: int, **headers: str) -> JsonResponse:
 def _configured_token() -> str | None:
     token = os.environ.get(TOKEN_ENV, "")
     return token if len(token) >= MIN_TOKEN_LENGTH else None
+
+
+def store_id(database) -> str | None:
+    """Names this copy of the catalogue. A free instance that restarts loses its disk and
+    restores the last snapshot: the id is then another one, which tells a runner that what
+    it stored since is gone. It is a file beside the database, never part of a snapshot."""
+    path = database.path.with_name("store-id")
+    try:
+        if not path.exists():
+            with suppress(FileExistsError), path.open("x", encoding="ascii") as stream:
+                stream.write(uuid4().hex)
+        return path.read_text(encoding="ascii") or None
+    except OSError:
+        return None
 
 
 def _actor(token: str) -> str:
@@ -278,7 +294,14 @@ def offers(request):
         len(results),
         json.dumps(dict(counts), sort_keys=True),
     )
-    return JsonResponse({"run_id": envelope.run_id, "counts": dict(counts), "results": results})
+    return JsonResponse(
+        {
+            "run_id": envelope.run_id,
+            "store": store_id(database),
+            "counts": dict(counts),
+            "results": results,
+        }
+    )
 
 
 @csrf_exempt

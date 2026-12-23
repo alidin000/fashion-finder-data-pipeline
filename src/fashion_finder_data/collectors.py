@@ -72,6 +72,9 @@ from .taxonomy import fold
 
 MAX_LIMIT = 60_000
 MAX_REQUESTS = 5_000
+# Requests open at once over all shops of a run. Scrapy's default of 16 held 40 shops at
+# 16 pages a second together (0.8 s a page); with 64 they read 32, each at its own pace.
+MAX_OPEN_REQUESTS = 64
 MODES = ("auto", "listing", "sitemap", "refresh")
 ASYNCIO_REACTOR = "twisted.internet.asyncioreactor.AsyncioSelectorReactor"
 NOTHING_PLANNED = "plan has nothing to fetch"
@@ -729,6 +732,9 @@ class CrawlState:
     skipped: dict[str, Counter] = field(default_factory=dict)
     # Planned URL -> what happened to it (refresh and benchmark runs).
     outcomes: dict[str, dict[str, dict[str, Any]]] = field(default_factory=dict)
+    # The same (source, URL) pairs in the order they finished. Only ever appended to, so
+    # another thread can follow a running crawl (``runner.LiveSaver``).
+    finished: list[tuple[str, str]] = field(default_factory=list)
     # One entry per fetched page, for the extraction benchmark.
     pages: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
     listing_totals: dict[str, int] = field(default_factory=dict)
@@ -745,6 +751,7 @@ class CrawlState:
 
     def outcome(self, source: str, url: str, outcome: str, **details: Any) -> None:
         self.outcomes.setdefault(source, {})[url] = {"outcome": outcome, **details}
+        self.finished.append((source, url))
 
 
 @dataclass(frozen=True)
@@ -1916,12 +1923,14 @@ def crawl(
     benchmark_pages: int = 0,
     time_budget_minutes: float | None = None,
     replay_dir: str | None = None,
+    state: CrawlState | None = None,
 ) -> CrawlState:
     """Crawl the sources politely; browser-rendered sources run in their own crawler.
 
     Sources marked ``rendering = "browser"`` (or all, with ``browser=True``) use a
     separate Playwright crawler with one request at a time; everything else uses
-    plain HTTP. Both share the run's telemetry and state.
+    plain HTTP. Both share the run's telemetry and state. Pass an empty ``state`` to
+    follow the crawl while it runs.
     """
     if any(source.key not in CRAWL_SOURCES for source in sources):
         raise ValueError("feed-only sources cannot be crawled")
@@ -1937,7 +1946,7 @@ def crawl(
     floor = 0.0 if replay_dir else min_delay_seconds()
     if not floor <= delay <= 120:
         raise ValueError(f"delay must be between {floor:g} and 120 seconds")
-    state = CrawlState()
+    state = CrawlState() if state is None else state
     telemetry = Telemetry(sources, max_requests=max_requests, min_delay=delay, store=store)
     state.telemetry = telemetry
     groups = rendering_groups(sources, browser)
@@ -1949,6 +1958,9 @@ def crawl(
             timeout=30 if rendered else 20,
             concurrency=max(source.max_concurrency for source in group),
         )
+        # Every shop keeps its own pace; this only stops shops from waiting for each other.
+        wanted = sum(source.max_concurrency for source in group)
+        settings["CONCURRENT_REQUESTS"] = min(MAX_OPEN_REQUESTS, max(16, wanted))
         if time_budget_minutes:
             settings["CLOSESPIDER_TIMEOUT"] = int(time_budget_minutes * 60)
         if replay_dir:

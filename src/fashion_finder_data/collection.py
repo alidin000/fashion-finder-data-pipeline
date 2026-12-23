@@ -15,7 +15,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from .collectors import MAX_REQUESTS, crawl
+from .collectors import MAX_LIMIT, MAX_REQUESTS, crawl
 from .crawl_state import CrawlStore, instant, product_key
 from .pipeline import ingest_records, write_report
 from .politeness import default_delay_seconds, min_delay_seconds
@@ -27,7 +27,6 @@ from .runner import (
     DatabaseBackend,
     backend_from,
     publish,
-    refresh_request_budget,
     run_discovery_api,
     run_refresh,
     send_shop_checks,
@@ -127,7 +126,10 @@ def add_scraper_commands(commands: Any) -> None:
         help="Retailer to refresh (repeatable; default: every reviewed source)",
     )
     refresh.add_argument(
-        "--limit", type=int, default=500, help="Due offers to check this run, all sources"
+        "--limit",
+        type=int,
+        default=500,
+        help=f"Due offers to check this run, all sources, most overdue first (1–{MAX_LIMIT})",
     )
     _runner_options(refresh, max_requests_default=None)
     _pipeline_option(refresh)
@@ -297,10 +299,8 @@ def handle_runner_command(args: argparse.Namespace, parser: argparse.ArgumentPar
                 if args.source
                 else default_sources(args.pipeline)
             )
-            if not 1 <= args.limit <= 20_000:
-                parser.error("--limit must be between 1 and 20000")
-            if args.max_requests is None:
-                args.max_requests = refresh_request_budget(args.limit, len(selected))
+            if not 1 <= args.limit <= MAX_LIMIT:
+                parser.error(f"--limit must be between 1 and {MAX_LIMIT}")
             if args.time_budget_minutes is None:
                 args.time_budget_minutes = 100.0
             report = run_refresh(args, backend, selected)

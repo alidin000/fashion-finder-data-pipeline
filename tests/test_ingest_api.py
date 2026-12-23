@@ -162,6 +162,15 @@ def test_replaying_a_batch_is_idempotent_and_unchanged_offers_are_not_rewritten(
     assert PriceObservation.objects.using(database.alias).count() == 1
 
 
+def test_a_batch_names_the_copy_of_the_catalogue_that_took_it(api, tmp_path) -> None:
+    """A runner resends its results when a restart has replaced the catalogue."""
+    _, client = api
+    first = post(client, {"items": [item()]}).json()["store"]
+    assert first and post(client, {"items": [item()]}).json()["store"] == first
+    with api_context(open_database(tmp_path / "restarted" / "catalog.sqlite")):
+        assert post(client, {"items": [item()]}).json()["store"] not in {None, first}
+
+
 def test_due_endpoint_lists_overdue_offers_with_their_check_url(api) -> None:
     database, client = api
     post(client, {"items": [item()]})
