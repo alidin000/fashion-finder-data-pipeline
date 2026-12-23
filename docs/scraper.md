@@ -442,6 +442,8 @@ of the synthetic demo:
   whole catalogue), plus about 24 MB for the gunicorn master. A 500-photo upload
   merging into the loaded index adds 45 MB at 5,000 photos and 122 MB at 13,363. So
   `--limit 5000` leaves room in 512 MB; the whole catalogue would not, while uploads run.
+  With the in-memory catalogue the worker peaks at 393 MB with 4,994 photos
+  ([23 December 2026](benchmark-results.md#memory-on-renders-free-plan-512-mb)).
 
 Rehearsed on 25 October 2026 with the real `Dockerfile.api` image and the listing-only
 version of that policy: discovery of 30 Reserved offers through the ingest API, all

@@ -47,9 +47,10 @@ What search reads from an offer's text, stored so the API does not work it out a
 at every start. Not a source of truth: any row can be deleted and is rebuilt.
 
 - offer_id — the offer (primary key)
-- rules — hash of the rule files that made the row; a row with another hash is ignored
+- rules — hash of the rule files that made the row (`search_facts.py` lists them); a row
+  with another hash is ignored
 - words — the folded search words of the title, brand, description, category, source
-  category and colours
+  category and colours; each field keeps a word once
 - bounds — where each searched field ends in `words`
 - genders, unisex — who the offer is for, read from its text
 - kind — the offer's type, only for shops that sell everything (`mixed`); empty otherwise

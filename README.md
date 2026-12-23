@@ -157,10 +157,13 @@ catalogue held 19,264 offers from 39 shops.
   clothes pipeline uploads vectors for up to 5,000 offers. A search takes about 5 s.
 - **Speed:** the API reads the catalogue into memory once, at start
   (`FASHION_FINDER_WARM_CATALOGUE=0` turns that off), and after that reads only the
-  offers that changed. The search words of each offer are stored in the database, so
-  that start-up read takes about 2 s on a laptop instead of 9. A question asked again
-  within 5 minutes, with nothing changed, is answered from memory
+  offers that changed. At Render's size a new word takes 5–8 s instead of 32–52 s. A
+  question asked again within 5 minutes, with nothing changed, is answered from memory
   (`X-Answer-Cache: hit`). Details: [architecture](docs/architecture.md#search-speed).
+- **Memory:** the API stays under 400 MB of the free 512 MB, with the photo model loaded
+  ([how](docs/architecture.md#memory-on-512-mb)).
+- **After a change to the search rules**, the first start takes over a minute to load the
+  shop data. Run a pipeline once; its snapshot makes later starts quick.
 - **Deploys:** each service deploys when CI passes on `main` and a changed file
   matches its `buildFilter` (`src/**` and a few files for the API, `web/**` for the
   page). Otherwise use **Manual Deploy** in the Render dashboard.
@@ -237,7 +240,8 @@ flowchart LR
 | `src/fashion_finder_data/feed.py`, `refresh.py` | Partner feed import and the feed worker. |
 | `src/fashion_finder_data/schema.py`, `pipeline.py`, `storage.py` | Validation, normalisation, raw archive and SQLite writes. |
 | `src/fashion_finder_data/public_catalogue.py`, `api/` | Policy-aware search, filter counts and Django HTTP routes; repeated answers from memory (`api/answers.py`). |
-| `src/fashion_finder_data/prepared.py` | The catalogue kept in memory, the change log that keeps it current, and the stored search words. |
+| `src/fashion_finder_data/prepared.py` | The catalogue kept in memory, and the change log that keeps it current. |
+| `src/fashion_finder_data/search_facts.py` | What each offer's text says (words, gender, type), read once and stored. |
 | `src/fashion_finder_data/smart_query.py`, `sizes.py` | Reading gender, size and fillers from the words, dropping words that match nothing; size labels, order and fit. |
 | `src/fashion_finder_data/deals.py`, `live_check.py` | Which offers are on sale and by how much; the live re-check of a stale offer. |
 | `src/fashion_finder_data/departments.py` | The type of each offer (fashion, electronics, home…) for Deals, and which offers the clothing search shows. |

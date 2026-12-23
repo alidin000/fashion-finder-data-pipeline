@@ -144,19 +144,34 @@ one photo query over 3,843 photos took 0.43–0.64 s at p50.
 
 ## Memory on Render's free plan (512 MB)
 
-Measured with `gunicorn --workers N --threads 2` (as `scripts/render-api-start.sh` runs
-it), the INT8 vision and text models, and the full practice index (4,653 photos, 20 MB
+**With the in-memory catalogue (23 December 2026).** A container limited to 512 MB, with
+Render's settings, one worker, the vision INT8 model, the real snapshot (39,044 active
+offers, 4,994 indexed photos). "Process memory" is what cannot be freed; the rest of the
+512 MB is file cache.
+
+| Version | CPU | Load | Process memory | Killed |
+|---|---|---|---|---|
+| `058b495`, no in-memory catalogue | 0.1 | searches, 2 photo searches, snapshot | 504 MB | once |
+| `82bbf2a`, first in-memory catalogue | 1 | the same | over 512 MB | 3 times |
+| Now | 0.1 | the same | 343–365 MB | never |
+| Now | 1 | the same, plus a crawl's uploads and a burst of 4 photo and 8 text searches | 393 MB | never |
+
+Without ONNX Runtime's memory arena and pattern, four photo searches left the model
+process at 165 MB instead of 193 MB, with the same embedding and no slower.
+
+**Before the catalogue.** Measured with `gunicorn --workers N --threads 2` (as the start
+script ran it then), the INT8 vision and text models, and the full practice index (4,653 photos, 20 MB
 file); totals are after serving image, look and health requests on every worker. PSS
 counts pages shared between the gunicorn master and workers once.
 
 | Setup | RSS total | PSS total |
 |---|---|---|
 | 1 worker, vision + text INT8 | 463 MB (worker 433 MB) | 432 MB |
-| 2 workers, vision + text INT8 (the current start script) | 865 MB | 781 MB |
+| 2 workers, vision + text INT8 (the start script then) | 865 MB | 781 MB |
 | 1 worker, vision INT8 only (look search off) | 320 MB | 288 MB |
 | `fashion-finder-worker` refresh loop, idle (runs beside the API outside demo mode) | 61 MB | 46 MB |
 
-Verdict: the current start script (two workers, both models) does not fit 512 MB. One
+Verdict: two workers with both models do not fit 512 MB. One
 worker with both models fits only on paper: 432 MB PSS plus the refresh worker's 46 MB
 leaves about 30 MB, before Python's per-request peaks (an upload decode is up to 12 MB)
 and index growth (the embedding matrix is 3 KB per photo; 20,000 photos add about 45 MB

@@ -29,6 +29,10 @@
   `/health` and keeps each tab's last results. On a laptop a search went from 1–2 s
   to about 0.1 s with byte-identical answers
   ([architecture](architecture.md#search-speed)).
+- **Memory (23 December 2026):** that release (`82bbf2a`) passed Render's 512 MB together
+  with the photo model, and the API crashed in a loop. The catalogue now takes far less
+  memory (393 MB at worst for the whole API), and `/health` answers while it loads
+  ([architecture](architecture.md#memory-on-512-mb)).
 - **Checks at `e6b33f7` and `93ce29b`:** Python tests, ruff, and the web tests, lint,
   typecheck and build pass in CI.
 

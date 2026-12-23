@@ -76,9 +76,10 @@ same question within 5 min? ──yes──► answer from memory
 match in memory (each word checked once against the vocabulary)
 ```
 
-- **Catalogue in memory (`prepared.py`):** each API process keeps the offers with the
-  words, sizes, gender and type that search reads from them. A thread reads them at
-  start (`FASHION_FINDER_WARM_CATALOGUE`, default `1`).
+- **Catalogue in memory (`prepared.py`):** each API process keeps what a search reads
+  from each offer: words, sizes, price, gender and type. A thread reads them at start
+  (`FASHION_FINDER_WARM_CATALOGUE`, default `1`). See [Memory](#memory-on-512-mb) for
+  how it stays small.
 - **Change log:** SQLite triggers (migration 0006) write an offer's id to
   `offer_change` when it is added, deleted or changed in a field search reads, when it
   gets a new price, and when its shop's key changes. Before each search the API reads
@@ -86,33 +87,60 @@ match in memory (each word checked once against the vocabulary)
   everything again after more than 8,000 changes, a pruned log or a replaced database
   file. Without the triggers, every search reads the whole catalogue and the log says
   so.
-- **Stored words (`offer_search`):** the words, gender and type that search reads from
-  an offer's text, stored per offer with a hash of the rule files (`rules`). A text
-  change deletes the row (trigger `offer_search_stale`). The ingest API fills missing
-  rows after each batch (up to 1,000) and all of them before the snapshot, which keeps
-  the table. A row with an old `rules` hash is worked out again in memory.
+- **Stored words (`search_facts.py`, table `offer_search`):** the words, gender and type
+  that search reads from an offer's text, stored per offer with a hash of the rule files
+  (`rules`). A text change deletes the row (trigger `offer_search_stale`). The ingest API
+  fills missing rows after each batch (up to 1,000), and for up to 60 s before it builds
+  the snapshot, which keeps the table. A row with an old `rules` hash is worked out again
+  in memory, so the first start after a rule change is slow until the next crawl.
 - **Answers from memory (`api/answers.py`):** `/search`, `/all-deals` and `/shops` keep
-  up to 256 answers (at most 1 MB each, 16 MB in all) for 5 minutes. The key is the whole question,
+  up to 256 answers (at most 1 MB each, 8 MB in all) for 5 minutes. The key is the whole question,
   the catalogue version, the policy file and the policy and demo modes. The response
   header `X-Answer-Cache` says `hit` or `miss`.
 - **Website:** a search in the address starts at once, without waiting for `/health`;
   a "match by look" link still waits for it. Search and Deals keep their last results
   for 15 minutes in the browser tab (`web/lib/tab-memory.ts`), and the header tabs
   return to them.
-- **Measured** on 22 December 2026 on a laptop, with a copy of the catalogue snapshot
-  (34,330 active offers), old code (`058b495`) against new:
+- **While it loads:** a full read can take over a minute on Render's 0.1 CPU. Two
+  requests may wait for it (`prepared.MAX_WAITING`); others get a 503 that says the shop
+  data is still loading. gunicorn runs four threads, so `/health` always answers. Without
+  this, two visitors at start left `/health` unanswered for 115 s, and
+  [Render restarts an instance after 60 s](https://render.com/docs/health-checks).
+- **Measured** on 23 December 2026 with the real snapshot (39,044 active offers), old code
+  (`058b495`) against new. "Render size" is a container limited to 0.1 CPU and 512 MB,
+  with the photo model:
 
-| Step | Before | After |
-| --- | --- | --- |
-| First search after start | 2.1 s | 2.1 s (4.8 s while the stored words are out of date) |
-| The same search again | 1.0 s | 0.06 s |
-| A new word (median of 8) | 1.3 s | 0.13 s |
-| Deals, first page | 0.2–0.3 s | 0.02–0.05 s |
-| Peak memory | 255 MB | 222 MB |
-| Snapshot download | 10.7 MB | 14.5 MB |
+| Step | Laptop, before | Laptop, after | Render size, before | Render size, after |
+| --- | --- | --- | --- | --- |
+| First search after start | 4.5 s | 1.6 s | 59 s | 20 s |
+| The same, before a crawl has stored the words | – | 8–10 s | – | 82–102 s |
+| Another sort of the same offers | 1.9 s | 0.1 s | 17 s | 1.6 s |
+| A new word | 2–7 s | 0.05–0.3 s | 32–52 s | 5–8 s |
+| A size filter | – | – | 25–69 s | 2–6 s |
+| Deals, first page | – | – | 13 s | 0.5 s |
+| Snapshot build | – | – | 101 s | 61 s |
 
-  36 test questions (2,224 results, three pages each) gave byte-identical answers
-  with the old and the new code.
+  36 test questions (2,258 results) and the shop list gave identical answers with the old
+  and the new code.
+
+### Memory on 512 MB
+
+Render's free instance stops the API above 512 MB. The photo model and photo index take
+about 160 MB of that as soon as `/health` first runs. The first in-memory catalogue
+(`82bbf2a`) added over 200 MB, and the API crashed in a loop on 23 December 2026. Now:
+
+- **Only what search reads is kept.** Photo lists and product codes are read from SQLite
+  for the offers on the page (`display_fields`).
+- **One copy of each repeated value:** words, prices, size lists, shops and categories.
+- **One catalogue at a time.** A full read drops the old one first and reads 2,000 offers
+  per query.
+- **Text caches are emptied** after reading or storing many offers.
+- **The photo model** runs without ONNX Runtime's memory arena, one photo at a time.
+- **`MALLOC_ARENA_MAX=2`** in the start script limits memory held by threads.
+
+The worst case measured 393 MB: a crawl's uploads, live searches, a burst of 4 photo and
+8 text searches, and two snapshot builds. Figures:
+[benchmark results](benchmark-results.md#memory-on-renders-free-plan-512-mb).
 
 ## Responsibilities
 
