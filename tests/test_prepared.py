@@ -4,18 +4,29 @@ from __future__ import annotations
 
 import logging
 import sqlite3
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
 
-from fashion_finder_data import prepared
-from fashion_finder_data.prepared import RULES, TRIGGERS, Catalogue, store_prepared
+from fashion_finder_data import prepared, search_facts
+from fashion_finder_data.prepared import TRIGGERS, Catalogue, CatalogueLoading
 from fashion_finder_data.public_catalogue import search_public_catalogue
 from fashion_finder_data.schema import RetailerOffer
+from fashion_finder_data.search_facts import RULES, store_prepared
 from fashion_finder_data.source_policy import SourcePolicy
 from fashion_finder_data.storage import open_database, upsert_offer
-from fashion_finder_data.text_match import _quality, accepting, query_words, words_of
+from fashion_finder_data.text_match import (
+    _quality,
+    accepting,
+    field_relevance,
+    query_terms,
+    query_words,
+    words_of,
+)
 
 NOW = datetime(2026, 12, 22, 12, tzinfo=UTC)
 POLICIES = {
@@ -91,12 +102,58 @@ def test_stored_text_facts_read_the_same_as_reading_the_text(tmp_path, monkeypat
     def unread(*args, **kwargs):
         raise AssertionError("the text was read again instead of the stored facts")
 
-    monkeypatch.setattr(prepared, "text_facts", unread)
+    monkeypatch.setattr(search_facts, "text_facts", unread)
     assert facts(Catalogue(database)) == read
     with sqlite3.connect(database.path) as connection:
         assert connection.execute("SELECT DISTINCT rules FROM offer_search").fetchall() == [
             (RULES,)
         ]
+
+
+def test_storing_text_facts_stops_when_its_time_is_up_and_goes_on_later(
+    tmp_path, monkeypatch
+) -> None:
+    # The snapshot request gives the backlog a time limit: on the free plan's 0.1 CPU the
+    # whole catalogue would take longer than the runner waits for the file.
+    monkeypatch.setattr(search_facts, "STORE_CHUNK", 1)
+    database = open_database(tmp_path / "catalog.sqlite")
+    for item, title in (("111aa", "Gyapjúkabát"), ("222bb", "Pulóver"), ("333cc", "Cipő")):
+        upsert_offer(database, offer(item, title))
+    assert store_prepared(database, seconds=0) == 1
+    assert found(database, "cipő") == [("333cc", "20000")]  # read from its text meanwhile
+    assert store_prepared(database, seconds=60) == 2
+    assert store_prepared(database, seconds=60) == 0
+
+
+def test_only_a_few_requests_wait_for_a_full_read(tmp_path, monkeypatch) -> None:
+    # On Render every waiting request held a server thread, /health got none for 115
+    # seconds, and Render restarts an instance after 60 (measured 2026-12-23).
+    database = open_database(tmp_path / "catalog.sqlite")
+    upsert_offer(database, offer("111aa", "Gyapjúkabát"))
+    catalogue = Catalogue(database)
+    reading, finish = threading.Event(), threading.Event()
+    read_all = Catalogue._read_all
+
+    def slow_read(self) -> None:
+        reading.set()
+        assert finish.wait(30)
+        read_all(self)
+
+    monkeypatch.setattr(Catalogue, "_read_all", slow_read)
+    with ThreadPoolExecutor(prepared.MAX_WAITING + 1) as threads:
+        answers = [threads.submit(catalogue.offers)]
+        assert reading.wait(30)
+        answers += [threads.submit(catalogue.offers) for _ in range(prepared.MAX_WAITING)]
+        until = time.monotonic() + 30
+        while catalogue._waiting < prepared.MAX_WAITING and time.monotonic() < until:
+            time.sleep(0.01)
+        with pytest.raises(CatalogueLoading):
+            catalogue.offers()
+        finish.set()
+        assert [[entry.title for entry in answer.result(30)] for answer in answers] == [
+            ["Gyapjúkabát"]
+        ] * (prepared.MAX_WAITING + 1)
+    assert len(catalogue.offers()) == 1  # nothing is turned away once it is read
 
 
 def test_migrations_create_every_change_log_trigger(tmp_path) -> None:
@@ -149,6 +206,55 @@ QUERIES = (
     "táskák",
     "sapka",
 )
+
+
+def test_a_full_read_in_chunks_reads_every_offer_once(tmp_path, monkeypatch) -> None:
+    # A full read takes a few offers per query so it never holds every row at once; a
+    # chunk boundary must neither skip nor repeat an offer.
+    monkeypatch.setattr(prepared, "READ_CHUNK", 2)
+    database = open_database(tmp_path / "catalog.sqlite")
+    for number in range(5):
+        upsert_offer(database, offer(f"{number}aa", f"Kabát {number}", price=str(1000 + number)))
+    ids = [entry.id for entry in Catalogue(database).offers()]
+    assert len(ids) == 5
+    assert ids == sorted(set(ids))
+    assert found(database, "kabát") == [(f"{number}aa", str(1000 + number)) for number in range(5)]
+
+
+def test_size_pages_of_one_product_share_one_copy_of_their_words(tmp_path) -> None:
+    # The memory budget (512 MB on Render) relies on offers sharing what they have in
+    # common, stored facts or not.
+    database = open_database(tmp_path / "catalog.sqlite")
+    for code in ("111aa", "111ab"):
+        upsert_offer(database, offer(code, "Gyapjúkabát fekete", description="Meleg kabát."))
+    upsert_offer(database, offer("222bb", "Fekete pulóver"))
+    for _ in range(2):
+        by_code = {entry.id: entry for entry in Catalogue(database).offers()}
+        first, second, other = (by_code[key] for key in sorted(by_code))
+        assert first.facts is second.facts
+        assert other.facts.words[other.facts.words.index("fekete")] is next(
+            word for word in first.facts.words if word == "fekete"
+        )
+        store_prepared(database)
+
+
+def test_a_word_repeated_in_a_field_never_changes_how_an_offer_matches() -> None:
+    # The stored facts keep each field's words once (search_facts.text_facts).
+    fields = {
+        "title": words_of("Kabát kabát télikabát Kabátok"),
+        "brand": words_of("Reserved"),
+        "description": words_of("meleg meleg kabát, fekete fekete gyapjú kabát"),
+        "category": words_of("coats coats"),
+        "source_category": words_of("Kabátok kabátok"),
+        "colour_names": words_of("fekete fekete"),
+    }
+    once = {name: tuple(dict.fromkeys(words)) for name, words in fields.items()}
+    for query in QUERIES:
+        terms = query_terms(query)
+        assert field_relevance(terms, once) == field_relevance(terms, fields), query
+        for options in terms:
+            for name, words in fields.items():
+                assert _quality(options, once[name]) == _quality(options, words)
 
 
 def test_word_index_accepts_exactly_the_words_a_query_word_matches() -> None:

@@ -30,6 +30,7 @@ from fashion_finder_data.image_index import (
     search_indexed_text,
     text_index_ready,
 )
+from fashion_finder_data.prepared import CatalogueLoading
 from fashion_finder_data.public_catalogue import (
     all_deals,
     public_offer,
@@ -98,12 +99,19 @@ def _look_search_ready(database: Database, policy_path: Path | None) -> bool:
 
 
 def _busy_as_503(view):
-    """A locked or busy SQLite catalogue is temporary: answer 503, not a server error."""
+    """A busy SQLite file, or a catalogue still being read into memory, is temporary:
+    answer 503, not a server error."""
 
     @functools.wraps(view)
     def wrapper(request, *args, **kwargs):
         try:
             return view(request, *args, **kwargs)
+        except CatalogueLoading:
+            response = _error(
+                "The shop data is still loading after a start. Try again in a minute.", 503
+            )
+            response["Retry-After"] = "15"
+            return response
         except DatabaseError:
             return _error("the catalogue is busy; try again shortly", 503)
 

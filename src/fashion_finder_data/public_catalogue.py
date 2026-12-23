@@ -16,11 +16,12 @@ from functools import lru_cache
 from typing import Any
 from urllib.parse import urlsplit
 
-from django.db.models import Count, F, Q
+from django.db.models import Count, Q
 
 from .deals import TrackedDrop, deal_for, tracked_drops
 from .departments import DEPARTMENTS, department_for
-from .prepared import Catalogue, Prepared, catalogue_for
+from .prepared import CURRENCY, STATUS, Catalogue, Prepared, catalogue_for, display_fields
+from .search_facts import sells_everything
 from .sizes import matches_size, offer_size_labels, size_fit, size_labels, size_order
 from .smart_query import (
     GENDER_CHOICES,
@@ -36,12 +37,12 @@ from .storage import Database, offer_rows
 from .text_match import (
     SEARCH_FIELDS,
     Term,
-    _words,
     field_relevance,
     fits_type,
     item_types,
     matches_terms,
     query_terms,
+    words_of,
 )
 
 
@@ -243,12 +244,15 @@ def public_shops(
         for row in shown.filter(whole).values("retailer__source_key").annotate(n=Count("id")):
             offers[row["retailer__source_key"]] = row["n"]
     if mixed:
-        rows = shown.filter(mixed).values(
-            "category", "title", "source_category", source_key=F("retailer__source_key")
-        )
-        for row in rows:
-            if department_for(row, "mixed") == "fashion":
-                offers[row["source_key"]] = offers.get(row["source_key"], 0) + 1
+        # The catalogue in memory already knows what each marketplace offer is.
+        fashion = {
+            entry.id
+            for entry in catalogue_for(engine).offers()
+            if entry.department == "fashion" and sells_everything(entry.source_key)
+        }
+        for offer_id, key in shown.filter(mixed).values_list("id", "retailer__source_key"):
+            if offer_id in fashion:
+                offers[key] = offers.get(key, 0) + 1
     shops = [{"key": key, "name": shop_name(key), "offers": count} for key, count in offers.items()]
     return sorted(shops, key=lambda shop: shop["name"].casefold())
 
@@ -414,7 +418,7 @@ def search_public_catalogue(
         visible = [
             view
             for view, hit in zip(visible, hits, strict=True)
-            if hit and fits_type(wanted, view.title, view.row_value("category"), view.brand)
+            if hit and fits_type(wanted, view.title, view.entry.category, view.entry.brand)
         ]
     colour_terms = query_terms(colour) if colour else None
     counts = _FacetCounts() if want_facets else None
@@ -426,15 +430,14 @@ def search_public_catalogue(
     too_many = 2 if counts is not None else 1
     for view in visible:
         entry = view.entry
-        row = entry.row
         price = entry.price
         sizes = view.sizes
         genders, unisex = view.genders, view.unisex
         failed: str | None = None
         misses = 0
-        if source and row["source_key"] != source:
+        if source and entry.source_key != source:
             failed, misses = "source", misses + 1
-        if category and row["category"] != category:
+        if category and entry.category != category:
             failed, misses = "category", misses + 1
         if (min_price is not None and price < min_price) or (
             max_price is not None and price > max_price
@@ -456,8 +459,8 @@ def search_public_catalogue(
             continue
         if counts is not None:
             counts.add(
-                row["source_key"],
-                row["category"],
+                entry.source_key,
+                entry.category,
                 view.colour_names,
                 failed,
                 price,
@@ -484,7 +487,10 @@ def search_public_catalogue(
         matches, cursor, fingerprint, sort, limit, tiers=bool(gender) + bool(size)
     )
     return {
-        "items": [_public_offer(view.row(), view.policy, tracked) for _, view in page],
+        "items": [
+            _public_offer(row, view.policy, tracked)
+            for view, row in _shown_rows(engine, [view for _, view in page])
+        ],
         "next_cursor": next_cursor,
         "understood": understood.as_dict(dropped),
         "facets": counts.as_dict() if counts is not None else None,
@@ -514,13 +520,6 @@ class _Shown:
     # The words are the offer's own, so the catalogue's word index answers for them.
     indexed: bool
 
-    @property
-    def brand(self) -> str | None:
-        return self.entry.row["brand"]
-
-    def row_value(self, name: str) -> Any:
-        return self.entry.row[name]
-
     def fields(self) -> dict[str, tuple[str, ...]]:
         """Each search field's folded words (text_match.field_relevance)."""
         starts = (0, *self.bounds[:-1])
@@ -529,17 +528,63 @@ class _Shown:
             for name, start, end in zip(SEARCH_FIELDS, starts, self.bounds, strict=True)
         }
 
-    def row(self) -> dict[str, Any]:
-        """The row as stored, with the folded title, sizes and colours, for ``_public_offer``."""
-        return {
-            **self.entry.row,
-            "title": self.title,
-            "size_options": json.dumps(list(self.sizes), ensure_ascii=False),
-            "colour_names": self.colour_names,
-        }
+
+def _shown_rows(engine: Database, views: list[_Shown]) -> list[tuple[_Shown, dict[str, Any]]]:
+    """Each result as a stored row, with the folded title, sizes and colours, for
+    ``_public_offer``.
+
+    The catalogue does not keep product codes and photo lists, so they are read here for
+    the page's few offers. An offer deleted since the catalogue was read is left out, and
+    so is one whose photo list no longer reads as a list to show.
+    """
+    stored = display_fields(engine, [view.entry.id for view in views])
+    rows = []
+    for view in views:
+        entry = view.entry
+        found = stored.get(entry.id)
+        if found is None:
+            continue
+        product_id, image_urls = found
+        if view.policy.allow_image_display and not _image_list(image_urls):
+            continue
+        rows.append(
+            (
+                view,
+                {
+                    "id": entry.id,
+                    "source_key": entry.source_key,
+                    "market_code": entry.market_code,
+                    "source_product_id": product_id,
+                    "source_url": entry.source_url,
+                    "title": view.title,
+                    "brand": entry.brand,
+                    "category": entry.category,
+                    "source_category": entry.source_category,
+                    "price_amount": entry.price_amount,
+                    "currency": CURRENCY,
+                    "original_price_amount": entry.original_price_amount,
+                    "image_urls": image_urls,
+                    "colour_names": view.colour_names,
+                    "size_options": json.dumps(list(view.sizes), ensure_ascii=False),
+                    "availability_status": entry.availability_status,
+                    "source_fetched_at": entry.source_fetched_at,
+                    "status": STATUS,
+                },
+            )
+        )
+    return rows
 
 
-@lru_cache(maxsize=32_768)
+def _image_list(image_urls: Any) -> bool:
+    """A stored photo list ``_public_offer`` can read: a JSON list of strings."""
+    try:
+        images = json.loads(image_urls)
+    except (TypeError, ValueError):
+        return False
+    return isinstance(images, list) and all(isinstance(url, str) for url in images)
+
+
+@lru_cache(maxsize=8_192)
 def _refolded(
     title: str,
     colour_names: str,
@@ -550,8 +595,9 @@ def _refolded(
 ) -> tuple[tuple[str, ...], int, frozenset[str], bool, str]:
     """Facts of a row whose title or colours folding changed: its words, where the
     title's words end, who it is for, and what a marketplace would call it."""
-    title_words = _words(title)
-    words = title_words + middle + _words(colour_names)
+    # Uncached: this function's own cache keeps the answer.
+    title_words = words_of(title)
+    words = title_words + middle + words_of(colour_names)
     row = {
         "title": title,
         "category": category,
@@ -570,9 +616,8 @@ def _view(
     colours: tuple[str, ...],
     colour_names: str,
 ) -> _Shown:
-    row = entry.row
     facts = entry.facts
-    if title == row["title"] and colour_names is row["colour_names"]:
+    if title == entry.title and colour_names is entry.colour_names:
         return _Shown(
             entry,
             policy,
@@ -590,14 +635,14 @@ def _view(
     ends = facts.bounds
     middle = facts.words[ends[0] : ends[4]]
     words, title_end, genders, unisex, kind = _refolded(
-        title, colour_names, middle, row["category"], row["source_category"], row["source_url"]
+        title, colour_names, middle, entry.category, entry.source_category, entry.source_url
     )
     shift = title_end - ends[0]
     bounds = (title_end, *(end + shift for end in ends[1:5]), len(words))
-    if title == row["title"]:
+    if title == entry.title:
         genders, unisex = facts.genders, facts.unisex
     department = entry.department
-    if title != row["title"] and entry.source is not None and entry.source.department == "mixed":
+    if title != entry.title and entry.source is not None and entry.source.department == "mixed":
         department = kind
     return _Shown(
         entry,
@@ -631,11 +676,10 @@ def _shown_offers(
         allowed[key] = (policy, now - timedelta(hours=policy.freshness_hours))
     shown = []
     for entry in offers:
-        row = entry.row
-        found = allowed.get((row["source_key"], row["market_code"]))
+        found = allowed.get((entry.source_key, entry.market_code))
         if found is None or not entry.ok:
             continue
-        if category is not None and row["category"] != category:
+        if category is not None and entry.category != category:
             continue
         policy, oldest = found
         entry.with_source()
@@ -668,14 +712,19 @@ def _fold(visible: list[tuple[Prepared, SourcePolicy]], size: str | None = None)
     for members in groups.values():
         if len(members) == 1:
             entry, policy = members[0]
-            title = entry.single_title
-            if title is None:
-                own = list(entry.sizes)
-                title = _without_size(entry.row["title"], own) if len(own) == 1 else None
-                title = entry.single_title = title or entry.row["title"]
-            folded.append(
-                _view(entry, policy, title, entry.sizes, entry.colours, entry.row["colour_names"])
-            )
+            # An offer shown alone looks the same in every list, so the lists share its
+            # view and cost little more than their pointers (prepared.MAX_REUSED).
+            view = entry.view
+            if view is None or view.policy is not policy:
+                title = entry.single_title
+                if title is None:
+                    own = list(entry.sizes)
+                    title = _without_size(entry.title, own) if len(own) == 1 else None
+                    title = entry.single_title = title or entry.title
+                view = entry.view = _view(
+                    entry, policy, title, entry.sizes, entry.colours, entry.colour_names
+                )
+            folded.append(view)
             continue
 
         def order(member: tuple[Prepared, SourcePolicy]) -> tuple:
@@ -691,7 +740,7 @@ def _fold(visible: list[tuple[Prepared, SourcePolicy]], size: str | None = None)
             sizes += [s for s in member.sizes if s not in sizes]
             colours += [c for c in member.colours if c not in colours]
         sizes.sort(key=lambda raw: size_order((size_labels(raw) or (raw,))[0]))
-        title = _without_size(_shown_title(entry.row["title"]), list(entry.sizes), loose=True)
+        title = _without_size(_shown_title(entry.title), list(entry.sizes), loose=True)
         folded.append(
             _view(
                 entry,
@@ -823,7 +872,7 @@ def all_deals(
     candidates = [
         entry
         for entry in offers
-        if every or entry.row["original_price_amount"] not in (None, "") or entry.id in tracked
+        if every or entry.original_price_amount not in (None, "") or entry.id in tracked
     ]
     visible = _fold(_shown_offers(candidates, policies, current, fashion_only=False))
     match = _matcher(catalogue, terms)
@@ -838,7 +887,7 @@ def all_deals(
             name
             for name, ok in (
                 ("type", not department or kind == department),
-                ("source", not source or entry.row["source_key"] == source),
+                ("source", not source or entry.source_key == source),
                 ("discount", deal["percent"] >= min_discount),
                 (
                     "price",
@@ -849,20 +898,18 @@ def all_deals(
             if not ok
         ]
         if counts is not None and len(failed) <= 1:
-            counts.add(
-                kind, entry.row["source_key"], deal["percent"], failed[0] if failed else None
-            )
+            counts.add(kind, entry.source_key, deal["percent"], failed[0] if failed else None)
         if not failed:
             matches.append((_offer_key(sort, entry, 0.0, deal["percent"]), view, kind))
     page, next_cursor = _page(matches, cursor, fingerprint, sort, limit)
     return {
         "items": [
             {
-                **_public_offer(view.row(), view.policy, tracked),
-                "type": kind,
-                "type_label": DEPARTMENTS[kind],
+                **_public_offer(row, view.policy, tracked),
+                "type": view.department,
+                "type_label": DEPARTMENTS[view.department],
             }
-            for _, view, kind in page
+            for view, row in _shown_rows(engine, [view for _, view, _ in page])
         ],
         "next_cursor": next_cursor,
         "facets": counts.as_dict(department) if counts is not None else None,

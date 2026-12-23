@@ -33,8 +33,11 @@ fashion-finder --data-dir "$data_dir" ensure-admin \
 if [ "${FASHION_FINDER_DEMO_MODE:-0}" != "1" ] && [ "${FASHION_FINDER_FEED_WORKER:-1}" = "1" ]; then
   fashion-finder-worker --data-dir "$data_dir" --interval-seconds 3600 &
 fi
+# Fewer malloc pools for the threads, so freed memory goes back to the 512 MB instance.
+export MALLOC_ARENA_MAX="${MALLOC_ARENA_MAX:-2}"
 # One worker by default: Render's free instance has 512 MB, and two workers with the image
 # and text models loaded measured 865 MB (docs/benchmark-results.md). Raise WEB_CONCURRENCY
-# on a larger plan.
-exec gunicorn --bind "0.0.0.0:${PORT:-8000}" --workers "${WEB_CONCURRENCY:-1}" --threads 2 \
+# on a larger plan. Four threads, because a full read of the catalogue may hold two
+# (prepared.MAX_WAITING) and /health must still answer, or Render restarts the instance.
+exec gunicorn --bind "0.0.0.0:${PORT:-8000}" --workers "${WEB_CONCURRENCY:-1}" --threads 4 \
   fashion_finder_data.django_project.wsgi:application

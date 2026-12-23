@@ -28,8 +28,9 @@ KEEP_SECONDS = 300
 MAX_ANSWERS = 256
 # A larger answer is sent but not kept; a search page with its counts is about 60 KB.
 MAX_ANSWER_BYTES = 1024 * 1024
-# All kept answers together: the free instance has 512 MB, most of it for the catalogue.
-MAX_KEPT_BYTES = 16 * 1024 * 1024
+# All kept answers together: the free instance has 512 MB for the photo model, the
+# catalogue and these.
+MAX_KEPT_BYTES = 8 * 1024 * 1024
 HEADER = "X-Answer-Cache"
 
 _answers: OrderedDict[tuple, tuple[float, bytes]] = OrderedDict()

@@ -49,7 +49,6 @@ from fashion_finder_data.hosted_index import (
     apply_image_upload,
     photo_listing,
 )
-from fashion_finder_data.prepared import store_prepared_quietly
 from fashion_finder_data.scheduler import (
     MAX_BATCH_ITEMS,
     BatchEnvelope,
@@ -61,6 +60,7 @@ from fashion_finder_data.scheduler import (
     save_run_row,
     summarise,
 )
+from fashion_finder_data.search_facts import store_prepared_quietly
 from fashion_finder_data.shop_checks import MAX_CHECKS, ShopCheckBatch, save_checks
 from fashion_finder_data.snapshot import build_snapshot
 from fashion_finder_data.source_policy import load_policies
@@ -75,6 +75,9 @@ MIN_TOKEN_LENGTH = 32
 # Offers whose text facts one batch stores for the search (``prepared``): its own, and
 # a backlog left by a busy moment or new reading rules, a little at a time.
 STORE_PER_BATCH = 2 * MAX_BATCH_ITEMS
+# Longest a snapshot request spends on that backlog before it builds the file. Reading
+# every offer takes minutes on the free 0.1 CPU, and the runner gives up after 5.
+STORE_SECONDS_PER_SNAPSHOT = 60
 # Per-process sliding-window limits; a runner needs far fewer calls than this.
 RATE_LIMITS = {"GET": (120, 60.0), "POST": (60, 60.0)}
 _calls: dict[tuple[str, str], deque] = {}
@@ -419,9 +422,9 @@ def snapshot(request):
     if problem is not None:
         return problem
     database, _ = _config()
-    # The snapshot carries every offer's text facts, so a woken instance need not read
+    # The snapshot carries the offers' text facts, so a woken instance need not read
     # each text again before its first search.
-    store_prepared_quietly(database)
+    store_prepared_quietly(database, seconds=STORE_SECONDS_PER_SNAPSHOT)
     # FileResponse closes the file once the download ends, so no `with` block here.
     buffer = tempfile.TemporaryFile()  # noqa: SIM115
     try:

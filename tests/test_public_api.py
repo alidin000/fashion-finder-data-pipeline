@@ -18,6 +18,7 @@ from PIL import Image
 from fashion_finder_data.api import answers
 from fashion_finder_data.api.views import api_context
 from fashion_finder_data.catalogue.models import RetailerOffer as StoredOffer
+from fashion_finder_data.prepared import Catalogue, CatalogueLoading
 from fashion_finder_data.schema import RetailerOffer
 from fashion_finder_data.source_policy import SourcePolicy, load_policies
 from fashion_finder_data.storage import open_database, upsert_offer
@@ -251,8 +252,19 @@ def test_search_lists_approved_shops_and_reads_only_changed_offers(tmp_path) -> 
     path = policy_file(tmp_path)
     params = {"source": "reserved", "category": "jackets", "limit": "1"}
 
+    def page_reads(queries) -> list[str]:
+        # A result page reads the product codes and photos of its own offers by id
+        # (prepared.display_fields); the catalogue does not keep them.
+        return [
+            query["sql"] for query in queries if "source_product_id, image_urls" in query["sql"]
+        ]
+
     def offer_reads(queries) -> list[str]:
-        return [query["sql"] for query in queries if "retailer_offer" in query["sql"]]
+        return [
+            query["sql"]
+            for query in queries
+            if "retailer_offer" in query["sql"] and query["sql"] not in page_reads(queries)
+        ]
 
     with ApiRequester(db_path, path) as client:
         first = client.get("/api/v1/search", params).json()
@@ -270,6 +282,7 @@ def test_search_lists_approved_shops_and_reads_only_changed_offers(tmp_path) -> 
             "approved-2",
         }
         assert offer_reads(queries) == []
+        assert len(page_reads(queries)) == 1 and "WHERE id IN (" in page_reads(queries)[0]
         # A new price is logged by SQLite, and only that offer is read again.
         add_offer(database, "approved", "9000", now)
         with CaptureQueriesContext(connections[database.alias]) as queries:
@@ -366,6 +379,22 @@ def test_a_server_error_leaves_its_traceback_in_the_log(tmp_path, monkeypatch) -
     written = log.getvalue()
     assert "Internal Server Error: /api/v1/search" in written
     assert "RuntimeError: catalogue read failed" in written
+
+
+def test_while_the_catalogue_loads_searches_say_so_and_health_still_answers(
+    tmp_path, monkeypatch
+) -> None:
+    def loading(self):
+        raise CatalogueLoading
+
+    monkeypatch.setattr(Catalogue, "_current", loading)
+    with ApiRequester(tmp_path / "catalog.sqlite") as client:
+        for path in ("/api/v1/search", "/api/v1/all-deals", "/api/v1/shops"):
+            response = client.get(path)
+            assert response.status_code == 503, path
+            assert "still loading" in response.json()["detail"]
+            assert int(response["Retry-After"]) > 0
+        assert client.get("/api/v1/health").status_code == 200
 
 
 def test_a_repeated_question_is_answered_from_memory_until_something_changes(
