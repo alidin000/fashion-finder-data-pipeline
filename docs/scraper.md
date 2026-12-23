@@ -120,6 +120,7 @@ fashion-finder collect reserved --resume              # continue an interrupted 
 # Refresh due offers (default: every reviewed shop, 500 offers, 100-minute budget)
 fashion-finder refresh
 fashion-finder refresh --source reserved --limit 2000 --time-budget-minutes 240
+fashion-finder refresh --limit 60000 --time-budget-minutes 90   # every due offer, as at night
 
 # Monitoring
 fashion-finder cycle-report            # queue health per shop
@@ -154,7 +155,7 @@ set, the cycle report is appended there as Markdown.
 |---|---|
 | `GET /api/v1/ingest/due?source=&limit=` | Due offers (id, product URL, check URL and kind, price, sizes, `next_refresh_at`, failures) plus queue stats. Batched query, at most 5,000. |
 | `GET /api/v1/ingest/known?source=&after=&limit=` | Stored canonical URLs, paged by id, so discovery fetches only new products. |
-| `POST /api/v1/ingest/offers` | `{"run_id", "intervals", "items": [...], "cycle_report"}`; at most 500 items and 4 MB. Items are `observation` (a `RawProductRecord`), `not_modified`, `failure` (`gone` for 404/410/discontinued) or `missing`. Each item is validated with the repo's schema models and applied on its own: per-item `created`, `updated`, `unchanged`, `recorded` or `rejected` with a reason. |
+| `POST /api/v1/ingest/offers` | `{"run_id", "intervals", "items": [...], "cycle_report"}`; at most 500 items and 4 MB. Items are `observation` (a `RawProductRecord`), `not_modified`, `failure` (`gone` for 404/410/discontinued) or `missing`. Each item is validated with the repo's schema models and applied on its own: per-item `created`, `updated`, `unchanged`, `recorded` or `rejected` with a reason. `store` names the API's copy of the catalogue; another name means a restart lost what came before it. |
 | `GET /api/v1/ingest/photos?source=&limit=&per_offer=&after=` | Visible offers whose policy allows photo processing, paged by id (at most 1,000): `source_key`, `offer_url`, `image_urls` (the best `per_offer`, as `select_photos` picks them) and `indexed_image_urls` (already in the index with the current policy version), plus the API's `feature_version`. Batched queries. |
 | `POST /api/v1/ingest/image-index` | `{"feature_version", "entries": [{"source_key", "offer_url", "image_url", "sha256", "features"}]}`; at most 500 entries and 4 MB; `features` is base64 little-endian float32. A `feature_version` other than the API's own encoder's answers 400 naming both. Each entry is rejected with a reason if its offer is unknown, a demo or practice row, or not visible; the photo is not on the offer; the policy does not allow photo processing; or the vector has the wrong length, non-finite values or (cosine models) is not unit length. Accepted entries are merged into `product-image-index.json` (other offers' entries stay, a re-uploaded photo is replaced, the current `policy_version` is stored, 20,000 photos at most) and written atomically under a lock. Per-entry `indexed` or `rejected`. |
 
@@ -343,37 +344,66 @@ queue. Move only when cycle reports show the window at risk.
 
 Two pipelines run in API mode, plus manual runs (`workflow_dispatch` with `command`,
 `limit`, `source`): `.github/workflows/fashion-finder-clothes.yml` (clothing shops,
-08:17 and 20:17 Budapest time, then the photo index) and
-`.github/workflows/fashion-finder-deals.yml` (every other kind of shop, 10:47 and 22:47,
-a 90-minute crawl, no photo index). Both call the shared steps in
+08:17 and 22:17 Budapest time, then the photo index) and
+`.github/workflows/fashion-finder-deals.yml` (every other kind of shop, 10:47 and 00:47,
+no photo index). Both call the shared steps in
 `fashion-finder-pipeline.yml` with `--pipeline clothes` or `--pipeline deals`, so each
 shop runs in exactly one, and share one concurrency group.
-Scheduled runs do `discover` (`collect all --all-categories`) unless the repository
-variable `FASHION_FINDER_SCHEDULED_COMMAND` is `refresh`: on a temporary database, nothing
-is due for `refresh` after a wipe. A first step waits up to three minutes for a sleeping
+The morning run does `discover` (`collect all --all-categories`), the night run
+`refresh`; the repository variable `FASHION_FINDER_SCHEDULED_COMMAND` can make both do
+one of them. GitHub starts scheduled runs late, by four to seven hours on 22 and 23
+December 2026. A first step waits up to three minutes for a sleeping
 API to wake. It uses the same checkout and setup-python versions as `ci.yml` (v7),
 `actions/cache/restore` and `save` v6 (the newest major; there is no v7), pip caching,
-`permissions: contents: read`, a non-cancelling concurrency group and a 120-minute
+`permissions: contents: read`, a non-cancelling concurrency group and a 195-minute
 timeout. Chromium is installed only if a selected shop is marked `rendering = "browser"`.
 Nothing is committed and no photo is uploaded anywhere; only the job summary and the
 photo vectors (to the API and to `actions/cache`) leave the runner.
 
+### The night's refresh
+
+Every active offer is due 12 hours after its last check, so each night's refresh finds
+nearly all of them due and takes them all, most overdue first (`--limit 60000`). Until 23
+December 2026 it took 500 a night over all shops: 16,507 of 27,947 offers (59 %) had never
+been checked again, and 12,290 were hidden because their last check was over 72 hours old.
+
+- **Pace:** about one page a second from each shop, all shops at once. Up to 64 requests
+  are open in all (`MAX_OPEN_REQUESTS`); Scrapy's default of 16 held 40 shops at half
+  their pace. The largest shop, about 4,000 offers, takes some 70 minutes. What the
+  90 minutes do not reach comes first the next night.
+- **A smaller `--limit`** is split evenly, and what one shop does not need goes to the
+  others.
+- **Results are sent while the crawl runs** (`runner.LiveSaver`): a background thread
+  looks every 20 seconds and sends batches of 200 to 500, at least every three minutes, so
+  the free API stays awake. The crawl never waits for it. After each batch it rests as
+  long as the batch took, so visitors have at least half of the API's time (measured with
+  a quarter of a CPU: half the searches took under 2.1 s during the saves, 6.9 s without
+  the rests and 1.2 s with no saves). Missing offers of a listing can
+  only be told at the end and are sent then.
+- **When the API fails** (no answer, a timeout, 429, 502, 503, 504), the batch waits and is
+  sent again. At the end the run keeps trying for at least five minutes.
+- **When the API restarts**, it loses what it stored since the last snapshot. Every answer
+  of `POST /api/v1/ingest/offers` names its copy of the catalogue (`store`); when the name
+  changes, the run sends all its results again, three times at most. The job summary counts
+  these restarts.
+
 After the catalogue run, the job builds the API's photo index with
 `fashion-finder index-photos` (described under "Hosted demo" below). Time plan, within
-the 120-minute job limit:
+the 195-minute job limit:
 
 | Stage | Minutes |
 |---|---|
 | Checkout, Python, install | ~3 |
 | Wake the API | at most 3 |
-| Discovery or refresh (`--time-budget-minutes 50`, was 100; step limit 58) | 50, plus ~2 to upload |
+| Discovery or refresh (`--time-budget-minutes 90`, 50 for clothes discovery; step limit 130) | 90, plus a few to upload the rest |
 | Image runtime, model (cached by its SHA-256) and embedding cache | ~2 |
 | `index-photos` (`--time-budget-minutes 45`; step limit 50) | 45, plus ~1 to upload |
 | Save the embedding cache | ~1 |
-| **Worst case** | **~107** |
+| **Usual longest** | **~150** |
 
-Discovery of 500 offers per shop normally ends long before 50 minutes; the budget is a
-ceiling. Four of the five image hosts (`static.reserved.com`, `static.mohito.com`,
+Sending a night's results again after an API restart can add about 35 minutes (estimate:
+22 seconds a batch of 500 on the free instance). Discovery of 500 offers per shop normally
+ends long before its budget. Four of the five image hosts (`static.reserved.com`, `static.mohito.com`,
 `static.housebrand.com`, `static.cropp.com`) ask for `Crawl-delay: 10`, Sinsay's for
 none, so with the five hosts interleaved a cold cache downloads about 270 photos per
 10-second host in 45 minutes: about 1,350 photos. With `--limit 5000` a cold cache

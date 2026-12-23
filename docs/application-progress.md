@@ -18,7 +18,9 @@
   polish for "shoes"), Best match ranks the closer match first, size pages of one
   product show as one card, and photo search keeps shops without size lists too.
 - **Deals:** a Deals tab and deal badges, from the shop's crossed-out price or our own
-  30-day price history. Stale prices on screen are re-checked live (after 13 hours, 3 at a time).
+  30-day price history. Since 23 December 2026 the
+  night runs check every price that is due (`docs/scraper.md`, "The night's refresh");
+  prices seen later in the day are re-checked live (after 13 hours, 3 at a time).
 - **Look:** the shopper page was redrawn as a calm shop layout: a plain header with
   Search and Deals tabs, one rounded search bar that stays at the top after a search,
   one row of filter dropdowns with Sort beside the heading, and borderless product

@@ -29,7 +29,7 @@ Retailer / feed / search-results source
 ## How it runs today (December 2026)
 
 ```text
-GitHub Actions: clothes pipeline 08:17 and 20:17, deals pipeline 10:47 and 22:47
+GitHub Actions: clothes pipeline 08:17 and 22:17, deals pipeline 10:47 and 00:47
   collect / refresh, 44 + 69 shops ──► POST /api/v1/ingest/offers ──► SQLite
   index-photos, clothes only    ──► POST /api/v1/ingest/image-index
   snapshot job ◄── GET /api/v1/ingest/snapshot ──► release file

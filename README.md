@@ -145,9 +145,10 @@ Two free Render services in Frankfurt, from `render.yaml`: the
 catalogue held 19,264 offers from 39 shops.
 
 - **Pipelines:** [clothes](.github/workflows/fashion-finder-clothes.yml) (08:17
-  discover, 20:17 refresh, then the photo index) and
-  [deals](.github/workflows/fashion-finder-deals.yml) (10:47 and 22:47), Budapest
-  time. Both use the shared steps in `fashion-finder-pipeline.yml`, take turns in one
+  discover, 22:17 refresh, then the photo index) and
+  [deals](.github/workflows/fashion-finder-deals.yml) (10:47 and 00:47), Budapest
+  time. The night refresh checks every price that is due and saves while it crawls. Both
+  use the shared steps in `fashion-finder-pipeline.yml`, take turns in one
   queue and post to the token-protected ingest API.
 - **Data:** the API's SQLite lives in temporary storage, wiped on every deploy and
   every wake-up. Each run publishes the

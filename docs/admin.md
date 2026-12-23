@@ -54,7 +54,7 @@ website. The API serves them from `src/fashion_finder_data/catalogue/admin_api.p
   `FASHION_FINDER_CSRF_TRUSTED_ORIGINS` must list the website (next section).
 - Inputs are checked strictly: JSON only, at most 4 KB, no unknown fields. `source`
   must be a shop key of that pipeline from `source_definitions.toml`; the limit is a
-  whole number from 1 to 20,000.
+  whole number from 1 to 60,000.
 - Failed sign-ins are limited in the API process: 5 for one username, and 30 in all,
   within 15 minutes. Then sign-in answers 429 until the oldest failure is 15 minutes
   old. The limit cannot go by IP address: behind Render's proxy and the website's
@@ -209,7 +209,7 @@ later look.
 A refresh records an `empty` "no offers due" check for every shop it had nothing to
 re-check for, without contacting the shop. The page judges each shop by its newest
 check that reached it, and shows such later checks as "+N later with nothing due", so a
-morning `blocked` result is not hidden by the evening refresh.
+morning `blocked` result is not hidden by the night's refresh.
 
 [dispatch]: https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event
 [runs]: https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow

@@ -199,10 +199,10 @@ footer{border-top:1px solid var(--rule);color:var(--mute);font-size:14px}
       <g fill="currentColor" font-size="15">
         <text x="30" y="52" font-weight="800" font-size="19" fill="#e6261f">Clothes</text>
         <text x="30" y="110">44 clothing shops</text>
-        <text x="30" y="130">08:17 find · 20:17 update</text>
+        <text x="30" y="130">08:17 find · 22:17 update</text>
         <text x="30" y="298" font-weight="800" font-size="19" fill="#0a5cff">Deals</text>
         <text x="30" y="352">69 other shops</text>
-        <text x="30" y="372">10:47 find · 22:47 update</text>
+        <text x="30" y="372">10:47 find · 00:47 update</text>
         <text x="338" y="178" font-weight="600">Shared queue</text>
         <text x="420" y="234" text-anchor="middle">Find pages</text>
         <text x="520" y="234" text-anchor="middle">Read product</text>
@@ -263,7 +263,7 @@ sitemap_follow = "prod-hu-HU"        # only the Hungarian product sitemaps</code
   <figcaption>Two free <a href="https://render.com/docs/free">Render</a> web services in Frankfurt (API and website) plus GitHub Actions: 0 Ft a month. The trade-off: the first visit after a quiet spell waits about a minute while the API wakes, so the website's proxy waits up to 90 seconds.</figcaption></figure>
   <h3>A day of scheduled runs (Budapest time)</h3>
   <div class="tl" id="timeline"></div>
-  <p class="mute">Blocks show the longest each crawl may run: 50 minutes for Clothes (plus up to 45 for photos), 90 for Deals.</p>
+  <p class="mute">Blocks show the longest each crawl may run: 90 minutes, or 50 for the Clothes morning run, plus up to 45 for photos. The night runs check every known price and save while they crawl. GitHub often starts runs hours late.</p>
 </section>
 
 <section class="stop" id="admin" style="--c:var(--blue)">
@@ -634,8 +634,8 @@ flow("g-stack", 940, 200, [
 {
   const m = (h, mi) => (h * 60 + mi) / 1440 * 100;
   const lanes = [
-    ["Clothes", "red", [[8, 17, 50, "08:17 find"], [20, 17, 50, "20:17 update"]], [[9, 7, 45], [21, 7, 45]]],
-    ["Deals", "blue", [[10, 47, 90, "10:47 find"], [22, 47, 73, "22:47 update"]], []]
+    ["Clothes", "red", [[8, 17, 50, "08:17 find"], [22, 17, 90, "22:17 update"]], [[9, 7, 45], [23, 47, 13], [0, 0, 32]]],
+    ["Deals", "blue", [[10, 47, 90, "10:47 find"], [0, 47, 90, "00:47 update"]], []]
   ];
   let h = "";
   for (const [name, c, runs, photos] of lanes) {
